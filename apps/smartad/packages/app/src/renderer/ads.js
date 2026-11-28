@@ -1,7 +1,11 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { showAd } from './ad-view.js';
 import { createDraftPicker } from './draft-picker.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
+import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 
 // The tab's content: home (the user's ads, in one column), or one ad, at a draft or the proposal
 // waiting on it. The main process owns the ads; this asks for what it shows, again whenever they
@@ -29,8 +33,24 @@ const statusPills = (...pills) => (pills.some(Boolean) ? h('span', { className: 
 // (`<ad>/new`). `onCards(cards, shortcuts)` hears what there is to decide about what it shows
 // (drawn in the bottom bar: see showBar) and what to ask the AI about it, as the chat's shortcuts;
 // `onNote(note)` gives the chat a line of context for the AI, about what the user did; and
-// `onChooseIcon(request)` opens the icon picker for an ad.
-export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+// `onChooseIcon(request)` opens the icon picker for an ad. `layer`: where its dialogs go, and whose
+// class says an ad is open (the page's body; the home's own element in SmartDesktop's Home,
+// home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()` its keys let go.
+export function createAds({ el, adView, bottomBar, draftNav, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+  // Home's columns (one, for now), in the family's column browser, its first column's title the
+  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
+  const homeColumns = createColumnBrowser({ className: 'browser home-ads' });
+  // Its sort, at the right of the column's title, as every home column has (the user's choice,
+  // 2026-11-26; menu-picker.js): the list comes most recently changed first.
+  const homeSort = sortPicker({
+    key: 'home-sort-ads',
+    sorts: [
+      ['updated', 'Recently updated', (list) => list],
+      ['created', 'Date created', (list) => [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))],
+      ['name', 'Name', (list) => [...list].sort((a, b) => a.name.localeCompare(b.name))],
+    ],
+    onChange: () => render(),
+  });
   // What the tab shows: null for home, else { adId, draftId (null for the latest), proposal, name }.
   let here = null;
   let rendering = 0;
@@ -45,15 +65,21 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
   const inTab = api.tabKind === 'document';
   let hadAd = false; // an ad's tab has shown its ad (and closes once it's gone)
 
-  const drafts = createDraftPicker({
-    listDrafts: (id) => api.listDrafts(id),
-    onChoose: ({ proposal = false, draftId = null }) => {
-      if (!here) return;
-      here = { ...here, proposal, draftId };
-      remember();
-      render();
-    },
-  });
+  // The drafts' card, made when an ad first shows (home has none: in SmartDesktop's Home it would
+  // only leave a card and listeners in that page).
+  let draftPicker = null;
+  const drafts = {
+    close: () => draftPicker?.close(),
+    button: (...args) => (draftPicker ??= createDraftPicker({
+      listDrafts: (id) => api.listDrafts(id),
+      onChoose: ({ proposal = false, draftId = null }) => {
+        if (!here) return;
+        here = { ...here, proposal, draftId };
+        remember();
+        render();
+      },
+    })).button(...args),
+  };
 
   // Back and forward: where this tab has been, as a browser keeps it: each stop is the draft or
   // proposal showing. Choosing somewhere new drops what was ahead. The buttons are in the window's
@@ -89,12 +115,13 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
   }
   api.onHistoryStep?.((delta) => travel(delta));
   showHistory();
-  document.addEventListener('keydown', (event) => {
+  const historyKeys = (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (layer.querySelector('dialog[open]')) return;
     if (event.key === '[') travel(-1);
     else if (event.key === ']') travel(1);
-  });
+  };
+  document.addEventListener('keydown', historyKeys);
 
   // Shows an ad: from Home, in a tab of its own (the one already showing it, unless `newTab`);
   // in an ad's tab, here.
@@ -114,9 +141,10 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
     if (ticket !== rendering) return;
     // Home's list keeps its place when it's drawn again.
     const listTop = el.querySelector('.browser-list')?.scrollTop ?? 0;
-    const focused = document.activeElement?.dataset?.ad && `[data-ad="${CSS.escape(document.activeElement.dataset.ad)}"]`;
+    const active = focusedFrom(el);
+    const focused = active?.dataset?.ad && `[data-ad="${CSS.escape(active.dataset.ad)}"]`;
     const showingAd = Boolean(here && view.shown);
-    document.body.classList.toggle('has-ad', showingAd);
+    layer.classList.toggle('has-ad', showingAd);
     adView.hidden = !showingAd;
     el.hidden = showingAd;
     if (!showingAd) {
@@ -161,10 +189,10 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
   // its right-click menu opens it in a new tab, renames it, changes its icon or deletes it.
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartAd\'s home.' } });
-    const ads = await api.listAds();
+    const ads = homeSort.order(await api.listAds());
     if (naming && !ads.some((ad) => ad.id === naming)) naming = null;
     const rows = ads.map((ad) => (naming === ad.id ? namingRow(ad) : adRow(ad)));
-    return h('div', { className: 'browser home-ads' }, column('Ads', rows));
+    return homeColumns.show([{ key: 'ads', el: column('Ads', rows) }]);
   }
 
   const when = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -231,7 +259,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
       if (event.key === 'Enter') finish(true);
       else if (event.key === 'Escape') finish(false);
     });
-    field.addEventListener('blur', () => setTimeout(() => document.activeElement !== field && finish(true)));
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
     setTimeout(() => {
       field.focus();
       field.select();
@@ -246,7 +274,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
   function column(title, rows) {
     const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
-      h('div', { className: 'browser-head' }, h('h2', {}, title)),
+      h('div', { className: 'browser-head' }, h('h2', {}, homeTypePicker(api, title)), homeSort.el),
       rows.length
         ? h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)))
         : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder)));
@@ -254,7 +282,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
 
   // A new ad: what it's for, and a prompt asking the AI to design it, from the File menu.
   function newAd() {
-    if (document.querySelector('.prompt-dialog')) return;
+    if (layer.querySelector('.prompt-dialog')) return;
     const field = h('textarea', { className: 'prompt-input', id: 'new-ad-goal', rows: 3, 'aria-label': 'What the ad is for', placeholder: 'What should your AI design? For example: a banner for our spring sale, in every display size' });
     const copy = h('button', { className: 'primary-button', type: 'button', id: 'new-ad-copy' }, 'Copy the prompt');
     let reset;
@@ -275,7 +303,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
         h('button', { className: 'secondary-button', type: 'button', id: 'new-ad-close', onclick: () => dialog.close() }, 'Close'),
         copy));
     dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
+    layer.append(dialog);
     dialog.showModal();
     field.focus();
   }
@@ -419,5 +447,6 @@ export function createAds({ el, adView, bottomBar, draftNav, api, onShown = () =
     remember();
     render();
   });
-  render();
+  const ready = render();
+  return { ready, stop: () => document.removeEventListener('keydown', historyKeys) };
 }

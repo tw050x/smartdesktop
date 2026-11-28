@@ -1,5 +1,9 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
+import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { clock, createTimeline } from './timeline.js';
 
 // The tab's content: home (the user's projects, in one column), or one project: a prompt to make
@@ -72,7 +76,24 @@ function takeSource(projectId, file) {
   return `${base}/media/${take}`;
 }
 
-export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {}, onAsk = () => {} }) {
+// `layer`: whose class says a project is open (the page's body; the home's own element in
+// SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()`
+// its keys let go.
+export function createStudio({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {}, onAsk = () => {} }) {
+  // Home's columns (one, for now), in the family's column browser, its first column's title the
+  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
+  const homeColumns = createColumnBrowser({ className: 'browser home-projects' });
+  // Its sort, at the right of the column's title, as every home column has (the user's choice,
+  // 2026-11-26; menu-picker.js): the list comes most recently changed first.
+  const homeSort = sortPicker({
+    key: 'home-sort-projects',
+    sorts: [
+      ['updated', 'Recently updated', (list) => list],
+      ['created', 'Date created', (list) => [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))],
+      ['name', 'Name', (list) => [...list].sort((a, b) => a.name.localeCompare(b.name))],
+    ],
+    onChange: () => render(),
+  });
   // What the tab shows: null for home, else { projectId, name }.
   let here = null;
   let rendering = 0;
@@ -117,12 +138,13 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
   }
   api.onHistoryStep?.((delta) => travel(delta));
   showHistory();
-  document.addEventListener('keydown', (event) => {
+  const historyKeys = (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
     if (event.key === '[') travel(-1);
     else if (event.key === ']') travel(1);
-  });
+  };
+  document.addEventListener('keydown', historyKeys);
 
   // Shows a project: from Home, in a tab of its own (the one already showing it, unless `newTab`);
   // in a project's tab, here.
@@ -155,7 +177,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
         el.replaceChildren(view.root);
       }
       view.update(project);
-      document.body.classList.add('has-project');
+      layer.classList.add('has-project');
       homeShowing = false;
       goalEl.textContent = project.description ?? '';
       goalEl.title = project.description ?? '';
@@ -165,7 +187,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
       return;
     }
     view = null;
-    document.body.classList.remove('has-project');
+    layer.classList.remove('has-project');
     const next = inTab ? h('div', { className: 'tab-waiting-view' }) : await homeView();
     if (ticket !== rendering) return;
     const listTop = el.querySelector('.browser-list')?.scrollTop ?? 0;
@@ -189,10 +211,10 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
   // tab; its right-click menu opens it in a new tab, renames it, changes its icon or deletes it.
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartStudio\'s home.' } });
-    const projects = await api.listProjects();
+    const projects = homeSort.order(await api.listProjects());
     if (naming && !projects.some((project) => project.id === naming)) naming = null;
     const rows = projects.map((project) => (naming === project.id ? namingRow(project) : projectRow(project)));
-    return h('div', { className: 'browser home-projects' }, column('Projects', rows));
+    return homeColumns.show([{ key: 'projects', el: column('Projects', rows) }]);
   }
 
   function projectRow(project) {
@@ -254,7 +276,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
       if (event.key === 'Enter') finish(true);
       else if (event.key === 'Escape') finish(false);
     });
-    field.addEventListener('blur', () => setTimeout(() => document.activeElement !== field && finish(true)));
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
     setTimeout(() => {
       field.focus();
       field.select();
@@ -268,7 +290,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
   function column(title, rows) {
     const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
-      h('div', { className: 'browser-head' }, h('h2', {}, title)),
+      h('div', { className: 'browser-head' }, h('h2', {}, homeTypePicker(api, title)), homeSort.el),
       rows.length
         ? h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)))
         : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder)));
@@ -699,5 +721,6 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, onShown = () =>
     remember();
     render().then(() => view?.focus());
   });
-  render();
+  const ready = render();
+  return { ready, stop: () => document.removeEventListener('keydown', historyKeys) };
 }

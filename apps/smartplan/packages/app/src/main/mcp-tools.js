@@ -19,7 +19,7 @@ const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value,
 // Each tool's safety label, for the AI app to show the user and decide when to ask them: the
 // tools that only read, and the ones that change or remove something the user can't get back (the
 // rest change something, without loss). Every tool works only with the app, on this computer.
-const READ_ONLY = new Set(['list_boards', 'get_board']);
+const READ_ONLY = new Set(['list_boards', 'list_folders', 'get_board']);
 const DESTRUCTIVE = new Set(['remove_cards', 'remove_list']);
 const annotations = (name) => ({ readOnlyHint: READ_ONLY.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: false });
 
@@ -59,14 +59,17 @@ export function buildServer(call, { version }) {
     window_id: z.string().describe('The window named in the prompt, such as w-7f3a'),
   }, ({ window_id }, boards) => boards.useWindow(window_id));
 
-  tool('list_boards', 'Every board, most recently changed first: its id, name, description, icon (null if it has none of its own), its lists (id, name and how many cards), how many cards it has and how many the user hasn\'t opened since you added or changed them.', {}, (_args, boards) => boards.list());
+  tool('list_boards', 'Every board, most recently changed first: its id, name, description, icon (null if it has none of its own), its lists (id, name and how many cards), how many cards it has and how many the user hasn\'t opened since you added or changed them, and the folder it\'s in on home (`folder`, its path), if it\'s in one.', {}, (_args, boards) => boards.list());
 
   tool('create_board', 'Makes a new board and shows it to the user. Ask what it\'s for first. With no lists, it gets To do, Doing and Done. Gives the ids of its lists and cards.', {
     name: z.string().trim().min(1).max(200).describe('What the user will know it by, such as "Website relaunch"'),
     description: z.string().trim().max(2000).optional().describe('What it\'s for, in a sentence or two'),
     lists: z.array(LIST).max(30).optional(),
     icon: ICON.optional().describe('Its icon, shown on its tab and on home (see set_icon for the list)'),
-  }, ({ name, description, lists, icon }, boards) => boards.create({ name, description, lists, icon }));
+    folder_id: z.string().optional().describe('The folder on the user\'s home to put it in, from list_folders or the user\'s prompt (default: the top level)'),
+  }, ({ name, description, lists, icon, folder_id }, boards) => boards.create({ name, description, lists, icon, folderId: folder_id }));
+
+  tool('list_folders', 'The folders the user organises their boards in on home: each with its id, name, path and how many boards and folders are directly in it. The user makes and arranges them; list_boards says which folder each board is in.', {}, (_args, boards) => boards.listFolders());
 
   tool('get_board', 'One board in full: its name, description and icon, and its lists in order, each with its cards in order (id, title, description, labels, due, checklist, unread, createdAt, updatedAt).', {
     board_id: BOARD_ID,

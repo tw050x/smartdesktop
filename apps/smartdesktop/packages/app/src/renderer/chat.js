@@ -1,6 +1,7 @@
 import { createChatPanel } from '@smartdesktop/ui/renderer/chat-panel.js';
 import { trackAiProgress } from '@smartdesktop/ui/renderer/ai-progress.js';
 import { installTooltips } from '@smartdesktop/ui/renderer/tooltips.js';
+import { rubberBandAll } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { createUpdateToast } from '@smartdesktop/ui/renderer/update-toast.js';
 import { createHistoryPanel } from './history-panel.js';
 
@@ -22,10 +23,15 @@ import { createHistoryPanel } from './history-panel.js';
 const api = window.smartdesktop;
 document.body.classList.add(`platform-${api.platform}`);
 installTooltips();
+// The conversation has a rubber band of its own (chat-panel.js); every other scrolling area too (the
+// history, say), at its ends.
+rubberBandAll();
 trackAiProgress(api);
 createUpdateToast({ api, name: 'SmartDesktop' });
 // Every chat there has been, to open again (history-panel.js), from the top bar's right end.
 // The chat opened takes the typing.
+// The app windows, brought forward (or one opened with a running app's home).
+document.getElementById('app-window-button').addEventListener('click', () => api.showAppWindow());
 const history = createHistoryPanel({ api, button: document.getElementById('history-button'), onOpened: () => setTimeout(() => focusTyping()) });
 
 const MIN_COLUMN = 280;
@@ -66,7 +72,7 @@ function render() {
   gridEl.replaceChildren(...parts);
   // Taken out and put back, each conversation lost its scroll: it goes back where it was.
   for (const panel of panels.values()) panel.restoreScroll();
-  for (const [chatId, panel] of panels) panel.setState({ ...(state.chats[chatId] ?? {}), connected: state.connected });
+  for (const [chatId, panel] of panels) panel.setState({ ...(state.chats[chatId] ?? {}), connected: state.connected, canOpen: Boolean(state.canOpen) });
 }
 
 function emptyState() {

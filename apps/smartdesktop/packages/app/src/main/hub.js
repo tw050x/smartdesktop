@@ -12,6 +12,7 @@
 //   GET  /events?client=<id>       the stream of what the chat asks of the app; closing it
 //                                  disconnects the app
 //   POST /message  { client, type, … } → whatever onMessage returns
+//   POST /mcp      SmartDesktop's own tools for the chat's AI (desktop-mcp.js), as JSON-RPC
 //
 // No Electron here, so it can be tested on its own.
 
@@ -23,7 +24,7 @@ import path from 'node:path';
 const APPS = new Set(['smartdoc', 'smartspec', 'smartad', 'smartprep', 'smartplan']);
 const HEARTBEAT_MS = 15 * 1000;
 
-export async function startHub({ userData, port, about, onHello = () => {}, onMessage = () => null, onGone = () => {} }) {
+export async function startHub({ userData, port, about, onHello = () => {}, onMessage = () => null, onGone = () => {}, onMcp = null }) {
   const token = randomBytes(24).toString('hex');
   const clients = new Map(); // client id → { id, app, name, version, mcp, stream }
 
@@ -70,6 +71,11 @@ export async function startHub({ userData, port, about, onHello = () => {}, onMe
       onHello(client);
       return reply(res, 200, { client: client.id });
     }
+    if (url.pathname === '/mcp' && onMcp) {
+      const answer = await onMcp(body, req.headers);
+      if (answer === null) return res.writeHead(202).end();
+      return reply(res, 200, answer);
+    }
     if (url.pathname === '/message') {
       const client = clients.get(body.client);
       if (!client) return reply(res, 404, { error: 'Not connected: say hello again.' });
@@ -94,6 +100,7 @@ export async function startHub({ userData, port, about, onHello = () => {}, onMe
 
   return {
     port: address.port,
+    token,
     clients,
     // Tells one app something (an event on its stream).
     send(clientId, event) {

@@ -1,7 +1,8 @@
-// Folders on the home screen. They only organise the list: a document's files stay where they are,
-// so moving one can't touch its drafts. The state is { folders: [{ id, name, parentId }],
-// placement: { documentId: folderId } }; null is the top level, and a document with no placement
-// is there. Each function returns the next state.
+// Folders on a home screen (SmartDoc's documents, SmartPlan's boards). They only organise the
+// list: an item's files stay where they are, so moving one can't touch what's in it. The state is
+// { folders: [{ id, name, parentId }], placement: { itemId: folderId } }; null is the top level,
+// and an item with no placement is there. Each function returns the next state. (Its item
+// functions keep SmartDoc's names, moveDocument and removeDocument, for any item.)
 
 export const NO_FOLDERS = { folders: [], placement: {} };
 

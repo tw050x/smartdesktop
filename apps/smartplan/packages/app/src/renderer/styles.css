@@ -213,8 +213,8 @@ body:not(.platform-darwin) .top-bar {
 .mcp-open .mcp-mask { opacity: 1; visibility: visible; transition: opacity 0.2s; }
 
 /* A full-height panel on the right, under the window's top bar (whose status pill, at its right,
-   opens it), laid over the content (which stays where it is) rather than pushing it aside. Its own
-   bar holds the close button on the right. Only the content below scrolls. It slides in from past
+   opens it), laid over the content (which stays where it is) rather than pushing it aside. The window's
+   top bar draws its top: the status pill at its left, its close button at its right. Only the content below scrolls. It slides in from past
    the window's right edge, and hides once it has slid back out. */
 .mcp-card {
   position: fixed;
@@ -238,7 +238,7 @@ body:not(.platform-darwin) .top-bar {
    handle keeps following the pointer; letting go there closes it. */
 .mcp-open.mcp-closing .mcp-card { transform: translateX(calc(100% + 28px)); }
 .mcp-open.mcp-closing .mcp-mask { opacity: 0; }
-.mcp-card-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--top-bar-height); padding: 0 8px; }
+.mcp-card:focus { outline: none; } /* it takes the focus as it opens */
 /* The panel's titles ("MCP server", "Set up an AI app") are underlined, and a title with content
    above it has room above it too, so each section reads as separate. */
 .mcp-card .panel h3 { padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
@@ -382,12 +382,21 @@ body:not(.platform-darwin) .top-bar {
 /* --- Home and a board (see boards.js) -------------------------------------------------------- */
 .content { min-height: 0; overflow: auto; scroll-padding-block: 8px; } /* tabbing in scrolls a focus outline wholly into view */
 
-/* Home: the user's boards, one column for now (the user's choice; home screens are to be redesigned
-   across the family), its list scrolling on its own. A row is shaded while it's hovered. */
-.browser { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; max-width: 720px; margin: 0 auto; padding: 24px; } /* as SmartDoc's home, one column wide */
+/* Home: the user's boards, in folders, a column for each folder open (the user's choice,
+   2026-11-28), each list scrolling on its own. A row is shaded while it's hovered. */
+/* Its columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js: a
+   row of columns of one width, scrolling sideways, a subfolder's stacked over its folder's). */
 /* A board's name being written over its row (see namingRow in boards.js). As every text field in the
    family: the accent outline, in place of the border. */
-.naming { display: grid; gap: 4px; padding: 6px; }
+/* A name being typed: a skeleton of the row it makes (the user's choice, 2026-11-28), shaded as a
+   row, its icon and the name where its title goes, then a placeholder bar for its line under it. */
+.naming { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--hover-tint); }
+.naming-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.naming-title svg, .naming-icon { display: grid; flex: none; color: var(--muted); }
+.naming .name-input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.naming .name-input:focus { outline: none; }
+.naming .name-input::placeholder { color: var(--muted); font-weight: 400; }
+.naming-bar { display: block; width: 40%; height: 0.7em; margin: 0.3em 0; border-radius: 4px; background: var(--skeleton); font-size: 11.5px; }
 .name-input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; user-select: text; }
 .name-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .name-error { color: var(--removed); font-size: 11.5px; }
@@ -418,6 +427,27 @@ body:not(.platform-darwin) .top-bar {
 .browser-row:hover { background: var(--hover-tint); }
 .browser-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .browser-row strong { font-size: 13px; font-weight: 600; }
+/* Folders on home, as SmartSpec's and SmartDoc's (see homeView in boards.js): a column's buttons in
+   a row of their own under its title, at its left; a folder's row, the one open shaded with its
+   name in the accent and an arrow at its right (which slides in while pointed at); a folder's
+   column's name; and what a cut or a drag leaves behind, and where a drag would drop. */
+.browser-head .icon-button, .browser-tools .icon-button { flex: none; width: 26px; height: 26px; }
+.browser-tools { display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 34px; margin-top: -4px; padding: 0 10px 8px 12px; }
+.browser-column-unused .sort-picker { visibility: hidden; }
+.browser-row:has(.browser-arrow) { padding-right: 34px; }
+.browser-row[aria-pressed="true"] { background: var(--hover-tint); }
+.browser-row[aria-pressed="true"] strong { color: var(--accent); }
+.folder-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.folder-title .home-doc-icon { color: var(--muted); }
+.browser-arrow { position: absolute; top: 8px; right: 10px; display: grid; color: var(--muted); opacity: 0; transform: translateX(-6px); transition: opacity 0.15s, transform 0.15s; }
+.browser-row:hover .browser-arrow, .browser-row[aria-pressed="true"] .browser-arrow { opacity: 1; transform: none; }
+.browser-row[aria-pressed="true"] .browser-arrow { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .browser-arrow { transition: none; } }
+.browser-column-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.browser-empty { padding: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.browser-cut, .browser-dragging { opacity: 0.45; }
+.browser-row.drop-here, .browser-list.drop-here { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; background: var(--hover-tint); }
+.browser-drag-holder { position: fixed; top: -1000px; left: -1000px; width: 300px; }
 /* A title with its status pills: on one row if they all fit, else all of them beneath it. The pills
    wrap as one item, and only wrap among themselves if they're too wide for a row of their own. */
 .title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; max-width: 100%; }

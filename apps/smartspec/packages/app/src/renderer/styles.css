@@ -216,8 +216,8 @@ body:not(.platform-darwin) .top-bar {
 .mcp-open .mcp-mask { opacity: 1; visibility: visible; transition: opacity 0.2s; }
 
 /* A full-height panel on the right, under the window's top bar (whose status pill, at its right,
-   opens it), laid over the content (which stays where it is) rather than pushing it aside. Its own
-   bar holds the close button on the right. Only the content below scrolls. It slides in from past
+   opens it), laid over the content (which stays where it is) rather than pushing it aside. The window's
+   top bar draws its top: the status pill at its left, its close button at its right. Only the content below scrolls. It slides in from past
    the window's right edge, and hides once it has slid back out. */
 .mcp-card {
   position: fixed;
@@ -241,7 +241,7 @@ body:not(.platform-darwin) .top-bar {
    handle keeps following the pointer; letting go there closes it. */
 .mcp-open.mcp-closing .mcp-card { transform: translateX(calc(100% + 28px)); }
 .mcp-open.mcp-closing .mcp-mask { opacity: 0; }
-.mcp-card-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--top-bar-height); padding: 0 8px; }
+.mcp-card:focus { outline: none; } /* it takes the focus as it opens */
 /* The panel's titles ("MCP server", "Set up an AI app") are underlined, and a title with content
    above it has room above it too, so each section reads as separate. */
 .mcp-card .panel h3 { padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
@@ -402,16 +402,26 @@ body:not(.platform-darwin) .top-bar {
 
 /* Home: schemas › drafts, each list scrolling on its own. A row is shaded while it's hovered or
    selected, the selected one's title in the accent colour. */
-.browser { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; height: 100%; max-width: 1200px; margin: 0 auto; padding: 24px; } /* as SmartDoc's home */
+/* Home's columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js):
+   each choice adds a column on the right, scrolling sideways, as SmartDoc's home. */
 /* Groups (see homeView): rename and delete show while pointing at a group, and a schema dragged over
    one marks it as where it will go. */
-.browser-head .icon-button { flex: none; width: 26px; height: 26px; }
+.browser-head .icon-button, .browser-tools .icon-button { flex: none; width: 26px; height: 26px; }
 .group-row { position: relative; }
 .group-actions { position: absolute; top: 50%; right: 6px; display: flex; gap: 2px; opacity: 0; transform: translateY(-50%); }
 .group-row:hover .group-actions, .group-row:focus-within .group-actions { opacity: 1; }
 .group-row:hover .browser-row, .group-row:focus-within .browser-row { padding-right: 66px; }
+.group-row:hover .browser-arrow, .group-row:focus-within .browser-arrow { opacity: 0; } /* its buttons in its place */
 .group-action { width: 26px; height: 26px; }
-.group-naming { display: grid; gap: 4px; padding: 6px; }
+/* A name being typed: a skeleton of the row it makes (the user's choice, 2026-11-28), shaded as a
+   row, its icon and the name where its title goes, then a placeholder bar for its line under it. */
+.group-naming { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--hover-tint); }
+.naming-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.naming-title svg, .naming-icon { display: grid; flex: none; color: var(--muted); }
+.group-naming .group-name-input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.group-naming .group-name-input:focus { outline: none; }
+.group-naming .group-name-input::placeholder { color: var(--muted); font-weight: 400; }
+.naming-bar { display: block; width: 40%; height: 0.7em; margin: 0.3em 0; border-radius: 4px; background: var(--skeleton); font-size: 11.5px; }
 .group-name-input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; user-select: text; }
 /* As every text field in both apps: the accent outline, in place of the border. */
 .group-name-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
@@ -423,23 +433,16 @@ body:not(.platform-darwin) .top-bar {
 .move-menu button:hover, .move-menu button:focus-visible { background: var(--hover-tint); outline: none; }
 .move-menu-none { padding: 6px 8px; color: var(--muted); }
 .move-menu-path { display: block; color: var(--muted); font-size: 11.5px; }
-/* Folders in the domains column, as SmartDoc's: a folder's row, the path back under the column's
-   title, and what a cut or a drag leaves behind (see schemas.js). */
+/* Folders in the domains' columns, as SmartDoc's: a folder's row, a folder's column's name, and what
+   a cut or a drag leaves behind (see schemas.js). */
 .folder-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .folder-title svg { flex: none; color: var(--muted); }
 .folder-title strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.browser-path { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 10px 8px 8px; color: var(--muted); font-size: 12.5px; }
-.browser-path .browser-back { flex: none; width: 26px; height: 26px; }
-.browser-crumb, .browser-crumb-here { overflow: hidden; min-width: 0; padding: 3px 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; text-overflow: ellipsis; }
-.browser-head h2 .browser-crumb { margin-left: -4px; }
-.browser-crumb { flex: 0 1 auto; cursor: pointer; }
-.browser-crumb:hover { background: var(--hover-tint); color: var(--text); }
-.browser-crumb-here { flex: 0 1 auto; color: var(--text); font-weight: 600; }
-.browser-crumb-more { flex: none; padding: 0 1px; }
+.browser-column-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .browser-empty { padding: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .browser-cut, .browser-dragging { opacity: 0.45; }
 /* Where a drag would drop, as on SmartDoc's home: the accent outline over the hover shade. */
-.browser-row.drop-here, .browser-crumb.drop-here, .browser-list.drop-here { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; background: var(--hover-tint); }
+.browser-row.drop-here, .browser-list.drop-here { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; background: var(--hover-tint); }
 .browser-drag-holder { position: fixed; top: -1000px; left: -1000px; width: 300px; }
 .browser-column { display: flex; flex-direction: column; min-height: 0; }
 /* As home arrives, its columns rise in one after another, left to right, as SmartDoc's do. */
@@ -455,17 +458,10 @@ body:not(.platform-darwin) .top-bar {
 }
 .browser-head { display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 16px; }
 .browser-head h2 { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 26px; margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-/* A column's sort, as SmartDoc's home has it: a button with the sort's name, then the icon,
-   opening a menu of the sorts. */
-.browser-sort { display: flex; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 400; letter-spacing: normal; text-transform: none; cursor: pointer; }
-.browser-sort svg { flex: none; }
-.browser-sort-text { white-space: nowrap; }
-.browser-sort:hover, .browser-sort[aria-expanded="true"] { background: var(--button-hover); color: var(--text); }
-.browser-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Its menu: the app picker's (see .app-picker-menu), lined up with the button's right edge. */
-.browser-sort-picker { position: relative; flex: none; }
-.browser-sort-menu { left: auto; right: 0; }
-.browser-column-unused .browser-sort { visibility: hidden; }
+/* A column's sort is the family's menu picker (@smartdesktop/ui's renderer/menu-picker.js); a column's
+   buttons are in a row of their own under its title, at its left. */
+.browser-tools { display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 34px; margin-top: -4px; padding: 0 10px 8px 12px; }
+.browser-column-unused .sort-picker { visibility: hidden; }
 /* A column with nothing to show: placeholder rows, each with a real row's padding and line heights. */
 .browser-skeleton .browser-row { gap: 0; background: var(--hover-tint); cursor: default; }
 .browser-skeleton .browser-row + .browser-row { margin-top: 2px; }

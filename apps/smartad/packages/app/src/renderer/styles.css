@@ -211,8 +211,8 @@ body:not(.platform-darwin) .top-bar {
 .mcp-open .mcp-mask { opacity: 1; visibility: visible; transition: opacity 0.2s; }
 
 /* A full-height panel on the right, under the window's top bar (whose status pill, at its right,
-   opens it), laid over the content (which stays where it is) rather than pushing it aside. Its own
-   bar holds the close button on the right. Only the content below scrolls. It slides in from past
+   opens it), laid over the content (which stays where it is) rather than pushing it aside. The window's
+   top bar draws its top: the status pill at its left, its close button at its right. Only the content below scrolls. It slides in from past
    the window's right edge, and hides once it has slid back out. */
 .mcp-card {
   position: fixed;
@@ -236,7 +236,7 @@ body:not(.platform-darwin) .top-bar {
    handle keeps following the pointer; letting go there closes it. */
 .mcp-open.mcp-closing .mcp-card { transform: translateX(calc(100% + 28px)); }
 .mcp-open.mcp-closing .mcp-mask { opacity: 0; }
-.mcp-card-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--top-bar-height); padding: 0 8px; }
+.mcp-card:focus { outline: none; } /* it takes the focus as it opens */
 /* The panel's titles ("MCP server", "Set up an AI app") are underlined, and a title with content
    above it has room above it too, so each section reads as separate. */
 .mcp-card .panel h3 { padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
@@ -382,7 +382,8 @@ body:not(.platform-darwin) .top-bar {
 
 /* Home: the user's ads, one column for now (the user's choice; home screens are to be redesigned
    across the family), its list scrolling on its own. A row is shaded while it's hovered. */
-.browser { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; max-width: 720px; margin: 0 auto; padding: 24px; } /* as SmartDoc's home, one column wide */
+/* Its columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js: a
+   row of columns of one width, scrolling sideways); one, for now. */
 /* An ad's name being written over its row (see namingRow in ads.js). As every text field in the
    family: the accent outline, in place of the border. */
 .naming { display: grid; gap: 4px; padding: 6px; }

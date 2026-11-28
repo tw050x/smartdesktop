@@ -16,9 +16,12 @@ import { markScrolling } from './scroll-marks.js';
 import { diffOf, sideDiff } from './item-diffs.js';
 import { CROSS, openCompare } from './compare-view.js';
 import { CHEVRON, createModeSwitcher } from './mode-switcher.js';
-import { arrowKeysIn } from '@smartdesktop/ui/renderer/menu-keys.js';
 import { plainText, renderMarkdown } from './markdown.js';
 import { levelOf } from './home-level.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { contractPlain, contractStanding, renderContract } from './contract-view.js';
 import { renderImplementation, sourceLine } from './implementation-view.js';
 import { openDecisionLog } from './decision-log.js';
@@ -107,16 +110,15 @@ const FULL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="current
 const LEAVE_FULL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M22 3.41 16.71 8.7 20 12h-8V4l3.29 3.29L20.59 2zM3.41 22l5.29-5.29L12 20v-8H4l3.29 3.29L2 20.59z"/></svg>';
 // SmartDoc's folder icons: a folder on home's list, and New folder.
 const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
-const NEW_DOMAIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-const BACK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+// A set of schematics with a plus, as New folder's is a folder with one (the user's choice,
+// 2026-11-27: it was a plus).
+const NEW_DOMAIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 13.5v7.5M13.5 17.25h7.5"/></svg>';
 const HOVER_OPENS_MS = 500; // holding something dragged over a folder or the back arrow
-const PATH_SHOWN = 3; // folders named on the path row; any before them as …
 const DRAG_TYPE = 'application/x-smartspec-item';
 const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
 const PENCIL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
 const UNGROUPED = 'ungrouped'; // No domain: where a schema in no domain (no group) is, which always exists
-const SORT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3,18V16H9v2H3Zm0-5V11H15v2H3ZM3,8V6H21V8H3Z"/></svg>';
 // Each column's sort orders, the first the default.
 const SORTS = {
   groups: [
@@ -165,7 +167,10 @@ const smoothly = () => typeof document.startViewTransition === 'function' && doc
 // request (from the question before accepting); `onNote(note)` gives the chat a line of context for
 // the AI, about what the user looked at or did ({ text, detail, focus, about }: see note in
 // main/agent.js).
-export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focusMenu, viewSwitch, api, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+// `layer`: where its cards, menus and dialogs go, and whose class says a schematic is open (the
+// page's body; the home's own element in SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`:
+// `ready` once first drawn, `stop()` letting go of what it listens to on the page.
+export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focusMenu, viewSwitch, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // A level: { schemaId, draftId (null for the latest), proposal (showing the proposed change),
   // label, item (what's selected in it), focus (a part of it to bring into view) }.
   let path = [];
@@ -173,7 +178,13 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   let selectedGroup = null; // the domain (group) whose schemas home shows, UNGROUPED for those in none
   let naming = null; // a domain or folder being named on home: { kind, id }, with id null for a new one
   const sorts = Object.fromEntries(Object.entries(SORTS).map(([column, options]) => [column, options.find(([id]) => id === rememberedSort(column)) ?? options[0]]));
-  const modes = createModeSwitcher({ card: modeCard, onChange: () => render() });
+  // What it listens to on the page (the document, the window), let go of all at once by `stop()`.
+  const listening = [];
+  const listen = (target, type, callback, options) => {
+    target.addEventListener(type, callback, options);
+    listening.push(() => target.removeEventListener(type, callback, options));
+  };
+  const modes = createModeSwitcher({ card: modeCard, onChange: () => render(), listen });
   let rendering = 0;
   let aiWaiting = []; // the proposals an AI in another app is waiting on (`smartspec wait`)
   // Each schematic's contract check runs (see main/test-runs.js): by schematic, each version's (a
@@ -259,9 +270,9 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   }
   api.onHistoryStep?.((delta) => travel(delta));
   showHistory();
-  document.addEventListener('keydown', (event) => {
+  listen(document, 'keydown', (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (layer.querySelector('dialog[open]')) return;
     if (event.key === '[') travel(-1);
     else if (event.key === ']') travel(1);
   });
@@ -321,7 +332,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     // Home's columns scroll on their own, and keep their place when it's drawn again.
     const lists = [...el.querySelectorAll('.browser-list')].map((list) => list.scrollTop);
     // What has focus keeps it when it's drawn again: found by its id, or by the row it is.
-    const focused = focusKey(document.activeElement);
+    const focused = focusKey(focusedFrom(el));
     const show = () => {
       // What scrolls inside each item keeps its place when the same thing is drawn again (a comment
       // flagged or written again redraws the page).
@@ -334,7 +345,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       // Home arriving (at launch, or back from a schematic): its columns rise in, as SmartDoc's do.
       if (!path.length && !homeShowing) view.classList.add('arriving');
       homeShowing = !path.length;
-      document.body.classList.toggle('has-schematic', path.length > 0);
+      layer.classList.toggle('has-schematic', path.length > 0);
       el.replaceChildren(view);
       showBar(view.bottomBar);
       onCards(view.bottomBar?.cards ?? [], view.bottomBar?.shortcuts ?? []);
@@ -416,15 +427,27 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // --- Home ---------------------------------------------------------------------------------
 
   // Home: the domains schemas belong to, the schemas in the chosen one, and the drafts of the chosen
-  // schema. A domain is a group in the store. The first column shows one folder at a time, its
-  // folders and domains sorted together, as SmartDoc's documents column does: opening one replaces
-  // the list, and a row under the column's title shows the path back, so folders can nest to any
-  // depth. No domain is always first at the top level, for schemas in none. Things move by dragging:
-  // a domain or folder onto a folder, the path or the list, where holding it over a folder or the back
-  // arrow opens it on the way; a schema onto a domain. Or by a right-click menu's Cut and Paste, or a
-  // schema's Move to. Domains and folders only organise the list (see main/folders.js).
+  // schema, in the family's column browser (as SmartDoc's home). A domain is a group in the store.
+  // The first column is the top level, its folders and domains sorted together; opening a folder adds
+  // a column of its own after it, so folders nest to any depth, a column each (`shownFolder` is the
+  // last open; the columns before it are the folders on its path). No domain is always first at the
+  // top level, for schemas in none. Things move by dragging: a domain or folder onto a folder or a
+  // column's list, where holding it over a folder opens it on the way; a schema onto a domain. Or by
+  // a right-click menu's Cut and Paste, or a schema's Move to. Domains and folders only organise the
+  // list (see main/folders.js).
+  // A subfolder's column lies over its folder's, their titles the breadcrumbs (column-browser.js):
+  // one clicked goes back to that folder.
+  const homeColumns = createColumnBrowser({
+    className: 'browser',
+    chooses: (row) => row.matches('[data-folder], [data-group], [data-schema]'),
+    onCrumb: (key) => {
+      if (!key?.startsWith('folder:')) return;
+      const id = key.slice('folder:'.length);
+      showFolder(id === 'top' ? null : id);
+    },
+  });
   let folderState = { folders: [], placement: {} };
-  let shownFolder = null; // the folder the domains column shows, null for the top level
+  let shownFolder = null; // the last folder open, its column the last of the folders', null for the top level
   let cut = null; // { kind: 'domain' | 'folder', id }, waiting to be pasted
   let drag = null; // { kind: 'domain' | 'folder' | 'schema', id, from, itemEl, dropped }
   let hover = null; // { key, timer }: something dragged, held over something that opens
@@ -447,7 +470,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   }
   const moveItem = ({ kind, id }, place) => (kind === 'domain' ? api.moveGroup(id, place) : api.moveFolder(id, place));
 
-  // Opening a folder shows its first domain; held over by a drag, what's chosen stays.
+  // Opening a folder adds its column after the one it's in (those after that go), with nothing
+  // chosen in it; held over by a drag, what's chosen stays.
   function showFolder(id, { keepSelection = false } = {}) {
     shownFolder = id;
     naming = null;
@@ -474,28 +498,31 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       shownFolder = folderOfGroup(selectedGroup);
     }
     if (selectedGroup && selectedGroup !== UNGROUPED && !groups.some((group) => group.id === selectedGroup)) selectedGroup = null;
-    const here = sorts.groups[2](levelOf(folderState, groups, shownFolder));
-    // The chosen domain is one on this level: with none chosen, the first (No domain at the top).
+    // The chosen domain is one in the last folder open. Nothing is chosen but by the user (the
+    // user's choice, 2026-11-26: each column waits for a click to show the next).
     if (!drag && selectedGroup && (selectedGroup === UNGROUPED ? shownFolder !== null : folderOfGroup(selectedGroup) !== shownFolder)) selectedGroup = null;
-    if (!drag && !selectedGroup) selectedGroup = shownFolder === null ? UNGROUPED : here.find((one) => one.kind === 'domain')?.id ?? null;
     const schemas = selectedGroup ? sorts.schemas[2](all.filter((each) => groupOf(each) === selectedGroup)) : [];
-    const schema = schemas.find((each) => each.id === selected) ?? schemas[0] ?? null;
+    const schema = schemas.find((each) => each.id === selected) ?? null;
     if (!drag) selected = schema?.id ?? null;
     const drafts = schema ? sorts.drafts[2](await api.listDrafts(schema.id)) : [];
     const ungrouped = all.filter((each) => !each.group).length;
     const count = (n) => (n === 1 ? '1 schematic' : `${n} schematics`);
 
-    const domainRow = (id, name, schemasIn) => {
+    // `place`: the folder of the column it's in (null for the top level).
+    const domainRow = (id, name, schemasIn, place) => {
       if (naming?.kind === 'domain' && naming.id === id) return namingRow(name);
       const button = row({
         attributes: { 'data-group': id, 'aria-pressed': String(id === selectedGroup) },
         onclick: () => {
+          shownFolder = place;
+          naming = null;
           selectedGroup = id;
           selected = null;
           render();
         },
         title: name,
         meta: count(schemasIn),
+        arrow: true,
       });
       dropTarget(button, { domain: id });
       if (id === UNGROUPED) return button;
@@ -524,14 +551,18 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         action('Rename', PENCIL_ICON, () => startNaming({ kind: 'domain', id })),
         action('Delete', BIN_ICON, async () => { if (await api.deleteGroup(id)) render(); })));
     };
-    const folderRow = (folder, item) => {
+    // `open`: whether it's open, its column after this one.
+    const folderRow = (folder, item, open) => {
       if (naming?.kind === 'folder' && naming.id === folder.id) return namingRow(folder.name);
       const inside = item.domains + folderState.folders.filter((f) => f.parentId === folder.id).length;
       const title = h('span', { className: 'title-row folder-title' }, h('strong', {}, folder.name));
       title.insertAdjacentHTML('afterbegin', FOLDER_ICON);
-      const button = h('button', { className: `browser-row folder-row${cut?.kind === 'folder' && cut.id === folder.id ? ' browser-cut' : ''}`, type: 'button', 'data-folder': folder.id, title: folder.name, onclick: () => showFolder(folder.id) },
+      const arrow = h('span', { className: 'browser-arrow', 'aria-hidden': 'true' });
+      arrow.innerHTML = ARROW_ICON;
+      const button = h('button', { className: `browser-row folder-row${cut?.kind === 'folder' && cut.id === folder.id ? ' browser-cut' : ''}`, type: 'button', 'data-folder': folder.id, 'aria-pressed': String(open), title: folder.name, onclick: () => showFolder(folder.id) },
         title,
-        h('span', { className: 'browser-row-meta' }, inside ? `${inside} item${inside === 1 ? '' : 's'}` : 'Empty'));
+        h('span', { className: 'browser-row-meta' }, inside ? `${inside} item${inside === 1 ? '' : 's'}` : 'Empty'),
+        arrow);
       button.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -553,64 +584,57 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       return button;
     };
 
-    // The column's title is the way back to the top level, and a row under it the way to any folder
-    // on the path, with the back arrow first.
-    const folderPath = pathTo(shownFolder);
-    const crumb = (name, id) => {
-      const button = h('button', { className: 'browser-crumb', type: 'button', title: name, onclick: () => showFolder(id) }, name);
-      dropTarget(button, { place: id });
-      return button;
-    };
     const iconButton = (id, label, icon, onclick) => {
       const button = h('button', { className: 'icon-button', type: 'button', id, title: label, 'aria-label': label, onclick });
       button.innerHTML = icon;
       return button;
     };
-    let pathRow = null;
-    if (folderPath.length) {
-      const back = iconButton('domains-back', 'Back', BACK_ICON, () => showFolder(folderById(shownFolder)?.parentId ?? null));
-      back.classList.add('browser-back');
-      dropTarget(back, { place: folderById(shownFolder)?.parentId ?? null, opens: true, key: 'back' });
-      const hidden = folderPath.length - PATH_SHOWN;
-      pathRow = h('nav', { className: 'browser-path', 'aria-label': 'Folder path' }, back,
-        hidden > 0 && h('span', { className: 'browser-crumb-more' }, '…'),
-        ...folderPath.slice(Math.max(hidden, 0)).map((f) => (f.id === shownFolder ? h('span', { className: 'browser-crumb-here', title: f.name }, f.name) : crumb(f.name, f.id))));
-    }
-
-    const newRow = naming && !naming.id && h('li', {}, namingRow(''));
-    const rows = here.map((item) => h('li', {}, item.kind === 'folder' ? folderRow(folderById(item.id), item) : domainRow(item.id, item.name, item.schemas)));
-    const list = h('ul', { className: 'browser-list' },
-      // A new one's name is written at the very top, as in SmartDoc; then No domain, first whatever
-      // the order.
-      newRow,
-      shownFolder === null && h('li', {}, domainRow(UNGROUPED, 'No domain', ungrouped)),
-      ...rows,
-      shownFolder !== null && !rows.length && !newRow && h('li', { className: 'browser-empty' }, 'This folder is empty. Drag domains here, or right-click to paste.'));
-    dropTarget(list, { place: shownFolder });
-    list.addEventListener('contextmenu', (event) => {
-      if (event.target.closest('.browser-row, .group-naming')) return;
-      event.preventDefault();
-      openMenu([
-        { id: 'domain', label: 'New Domain' },
-        { id: 'folder', label: 'New Folder' },
-        { id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, shownFolder)) },
-      ], {
-        domain: () => startNaming({ kind: 'domain', id: null }),
-        folder: () => startNaming({ kind: 'folder', id: null }),
-        paste,
+    // A column for each folder open, from the top level (the user's choice, 2026-11-26: as the
+    // Finder's column view, with no path back above them: the columns are the path), each its
+    // folders and domains, the folder open after it chosen. A new domain or folder is named at the
+    // very top of the column it's made in; No domain is first at the top level, whatever the order.
+    const levels = [null, ...pathTo(shownFolder).map((f) => f.id)];
+    const folderColumn = (place, index) => {
+      const open = levels[index + 1] ?? null;
+      const newRow = naming && !naming.id && (naming.place ?? null) === place && h('li', {}, namingRow(''));
+      const rows = sorts.groups[2](levelOf(folderState, groups, place)).map((item) => h('li', {}, item.kind === 'folder' ? folderRow(folderById(item.id), item, item.id === open) : domainRow(item.id, item.name, item.schemas, place)));
+      const list = h('ul', { className: 'browser-list' },
+        newRow,
+        place === null && h('li', {}, domainRow(UNGROUPED, 'No domain', ungrouped, null)),
+        ...rows,
+        place !== null && !rows.length && !newRow && h('li', { className: 'browser-empty' }, 'This folder is empty. Drag domains here, or right-click to paste.'));
+      dropTarget(list, { place });
+      list.addEventListener('contextmenu', (event) => {
+        if (event.target.closest('.browser-row, .group-naming')) return;
+        event.preventDefault();
+        openMenu([
+          { id: 'domain', label: 'New Domain' },
+          { id: 'folder', label: 'New Folder' },
+          { id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, place)) },
+        ], {
+          domain: () => startNaming({ kind: 'domain', id: null, place }),
+          folder: () => startNaming({ kind: 'folder', id: null, place }),
+          paste: () => paste(place),
+        });
       });
-    });
-    const domainsColumn = h('section', { className: 'browser-column groups-column', 'aria-label': 'Domains' },
-      h('div', { className: 'browser-head' }, h('h2', {}, folderPath.length ? crumb('Domains', null) : 'Domains'),
-        iconButton('new-folder', 'New folder', NEW_FOLDER_ICON, () => startNaming({ kind: 'folder', id: null })),
-        iconButton('new-group', 'New domain', NEW_DOMAIN_ICON, () => startNaming({ kind: 'domain', id: null })),
-        sortControl('groups')),
-      pathRow,
-      list);
+      const name = place === null ? 'Domains' : folderById(place)?.name ?? '';
+      // The first column's title is what home shows, to choose another (home-type.js).
+      return h('section', { className: 'browser-column groups-column', 'aria-label': name },
+        h('div', { className: 'browser-head' }, h('h2', { title: place === null ? '' : name }, place === null ? homeTypePicker(api, 'Domains') : h('span', { className: 'browser-column-name' }, name)),
+          sortControl('groups')),
+        // Its buttons in a row of their own under its title, at its left (the user's choice).
+        h('div', { className: 'browser-tools' },
+          iconButton(place === null ? 'new-folder' : null, 'New folder', NEW_FOLDER_ICON, () => startNaming({ kind: 'folder', id: null, place })),
+          iconButton(place === null ? 'new-group' : null, 'New domain', NEW_DOMAIN_ICON, () => startNaming({ kind: 'domain', id: null, place }))),
+        list);
+    };
+    // (Each subfolder's column stacked over its folder's: the titles are the breadcrumbs.)
+    const columns = levels.map((place, index) => ({ key: `folder:${place ?? 'top'}`, el: folderColumn(place, index), stack: index > 0 }));
 
-    return h('div', { className: 'browser' },
-      domainsColumn,
-      column('Schematics', {
+    // Then the chosen domain's schematics, and the chosen schematic's drafts, each opening in a tab.
+    // (Only a domain in the last folder open: one chosen before a drag opened another keeps its place.)
+    const groupHere = selectedGroup && (selectedGroup === UNGROUPED ? shownFolder === null : folderOfGroup(selectedGroup) === shownFolder);
+    if (groupHere) columns.push({ key: `schematics:${selectedGroup}`, el: column('Schematics', {
         sort: 'schemas',
         // Placeholder rows, the shape of a schematic's: its name, then its summary.
         skeleton: [[44, 82], [58, 70], [36, 88]],
@@ -630,8 +654,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
           moveMenu(each, groups, event);
         });
         return one;
-      })),
-      column('Drafts', {
+      })), tint: true });
+    if (groupHere && schema) columns.push({ key: `drafts:${schema.id}`, el: column('Drafts', {
         sort: 'drafts',
         // A draft's: its number, its note, and when.
         skeleton: [[22, 62, 20], [24, 48, 20], [20, 54, 20]],
@@ -653,7 +677,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
           title: `Draft ${draft.number}`,
           text: draft.note,
           meta: when(draft.createdAt),
-        }))));
+        }))) });
+    return homeColumns.show(columns);
   }
 
   async function openMenu(items, actions) {
@@ -664,29 +689,31 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     cut = item;
     render();
   }
-  async function paste() {
-    if (!cut || !canGo(cut, shownFolder)) return;
+  // Into a column's folder (the last open, from the Edit menu).
+  async function paste(place = shownFolder) {
+    if (!cut || !canGo(cut, place)) return;
     const item = cut;
     cut = null;
-    await moveItem(item, shownFolder);
+    await moveItem(item, place);
   }
   // The Edit menu's Cut and Paste, and their keys, on home, outside anything being typed in.
-  const typing = (event) => event.target.closest?.('input, textarea, select, [contenteditable]') || path.length || document.querySelector('dialog[open]');
-  document.addEventListener('cut', (event) => {
+  const typing = (event) => event.target.closest?.('input, textarea, select, [contenteditable]') || path.length || layer.querySelector('dialog[open]');
+  listen(document, 'cut', (event) => {
     if (typing(event) || window.getSelection()?.toString()) return;
-    const on = document.activeElement?.closest?.('[data-folder], [data-group]');
+    const on = focusedFrom(el)?.closest?.('[data-folder], [data-group]');
     if (on?.dataset.folder) cutItem({ kind: 'folder', id: on.dataset.folder });
     else if (on?.dataset.group && on.dataset.group !== UNGROUPED) cutItem({ kind: 'domain', id: on.dataset.group });
   });
-  document.addEventListener('paste', (event) => {
+  listen(document, 'paste', (event) => {
     if (!typing(event) && cut) paste();
   });
-  document.addEventListener('keydown', (event) => {
+  listen(document, 'keydown', (event) => {
     if (event.key === 'Escape' && cut && !path.length) cutItem(null);
   });
 
+  // A new one is made in the column it's started from (`place`), else in the last folder open.
   function startNaming(target) {
-    naming = target;
+    naming = target.id === null && target.place === undefined ? { ...target, place: shownFolder } : target;
     render();
   }
 
@@ -712,10 +739,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         done = true;
         if (folder) {
           if (target.id) await api.renameFolder(target.id, named);
-          else await api.createFolder(named, shownFolder);
+          else await api.createFolder(named, target.place ?? null);
         } else if (target.id) await api.renameGroup(target.id, named);
         else {
-          const made = await api.createGroup(named, shownFolder);
+          const made = await api.createGroup(named, target.place ?? null);
+          shownFolder = target.place ?? null;
           selectedGroup = made.id;
           selected = null;
         }
@@ -732,12 +760,16 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       if (event.key === 'Enter') finish(true);
       else if (event.key === 'Escape') finish(false);
     });
-    field.addEventListener('blur', () => setTimeout(() => document.activeElement !== field && finish(true)));
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
     setTimeout(() => {
       field.focus();
       field.select();
     });
-    return h('div', { className: 'group-naming' }, field, said);
+    // A skeleton of the row it makes (the user's choice, 2026-11-28): a folder's icon, the name where
+    // its title goes, a bar for its line under it.
+    const title = h('span', { className: 'naming-title' }, field);
+    if (folder) title.insertAdjacentHTML('afterbegin', FOLDER_ICON);
+    return h('div', { className: 'group-naming' }, title, said, h('span', { className: 'naming-bar' }));
   }
 
   // Something dragged can be dropped on: a place (a folder, or null for the top level) takes a domain
@@ -819,13 +851,13 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   let holder = null;
   function holdDragged() {
     if (!drag?.itemEl) return;
-    holder ??= Object.assign(document.body.appendChild(document.createElement('div')), { className: 'browser-drag-holder' });
+    holder ??= Object.assign(layer.appendChild(document.createElement('div')), { className: 'browser-drag-holder' });
     holder.append(drag.itemEl);
   }
 
   // A schema's right-click menu: the domains it can move to, each with its folder's path.
   function moveMenu(schema, groups, event) {
-    document.querySelector('.move-menu')?.remove();
+    layer.querySelector('.move-menu')?.remove();
     const here = schema.group ?? UNGROUPED;
     const choices = [[UNGROUPED, 'No domain', null], ...groups.map((group) => [group.id, group.name, group.path])].filter(([id]) => id !== here);
     const menu = h('div', { className: 'move-menu', role: 'menu', 'aria-label': `Move ${schema.name} to` },
@@ -840,7 +872,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         await api.moveSchema(schema.id, id === UNGROUPED ? null : id);
         render();
       } }, name, folder && h('span', { className: 'move-menu-path' }, folder))) : [h('span', { className: 'move-menu-none' }, 'Make a domain first, with the button above Domains.')]));
-    document.body.append(menu);
+    layer.append(menu);
     const { width, height } = menu.getBoundingClientRect();
     Object.assign(menu.style, { left: `${Math.min(event.clientX, innerWidth - width - 8)}px`, top: `${Math.min(event.clientY, innerHeight - height - 8)}px` });
     menu.querySelector('button')?.focus();
@@ -857,61 +889,21 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
 
   const when = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-  // A column's sort, as on SmartDoc's home: a button at the right of its title with the sort's name,
-  // then its icon, opening a menu of the sorts like the MCP panel's app picker.
+  // A column's sort, at the right of its title, on every column (the user's choice, 2026-11-26): the
+  // family's menu picker (menu-picker.js), its choice kept for every column of its kind. Home is
+  // drawn again on a change, the focus going back to this kind's button.
   function sortControl(column) {
-    const options = SORTS[column];
-    const button = h('button', { className: 'browser-sort', id: `sort-${column}`, type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `Sort by: ${sorts[column][1]}` },
-      h('span', { className: 'browser-sort-text' }, sorts[column][1]));
-    button.insertAdjacentHTML('beforeend', SORT_ICON);
-    const items = options.map(([id, label]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(id === sorts[column][0]), onclick: () => choose(id) }, label));
-    const menu = h('div', { className: 'app-picker-menu browser-sort-menu', role: 'menu' }, ...items);
-    menu.hidden = true;
-    const picker = h('div', { className: 'browser-sort-picker' }, button, menu);
-    // A press elsewhere closes it. Home is drawn again on each change, so this only listens while open.
-    const outside = (event) => {
-      if (!picker.contains(event.target)) setOpen(false);
-    };
-    function setOpen(open) {
-      menu.hidden = !open;
-      button.setAttribute('aria-expanded', String(open));
-      if (open) {
-        document.addEventListener('pointerdown', outside, true);
-        items.find((item) => item.getAttribute('aria-checked') === 'true')?.focus();
-      } else document.removeEventListener('pointerdown', outside, true);
-    }
-    function choose(id) {
-      setOpen(false);
-      sorts[column] = options.find(([one]) => one === id);
-      try {
-        localStorage.setItem(`sort-${column}`, id);
-      } catch {}
-      render();
-      // Drawn again: the focus goes back to this column's new button.
-      requestAnimationFrame(() => document.getElementById(`sort-${column}`)?.focus());
-    }
-    button.addEventListener('click', () => setOpen(menu.hidden));
-    // Up or Down on the button opens the menu too.
-    button.addEventListener('keydown', (event) => {
-      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && menu.hidden) {
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(true);
-      }
+    const picker = sortPicker({
+      key: `sort-${column}`,
+      sorts: SORTS[column],
+      onChange: (id) => {
+        sorts[column] = SORTS[column].find(([one]) => one === id);
+        render();
+        requestAnimationFrame(() => el.querySelector(`#sort-${column}`)?.focus());
+      },
     });
-    // The focus moving on closes it; Escape closes it back onto the button. Its keys stay its own,
-    // not home's arrow keys between rows.
-    picker.addEventListener('focusout', (event) => {
-      if (!menu.hidden && event.relatedTarget && !picker.contains(event.relatedTarget)) setOpen(false);
-    });
-    menu.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      button.focus();
-    });
-    arrowKeysIn(menu);
-    return picker;
+    picker.button.id = `sort-${column}`;
+    return picker.el;
   }
 
   // A column of rows. With none, it shows placeholder rows instead, fading out, and its sort is
@@ -921,6 +913,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${shown.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
       h('div', { className: 'browser-head' }, h('h2', {}, title), sortControl(sort)),
+      // (An empty row in place of a folder column's buttons, so every column's list starts level.)
+      h('div', { className: 'browser-tools', 'aria-hidden': 'true' }),
       shown.length
         ? h('ul', { className: 'browser-list' }, ...shown.map((one) => h('li', {}, one)))
         : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...skeleton.map(placeholder)));
@@ -928,7 +922,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
 
   // A new schema: what it's for, and a prompt asking the AI to design it, from the File menu.
   function newSchema() {
-    if (document.querySelector('.prompt-dialog')) return;
+    if (layer.querySelector('.prompt-dialog')) return;
     const field = h('textarea', { className: 'focus-goal-input', id: 'new-schema-goal', rows: 3, 'aria-label': 'What the schematic should describe', placeholder: 'What should your AI design? For example: the billing system, or machine to machine auth as a standard' });
     const dialog = h('dialog', { className: 'prompt-dialog', 'aria-labelledby': 'prompt-title' },
       h('h2', { id: 'prompt-title' }, 'New schematic'),
@@ -941,7 +935,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
           api.windowId && `Take over SmartSpec window ${api.windowId} with use_window first.`,
         ].filter(Boolean).join(' '))));
     dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
+    layer.append(dialog);
     dialog.showModal();
     field.focus();
   }
@@ -1894,7 +1888,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   const draftCard = Object.assign(document.createElement('div'), { className: 'tool-card draft-card', id: 'draft-card', hidden: true });
   draftCard.setAttribute('role', 'menu');
   draftCard.setAttribute('aria-label', 'Drafts');
-  document.body.append(draftCard);
+  layer.append(draftCard);
   let draftButton = null;
   const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   function draftControls(here, shown) {
@@ -1942,10 +1936,10 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       } });
     } }, 'Decision log…'));
   }
-  document.addEventListener('pointerdown', (event) => {
+  listen(document, 'pointerdown', (event) => {
     if (!draftCard.hidden && !draftCard.contains(event.target) && !draftButton?.contains(event.target)) closeDrafts();
   });
-  document.addEventListener('keydown', (event) => {
+  listen(document, 'keydown', (event) => {
     if (event.key === 'Escape' && !draftCard.hidden) closeDrafts();
   });
 
@@ -2864,7 +2858,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       if (event.target === dialog) dialog.close();
     });
     dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
+    layer.append(dialog);
     dialog.showModal();
   }
 
@@ -3257,14 +3251,14 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     });
   }
   // Clicking anywhere else, or Escape, closes the list.
-  document.addEventListener('pointerdown', (event) => {
+  listen(document, 'pointerdown', (event) => {
     if (!focusMenu.hidden && !focusMenu.contains(event.target) && !event.target.closest?.('#focus-button')) setFocusMenuOpen(false);
   });
-  document.addEventListener('keydown', (event) => {
+  listen(document, 'keydown', (event) => {
     if (event.key === 'Escape' && !focusMenu.hidden) {
       setFocusMenuOpen(false);
       document.getElementById('focus-button')?.focus();
-    } else if (event.key === 'Escape' && el.querySelector('.focus-full') && modeCard.hidden && !document.querySelector('dialog[open]')) {
+    } else if (event.key === 'Escape' && el.querySelector('.focus-full') && modeCard.hidden && !layer.querySelector('dialog[open]')) {
       setFull(top(), false);
     }
   });
@@ -3344,5 +3338,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     modes.set('design');
     go([level(schemaId, { proposal: true, label: name })]);
   });
-  render();
+  const ready = render();
+  return { ready, stop: () => listening.splice(0).forEach((forget) => forget()) };
 }

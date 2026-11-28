@@ -1,4 +1,7 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { isInternalLink, linksOf, parseLink } from '../main/cards.js';
 import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, layoutToSave, placeNew } from '@smartdesktop/ui/renderer/board.js';
 import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
@@ -79,7 +82,21 @@ const WHOLE = 'comment:';
 // chat's shortcuts; `onAsk(text)` sends the chat's AI a request; `onNote(note)` gives the chat a
 // line of context for the AI, about what the user did; and `onChooseIcon(request)` opens the icon
 // picker for a topic.
-export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+export function createTopics({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+  // Home's columns (one, for now), in the family's column browser, its first column's title the
+  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
+  const homeColumns = createColumnBrowser({ className: 'browser home-topics' });
+  // Its sort, at the right of the column's title, as every home column has (the user's choice,
+  // 2026-11-26; menu-picker.js): the list comes most recently changed first.
+  const homeSort = sortPicker({
+    key: 'home-sort-topics',
+    sorts: [
+      ['updated', 'Recently updated', (list) => list],
+      ['created', 'Date created', (list) => [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))],
+      ['name', 'Name', (list) => [...list].sort((a, b) => a.name.localeCompare(b.name))],
+    ],
+    onChange: () => render(),
+  });
   // What the tab shows: null for home, else { topicId, name, item (the card last brought to the
   // middle), full (that card full screen), bring (bring it to the middle when next drawn), focus (a
   // heading in it to bring into view) }.
@@ -136,12 +153,13 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
   }
   api.onHistoryStep?.((delta) => travel(delta));
   showHistory();
-  document.addEventListener('keydown', (event) => {
+  const historyKeys = (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (document.querySelector('dialog[open]')) return;
     if (event.key === '[') travel(-1);
     else if (event.key === ']') travel(1);
-  });
+  };
+  document.addEventListener('keydown', historyKeys);
 
   // Shows a topic: from Home, in a tab of its own (the one already showing it, unless `newTab`); in
   // a topic's tab, here. `card` is brought to the middle.
@@ -191,7 +209,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
       const focused = document.activeElement?.dataset?.topic && `[data-topic="${CSS.escape(document.activeElement.dataset.topic)}"]`;
       const scrolled = place === showingPlace ? itemScrolls() : new Map();
       const showingTopic = Boolean(here && view.topic);
-      document.body.classList.toggle('has-topic', showingTopic);
+      layer.classList.toggle('has-topic', showingTopic);
       if (!showingTopic) {
         // Home arriving (at launch): its column rises in, as SmartDoc's and SmartSpec's do.
         if (!homeShowing && !inTab) view.classList.add('arriving');
@@ -263,10 +281,10 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
   // menu opens it in a new tab, renames it, changes its icon or deletes it.
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartPrep\'s home.' } });
-    const topics = await api.listTopics();
+    const topics = homeSort.order(await api.listTopics());
     if (naming && !topics.some((topic) => topic.id === naming)) naming = null;
     const rows = topics.map((topic) => (naming === topic.id ? namingRow(topic) : topicRow(topic)));
-    const view = h('div', { className: 'browser home-topics' }, column('Topics', rows));
+    const view = homeColumns.show([{ key: 'topics', el: column('Topics', rows) }]);
     view.bottomBar = null;
     return view;
   }
@@ -336,7 +354,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
       if (event.key === 'Enter') finish(true);
       else if (event.key === 'Escape') finish(false);
     });
-    field.addEventListener('blur', () => setTimeout(() => document.activeElement !== field && finish(true)));
+    field.addEventListener('blur', () => setTimeout(() => (field.getRootNode().activeElement ?? document.activeElement) !== field && finish(true)));
     setTimeout(() => {
       field.focus();
       field.select();
@@ -351,7 +369,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
   function column(title, rows) {
     const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
-      h('div', { className: 'browser-head' }, h('h2', {}, title)),
+      h('div', { className: 'browser-head' }, h('h2', {}, homeTypePicker(api, title)), homeSort.el),
       rows.length
         ? h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)))
         : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder)));
@@ -360,7 +378,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
   // A new topic: what it's for, and a prompt asking the AI to start it, from the File menu (as
   // SmartSpec's New Schematic).
   function newTopic() {
-    if (document.querySelector('.prompt-dialog')) return;
+    if (layer.querySelector('.prompt-dialog')) return;
     const field = h('textarea', { className: 'prompt-input', id: 'new-topic-goal', rows: 3, 'aria-label': 'What you’re preparing for', placeholder: 'What are you preparing for? For example: an interview for a platform engineer role at Acme, or learning Kubernetes' });
     const copy = h('button', { className: 'primary-button', type: 'button', id: 'new-topic-copy' }, 'Copy the prompt');
     let reset;
@@ -381,7 +399,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
         h('button', { className: 'secondary-button', type: 'button', id: 'new-topic-close', onclick: () => dialog.close() }, 'Close'),
         copy));
     dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
+    layer.append(dialog);
     dialog.showModal();
     field.focus();
   }
@@ -893,9 +911,10 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
   });
 
   // Escape leaves full screen.
-  document.addEventListener('keydown', (event) => {
+  const escapeKey = (event) => {
     if (event.key === 'Escape' && here?.full && el.querySelector('.focus-full') && !document.querySelector('dialog[open]') && !document.querySelector('.comment-thread')) setFull(here, false);
-  });
+  };
+  document.addEventListener('keydown', escapeKey);
 
   api.onTopicsChanged(render);
   const heardDesktop = (status) => {
@@ -922,5 +941,12 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, onShown = () =>
     remember();
     render();
   });
-  render();
+  const ready = render();
+  return {
+    ready,
+    stop() {
+      document.removeEventListener('keydown', historyKeys);
+      document.removeEventListener('keydown', escapeKey);
+    },
+  };
 }

@@ -4,14 +4,14 @@ import { ICONS, iconSvg } from '../main/icons.js';
 // every icon, opened from its tab's or
 // its home row's right-click menu, under the tab or beside the row. Choosing one sets it (it's the
 // user's, which the AI never replaces); Escape or a click outside closes it.
-export function createIconPicker({ api }) {
+export function createIconPicker({ api, layer = document.body }) {
   const card = Object.assign(document.createElement('div'), { className: 'tool-card icon-picker', hidden: true });
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', 'Choose an icon');
   const title = Object.assign(document.createElement('div'), { className: 'icon-picker-title' });
   const grid = Object.assign(document.createElement('div'), { className: 'icon-picker-grid' });
   card.append(title, grid);
-  document.body.append(card);
+  layer.append(card);
   let target = null;
 
   function close() {
@@ -47,7 +47,7 @@ export function createIconPicker({ api }) {
     if (event.key === 'Escape' && !card.hidden) close();
   });
   addEventListener('pointerdown', (event) => {
-    if (!card.hidden && !card.contains(event.target)) close();
+    if (!card.hidden && !(event.composedPath?.().includes(card) ?? card.contains(event.target))) close();
   }, true);
   return { open, close };
 }

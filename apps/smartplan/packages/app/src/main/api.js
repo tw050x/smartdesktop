@@ -31,6 +31,8 @@ export const API = {
     historyStep: 'history-step',
     historyState: 'history-state',
     showStatus: 'show-status',
+    // The status panel's state ({ open, width, resizing }), for the top bar, which draws its top.
+    statusPanel: 'status-panel',
     // A tooltip of the top bar's ({ text, box }, or null to put it away), drawn by the tab showing.
     stripTip: 'strip-tip',
     // The pills under the tab showing and the tab pointed at in the top bar ({ active, hover }, each
@@ -38,6 +40,10 @@ export const API = {
     tabLines: 'tab-lines',
     openInTab: 'open-in-tab',
     goHome: 'go-home',
+    // Home's selection box: what a home can show (the family's apps installed), and showing another
+    // app's home as the window's Home (@smartdesktop/ui's renderer/home-type.js).
+    homeTypes: 'home-types',
+    switchHome: 'switch-home',
     releaseAiControl: 'ai-control-release',
     // The boards (see store.js): home's list, a board in full (its lists and their cards), a card
     // the user has opened, and a card the user dragged to a list (`position` among the cards that
@@ -49,6 +55,14 @@ export const API = {
     // Home's right-click menu on a board: renaming it, and deleting it (asked first, in the main process).
     renameBoard: 'rename-board',
     deleteBoard: 'delete-board',
+    // Home's folders ({ folders, placement }, and `onFolders` as they change): making, renaming,
+    // moving and deleting one, and moving a board into one (null: the top level).
+    folders: 'folders',
+    createFolder: 'create-folder',
+    renameFolder: 'rename-folder',
+    deleteFolder: 'delete-folder',
+    moveFolder: 'move-folder',
+    moveBoard: 'move-board',
     showHomeMenu: 'home-menu',
     copyText: 'copy-text',
     mcpSetup: 'mcp-setup',
@@ -92,6 +106,7 @@ export const API = {
     onShowCard: 'show-card',
     onAiControl: 'ai-control',
     onBoardsChanged: 'boards-changed',
+    onFolders: 'folders',
     onNewBoard: 'new-board',
     onMcpStatus: 'mcp-status',
     onShowConnect: 'show-connect',

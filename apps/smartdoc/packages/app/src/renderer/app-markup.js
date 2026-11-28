@@ -55,27 +55,11 @@ export const APP_MARKUP = `
       <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14l3 3 3-3"/></svg>
       <p>Drop the PDF to open it in SmartDoc</p>
     </div>
-    <!-- The home screen, with no document open: documents › variations › drafts (see home.js). -->
+    <!-- The home screen, with no document open: its columns, documents (a column for each folder open) › variations › drafts (see home.js). -->
     <!-- A document's tab before its document opens (an AI's, say): it never shows home. -->
     <div class="tab-waiting" id="tab-waiting"><p>Opening a document…</p></div>
     <div class="empty-state" id="empty-state">
-      <div class="home">
-        <section class="home-column" aria-labelledby="home-documents-title">
-          <div class="home-column-head"><h2 id="home-documents-title">Documents</h2></div>
-          <ul class="home-list" id="home-documents"></ul>
-        </section>
-        <section class="home-column" aria-labelledby="home-variations-title">
-          <div class="home-column-head"><h2 id="home-variations-title">Variations</h2></div>
-          <ul class="home-list" id="home-variations"></ul>
-          <!-- Shown instead of the list while there's no document to choose (see home.js). -->
-          <div class="home-skeleton" aria-hidden="true"><div class="home-item"><div class="home-row"><span class="home-title"><span class="home-skeleton-bar" style="width:44%"></span></span><span class="home-meta"><span class="home-skeleton-bar" style="width:22%"></span></span></div></div><div class="home-item"><div class="home-row"><span class="home-title"><span class="home-skeleton-bar" style="width:58%"></span></span><span class="home-meta"><span class="home-skeleton-bar" style="width:30%"></span></span></div></div><div class="home-item"><div class="home-row"><span class="home-title"><span class="home-skeleton-bar" style="width:36%"></span></span><span class="home-meta"><span class="home-skeleton-bar" style="width:18%"></span></span></div></div></div>
-        </section>
-        <section class="home-column" aria-labelledby="home-drafts-title">
-          <div class="home-column-head"><h2 id="home-drafts-title">Drafts</h2></div>
-          <ul class="home-list" id="home-drafts"></ul>
-          <div class="home-skeleton" aria-hidden="true"><div class="home-item"><div class="home-row"><span class="home-title"><span class="home-skeleton-bar" style="width:22%"></span></span><span class="home-meta"><span class="home-skeleton-bar" style="width:20%"></span></span></div><div class="home-reviews"><div class="home-review" style="--review-color: #2f6fde"><span class="home-skeleton-icon"></span><span class="home-review-text"><span class="home-skeleton-bar" style="width:62%"></span></span></div><div class="home-review" style="--review-color: #b45309"><span class="home-skeleton-icon"></span><span class="home-review-text"><span class="home-skeleton-bar" style="width:48%"></span></span></div></div></div><div class="home-item"><div class="home-row"><span class="home-title"><span class="home-skeleton-bar" style="width:24%"></span></span><span class="home-meta"><span class="home-skeleton-bar" style="width:20%"></span></span></div><div class="home-reviews"><div class="home-review" style="--review-color: #2f6fde"><span class="home-skeleton-icon"></span><span class="home-review-text"><span class="home-skeleton-bar" style="width:54%"></span></span></div><div class="home-review" style="--review-color: #b45309"><span class="home-skeleton-icon"></span><span class="home-review-text"><span class="home-skeleton-bar" style="width:48%"></span></span></div></div></div></div>
-        </section>
-      </div>
+      <div class="home" id="home"></div>
     </div>
     <!-- The pages, with the review laid over them and their margins (see margin-review.js). -->
     <div class="pages-wrap" id="pages-wrap">
@@ -135,11 +119,6 @@ export const APP_MARKUP = `
 <!-- MCP server details: a full-height panel that slides in over the left of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
-  <div class="mcp-card-bar">
-    <button class="icon-button" id="mcp-close" type="button" aria-label="Close" title="Close">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </div>
   <div class="panel">
     <div class="ai-release" id="ai-release" hidden>
       <p id="ai-release-text"></p>

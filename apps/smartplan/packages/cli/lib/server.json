@@ -40,7 +40,7 @@
     },
     {
       "name": "list_boards",
-      "description": "Every board, most recently changed first: its id, name, description, icon (null if it has none of its own), its lists (id, name and how many cards), how many cards it has and how many the user hasn't opened since you added or changed them.",
+      "description": "Every board, most recently changed first: its id, name, description, icon (null if it has none of its own), its lists (id, name and how many cards), how many cards it has and how many the user hasn't opened since you added or changed them, and the folder it's in on home (`folder`, its path), if it's in one.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -243,6 +243,10 @@
               "zap",
               "file"
             ]
+          },
+          "folder_id": {
+            "description": "The folder on the user's home to put it in, from list_folders or the user's prompt (default: the top level)",
+            "type": "string"
           }
         },
         "required": [
@@ -252,6 +256,23 @@
       },
       "annotations": {
         "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_folders",
+      "description": "The folders the user organises their boards in on home: each with its id, name, path and how many boards and folders are directly in it. The user makes and arranges them; list_boards says which folder each board is in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
       },

@@ -8,6 +8,8 @@ export const API = {
   calls: {
     // A file dropped on the page, opened from its place on this Mac (the preload's `pathForFile`).
     openPath: 'open-path',
+    // Files dropped on a SmartDesktop window and given to SmartDoc there (their places on this Mac).
+    receiveFiles: 'receive-files',
     tabsState: 'tabs-state',
     tabActivate: 'tab-activate',
     tabClose: 'tab-close',
@@ -27,6 +29,8 @@ export const API = {
     historyStep: 'history-step',
     historyState: 'history-state',
     showStatus: 'show-status',
+    // The status panel's state ({ open, width, resizing }), for the top bar, which draws its top.
+    statusPanel: 'status-panel',
     // A tooltip of the top bar's ({ text, box }, or null to put it away), drawn by the tab showing.
     stripTip: 'strip-tip',
     // The pills under the tab showing and the tab pointed at in the top bar ({ active, hover }, each
@@ -39,6 +43,9 @@ export const API = {
     goToDraft: 'go-to-draft',
     sendToAi: 'send-to-ai',
     aiWaiting: 'ai-waiting',
+    // Home's documents, as `onRecentDocuments` sends them, for a home that asks as it starts
+    // (SmartDesktop's Home draws it as a module, after its tab's first send has gone by).
+    recentDocuments: 'recent-documents-list',
     variationsOf: 'variations-of',
     focusesFor: 'focuses-for',
     prepareDraft: 'prepare-draft',
@@ -53,6 +60,10 @@ export const API = {
     discardPreview: 'discard-preview',
     showVariationMenu: 'variation-menu',
     goHome: 'go-home',
+    // Home's selection box: what a home can show (the family's apps installed), and showing another
+    // app's home as the window's Home (@smartdesktop/ui's renderer/home-type.js).
+    homeTypes: 'home-types',
+    switchHome: 'switch-home',
     showHomeMenu: 'home-menu',
     folders: 'folders',
     labels: 'labels',

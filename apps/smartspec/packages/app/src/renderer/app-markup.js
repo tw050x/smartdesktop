@@ -38,11 +38,6 @@ export const APP_MARKUP = `
 <!-- SmartDesktop and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
-  <div class="mcp-card-bar">
-    <button class="icon-button" id="mcp-close" type="button" aria-label="Close" title="Close">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </div>
   <div class="panel">
     <div class="ai-release" id="ai-release" hidden>
       <p id="ai-release-text"></p>

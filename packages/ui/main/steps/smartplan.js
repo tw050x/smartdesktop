@@ -8,6 +8,7 @@ export function describeStep(name, input = {}) {
   const cards = (list) => (list?.length === 1 ? `the card ${quoted(list[0].title ?? list[0])}` : `${list?.length ?? 0} cards`);
   switch (tool) {
     case 'list_boards': return 'Looking through the boards';
+    case 'list_folders': return 'Looking through the folders';
     case 'create_board': return input.name ? `Starting the board ${quoted(input.name)}` : 'Starting a board';
     case 'get_board': return 'Reading the board';
     case 'rename_board': return input.name ? `Renaming the board ${quoted(input.name)}` : 'Changing the board';

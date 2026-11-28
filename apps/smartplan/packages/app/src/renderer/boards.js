@@ -1,4 +1,8 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { renderMarkdown } from './markdown.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 
@@ -34,6 +38,14 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+// Home's folders (as SmartDoc's and SmartSpec's), and its columns' buttons, each an icon with a
+// plus (the user's choice): a folder, and a board, its lists as columns.
+const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
+const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
+const NEW_BOARD_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 9.5v5M12.5 12h5"/></svg>';
+const ARROW_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
+const HOVER_OPENS_MS = 500; // holding something dragged over a folder opens it
+const DRAG_TYPE = 'application/x-smartplan-item';
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 // A due date as it reads (today and tomorrow by name), and whether it's passed or near.
@@ -53,8 +65,32 @@ function dueOf(due) {
 // with the card open, if one is. `onCards(cards, shortcuts)` hears what there is to decide about
 // what it shows (none yet) and what to ask the AI about it, as the chat's shortcuts; `onNote(note)`
 // gives the chat a line of context for the AI, about what the user did; and
-// `onChooseIcon(request)` opens the icon picker for a board.
-export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+// `onChooseIcon(request)` opens the icon picker for a board. `layer`: where its dialogs go, and
+// whose class says a board is open (the page's body; the home's own element in SmartDesktop's Home,
+// home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()` its keys let go.
+export function createBoards({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+  // Home's columns (one, for now), in the family's column browser, its first column's title the
+  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
+  // A subfolder's column lies over its folder's: one clicked goes back to that folder.
+  const homeColumns = createColumnBrowser({
+    className: 'browser home-boards',
+    onCrumb: (key) => {
+      if (!key?.startsWith('folder:')) return;
+      const id = key.slice('folder:'.length);
+      showFolder(id === 'top' ? null : id);
+    },
+  });
+  // Its sort, at the right of the column's title, as every home column has (the user's choice,
+  // 2026-11-26; menu-picker.js): the list comes most recently changed first.
+  const homeSort = sortPicker({
+    key: 'home-sort-boards',
+    sorts: [
+      ['updated', 'Recently updated', (list) => list],
+      ['created', 'Date created', (list) => [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))],
+      ['name', 'Name', (list) => [...list].sort((a, b) => a.name.localeCompare(b.name))],
+    ],
+    onChange: () => render(),
+  });
   // What the tab shows: null for home, else { boardId, name, card (the card open, or null) }.
   let here = null;
   let rendering = 0;
@@ -99,11 +135,12 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
   }
   api.onHistoryStep?.((delta) => travel(delta));
   showHistory();
-  document.addEventListener('keydown', (event) => {
+  const historyKeys = (event) => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
     if (event.key === '[') travel(-1);
     else if (event.key === ']') travel(1);
-  });
+  };
+  document.addEventListener('keydown', historyKeys);
 
   // Shows a board: from Home, in a tab of its own (the one already showing it, unless `newTab`); in
   // a board's tab, here. `card` is opened.
@@ -126,7 +163,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
     const downs = new Map([...el.querySelectorAll('.kanban-cards')].map((list) => [list.dataset.list, list.scrollTop]));
     const listTop = el.querySelector('.browser-list')?.scrollTop ?? 0;
     const showingBoard = Boolean(here && view.board);
-    document.body.classList.toggle('has-board', showingBoard);
+    layer.classList.toggle('has-board', showingBoard);
     if (!showingBoard) {
       if (!homeShowing && !inTab) view.classList.add('arriving');
       homeShowing = !inTab;
@@ -151,16 +188,80 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
 
   // --- Home ---------------------------------------------------------------------------------
 
-  // Home: the user's boards, one column, most recently changed first. Each row is the board's icon
-  // and name, what it's for, its lists and how many cards. Clicking one opens it in its tab; its
-  // right-click menu opens it in a new tab, renames it, changes its icon or deletes it.
+  // Home: the user's boards, in folders (the user's choice, 2026-11-28, as SmartDoc's documents and
+  // SmartSpec's domains: @smartdesktop/ui's main/folders.js), a column for each folder open from the
+  // top level, each subfolder's stacked over its folder's so their titles read as breadcrumbs
+  // (column-browser.js). A column is its folders, by name, then its boards, most recently changed
+  // first; under its title, New folder and New board. Each board's row is its icon and name, what
+  // it's for, its lists and how many cards; clicking one opens it in its tab; its right-click menu
+  // opens it in a new tab, renames it, cuts it, changes its icon or deletes it. Boards and folders
+  // move by dragging (onto a folder, held there a moment to open it, or a column's list) or by Cut
+  // and Paste.
+  let folderState = { folders: [], placement: {} };
+  let shownFolder = null; // the last folder open, its column the last, or null for the top level
+  let folderNaming = null; // a folder's name being typed: { id } to rename, or { id: null, place } for a new one
+  let cut = null; // { kind: 'board' | 'folder', id }, waiting to be pasted
+  let drag = null; // { kind, id, from, itemEl, dropped }
+  let hover = null; // { place, timer }: something dragged, held over a folder
+  const folderById = (id) => folderState.folders.find((f) => f.id === id);
+  const folderOfBoard = (id) => folderState.placement[id] ?? null;
+  const foldersIn = (place) => folderState.folders.filter((f) => (f.parentId ?? null) === place).sort((a, b) => a.name.localeCompare(b.name));
+  function pathTo(folderId) {
+    const path = [];
+    const seen = new Set();
+    for (let f = folderById(folderId); f && !seen.has(f.id); f = folderById(f.parentId)) {
+      seen.add(f.id);
+      path.unshift(f);
+    }
+    return path;
+  }
+  // Whether a board or folder can go to a place: not where it is already, nor a folder inside itself.
+  function canGo({ kind, id }, place) {
+    if (kind === 'board') return folderOfBoard(id) !== place;
+    if ((folderById(id)?.parentId ?? null) === place) return false;
+    return !pathTo(place).some((f) => f.id === id);
+  }
+  const moveItem = ({ kind, id }, place) => (kind === 'board' ? api.moveBoard(id, place) : api.moveFolder(id, place));
+  function showFolder(id) {
+    shownFolder = id;
+    folderNaming = null;
+    render();
+  }
+  api.onFolders?.((next) => {
+    folderState = next;
+    if (shownFolder && !folderById(shownFolder)) shownFolder = null;
+    if (!here) render();
+  });
+
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartPlan\'s home.' } });
-    const boards = await api.listBoards();
+    // (A row being dragged stays in the page while home is drawn again under it, or the drag ends.)
+    holdDragged();
+    const [all, state] = await Promise.all([api.listBoards(), api.folders?.() ?? folderState]);
+    folderState = state;
+    if (shownFolder && !folderById(shownFolder)) shownFolder = null;
+    const boards = homeSort.order(all);
     if (naming && !boards.some((board) => board.id === naming)) naming = null;
-    const rows = boards.map((board) => (naming === board.id ? namingRow(board) : boardRow(board)));
-    const view = h('div', { className: 'browser home-boards' }, column('Boards', rows));
-    return view;
+    if (cut && !(cut.kind === 'folder' ? folderById(cut.id) : boards.some((board) => board.id === cut.id))) cut = null;
+    // How much in a folder, at any depth, the user hasn't opened since the AI wrote it.
+    const unreadIn = (folderId, seen = new Set()) => {
+      if (seen.has(folderId)) return 0;
+      seen.add(folderId);
+      return boards.filter((board) => folderOfBoard(board.id) === folderId).reduce((sum, board) => sum + (board.unread ?? 0), 0)
+        + foldersIn(folderId).reduce((sum, f) => sum + unreadIn(f.id, seen), 0);
+    };
+    const levels = [null, ...pathTo(shownFolder).map((f) => f.id)];
+    const columns = levels.map((place, index) => {
+      const open = levels[index + 1] ?? null;
+      const newRow = folderNaming && !folderNaming.id && folderNaming.place === place && folderNamingRow('');
+      const rows = [
+        ...(newRow ? [newRow] : []),
+        ...foldersIn(place).map((f) => folderRow(f, f.id === open, unreadIn(f.id), boards)),
+        ...boards.filter((board) => folderOfBoard(board.id) === place).map((board) => (naming === board.id ? namingRow(board) : boardRow(board))),
+      ];
+      return { key: `folder:${place ?? 'top'}`, el: column(place, rows), stack: index > 0 };
+    });
+    return homeColumns.show(columns);
   }
 
   const when = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -169,17 +270,19 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
     const mark = h('span', { className: 'home-doc-icon', 'aria-hidden': 'true' });
     mark.innerHTML = iconSvg(board.icon, 15);
     const lists = board.lists.map((list) => `${list.name} ${list.cards}`).join(' · ');
-    const button = h('button', { className: 'browser-row', type: 'button', 'data-board': board.id, title: board.name, onclick: () => open({ boardId: board.id, name: board.name }) },
+    const button = h('button', { className: `browser-row${cut?.kind === 'board' && cut.id === board.id ? ' browser-cut' : ''}`, type: 'button', 'data-board': board.id, title: board.name, onclick: () => open({ boardId: board.id, name: board.name }) },
       h('span', { className: 'title-row' }, h('strong', {}, mark, board.name), statusPills(board.unread > 0 && pill(`${board.unread} unread`, 'proposed'))),
       board.description && h('span', { className: 'browser-row-text' }, board.description),
       h('span', { className: 'browser-row-meta' }, `${lists || 'No lists yet'} · ${when(board.updatedAt)}`));
     button.addEventListener('contextmenu', async (event) => {
       event.preventDefault();
+      event.stopPropagation();
       const box = button.getBoundingClientRect();
       const chosen = await api.showHomeMenu([
         { id: 'open', label: 'Open in New Tab' },
         { separator: true },
         { id: 'rename', label: 'Rename…' },
+        { id: 'cut', label: 'Cut' },
         { id: 'icon', label: 'Change Icon…' },
         { separator: true },
         { id: 'delete', label: 'Delete Board…' },
@@ -188,10 +291,192 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
       else if (chosen === 'rename') {
         naming = board.id;
         render();
-      } else if (chosen === 'icon') onChooseIcon({ docId: board.id, current: board.icon, name: board.name, at: { left: box.left + 24, top: box.bottom + 4 } });
+      } else if (chosen === 'cut') cutItem({ kind: 'board', id: board.id });
+      else if (chosen === 'icon') onChooseIcon({ docId: board.id, current: board.icon, name: board.name, at: { left: box.left + 24, top: box.bottom + 4 } });
       else if (chosen === 'delete' && await api.deleteBoard(board.id)) render();
     });
+    makeDraggable(button, 'board', board.id);
     return button;
+  }
+
+  // `open`: whether it's open, its column after this one.
+  function folderRow(folder, open, unread, boards) {
+    if (folderNaming?.id === folder.id) return folderNamingRow(folder.name);
+    const inside = foldersIn(folder.id).length + boards.filter((board) => folderOfBoard(board.id) === folder.id).length;
+    const name = h('strong', { className: 'folder-title' }, svg(FOLDER_ICON, 'home-doc-icon'), folder.name);
+    const arrow = svg(ARROW_ICON, 'browser-arrow');
+    const button = h('button', { className: `browser-row folder-row${cut?.kind === 'folder' && cut.id === folder.id ? ' browser-cut' : ''}`, type: 'button', 'data-folder': folder.id, 'aria-pressed': String(open), title: folder.name, onclick: () => showFolder(folder.id) },
+      h('span', { className: 'title-row' }, name, statusPills(unread > 0 && pill(`${unread} unread`, 'proposed'))),
+      h('span', { className: 'browser-row-meta' }, inside ? many(inside, 'item') : 'Empty'),
+      arrow);
+    button.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu([
+        { id: 'open', label: 'Open' },
+        { id: 'rename', label: 'Rename' },
+        { id: 'cut', label: 'Cut' },
+        { separator: true },
+        { id: 'delete', label: 'Delete Folder' },
+      ], {
+        open: () => showFolder(folder.id),
+        rename: () => startFolderNaming({ id: folder.id }),
+        cut: () => cutItem({ kind: 'folder', id: folder.id }),
+        // (What was in it goes up a level: deleting a folder never deletes a board.)
+        delete: () => api.deleteFolder(folder.id),
+      });
+    });
+    makeDraggable(button, 'folder', folder.id);
+    dropTarget(button, folder.id, { opens: true });
+    return button;
+  }
+
+  async function openMenu(items, actions) {
+    const chosen = await api.showHomeMenu(items);
+    actions[chosen]?.();
+  }
+  function cutItem(item) {
+    cut = item;
+    render();
+  }
+  // Into a column's folder (the last open, from the Edit menu).
+  async function paste(place = shownFolder) {
+    if (!cut || !canGo(cut, place)) return;
+    const item = cut;
+    cut = null;
+    await moveItem(item, place);
+    render();
+  }
+  // The Edit menu's Cut and Paste, and their keys, on home, outside anything being typed in.
+  const typing = (event) => event.target.closest?.('input, textarea, select, [contenteditable]') || here || layer.querySelector('dialog[open]');
+  const onCut = (event) => {
+    if (typing(event) || window.getSelection()?.toString()) return;
+    const on = focusedFrom(el)?.closest?.('[data-folder], [data-board]');
+    if (on?.dataset.folder) cutItem({ kind: 'folder', id: on.dataset.folder });
+    else if (on?.dataset.board) cutItem({ kind: 'board', id: on.dataset.board });
+  };
+  const onPaste = (event) => {
+    if (!typing(event) && cut) paste();
+  };
+  const onEscape = (event) => {
+    if (event.key === 'Escape' && cut && !here) cutItem(null);
+  };
+  document.addEventListener('cut', onCut);
+  document.addEventListener('paste', onPaste);
+  document.addEventListener('keydown', onEscape);
+
+  function startFolderNaming(target) {
+    folderNaming = target;
+    render();
+  }
+  // A folder's name being written: a new one's, at the top of its column, or a rename. Enter or
+  // leaving it saves, Escape doesn't, and a name that's refused says why, keeping what was typed.
+  function folderNamingRow(name) {
+    const target = folderNaming;
+    const field = h('input', { className: 'name-input', type: 'text', value: name, 'aria-label': target.id ? 'Folder name' : 'New folder name', placeholder: 'Folder name', maxlength: '80' });
+    const said = h('span', { className: 'name-error', role: 'alert' });
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      const named = field.value.trim();
+      done = true;
+      if (!save || !named || named === name) {
+        folderNaming = null;
+        return render();
+      }
+      try {
+        if (target.id) await api.renameFolder(target.id, named);
+        else await api.createFolder(named, target.place ?? null);
+        folderNaming = null;
+        render();
+      } catch (error) {
+        done = false;
+        said.textContent = String(error.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        field.focus();
+      }
+    };
+    field.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') finish(true);
+      else if (event.key === 'Escape') finish(false);
+    });
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
+    setTimeout(() => {
+      field.focus();
+      field.select();
+    });
+    // (A skeleton of the folder's row: its icon, the name where its title goes, a bar for its line.)
+    return h('div', { className: 'naming' }, h('span', { className: 'naming-title' }, svg(FOLDER_ICON, 'naming-icon'), field), said, h('span', { className: 'naming-bar' }));
+  }
+
+  // Something dragged can be dropped on: a folder's row, or a column's list (its folder, null for
+  // the top level). With `opens`, held over it a moment, the folder opens, and the drag carries on.
+  function dropTarget(node, place, { opens = false } = {}) {
+    const leave = () => {
+      node.classList.remove('drop-here');
+      if (opens && hover?.place === place) stopHover();
+    };
+    node.addEventListener('dragover', (event) => {
+      if (!drag) return;
+      event.stopPropagation();
+      // A folder doesn't open as itself is dragged over it.
+      if (opens && !hover && place !== drag.id) {
+        hover = { place, timer: setTimeout(() => {
+          hover = null;
+          showFolder(place);
+        }, HOVER_OPENS_MS) };
+      }
+      if (!canGo(drag, place)) {
+        event.dataTransfer.dropEffect = 'none';
+        return;
+      }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      node.classList.add('drop-here');
+    });
+    // Moving between a target's own parts fires dragleave too; only leaving its bounds counts.
+    node.addEventListener('dragleave', (event) => {
+      const box = node.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) leave();
+    });
+    node.addEventListener('drop', async (event) => {
+      if (!drag) return;
+      event.preventDefault();
+      event.stopPropagation();
+      leave();
+      stopHover();
+      if (!canGo(drag, place)) return;
+      drag.dropped = true;
+      await moveItem(drag, place);
+    });
+  }
+  function stopHover() {
+    clearTimeout(hover?.timer);
+    hover = null;
+  }
+  function makeDraggable(node, kind, id) {
+    node.draggable = true;
+    node.addEventListener('dragstart', (event) => {
+      event.dataTransfer.setData(DRAG_TYPE, id);
+      event.dataTransfer.effectAllowed = 'move';
+      drag = { kind, id, from: shownFolder, itemEl: node, dropped: false };
+      node.classList.add('browser-dragging');
+    });
+    node.addEventListener('dragend', () => {
+      const { from, dropped } = drag ?? {};
+      drag = null;
+      stopHover();
+      node.remove();
+      // Called off: back where it started, with nothing moved.
+      if (!dropped) shownFolder = from ?? null;
+      render();
+    });
+  }
+  let holder = null;
+  function holdDragged() {
+    if (!drag?.itemEl) return;
+    holder ??= layer.appendChild(h('div', { className: 'browser-drag-holder' }));
+    holder.append(drag.itemEl);
   }
 
   // A board's name being written over its row. Enter or leaving it saves, Escape doesn't, and a name
@@ -224,35 +509,68 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
       if (event.key === 'Enter') finish(true);
       else if (event.key === 'Escape') finish(false);
     });
-    field.addEventListener('blur', () => setTimeout(() => document.activeElement !== field && finish(true)));
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
     setTimeout(() => {
       field.focus();
       field.select();
     });
-    return h('div', { className: 'naming' }, field, said);
+    const mark = h('span', { className: 'naming-icon', 'aria-hidden': 'true' });
+    mark.innerHTML = iconSvg(board.icon, 15);
+    return h('div', { className: 'naming' }, h('span', { className: 'naming-title' }, mark, field), said, h('span', { className: 'naming-bar' }));
   }
 
-  // A column of rows. With none, it shows placeholder rows instead, fading out, with no text and no
-  // buttons, as the family's homes do.
+  // A folder's column (`place`, null for the top level): its title (the top level's the selection
+  // box of what home shows, home-type.js), its sort, then New folder and New board in a row of
+  // their own under it, at its left (the user's choice), then its list, which takes what's dropped
+  // on it. The top level with nothing in it shows placeholder rows instead, fading out, as the
+  // family's homes do; an empty folder says how to fill it.
   const SKELETON = [[44, 82, 30], [58, 70, 26], [36, 88, 32]];
-  function column(title, rows) {
+  function column(place, rows) {
+    const name = place === null ? 'Boards' : folderById(place)?.name ?? '';
     const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
-    return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
-      h('div', { className: 'browser-head' }, h('h2', {}, title)),
-      rows.length
-        ? h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)))
-        : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder)));
+    const tool = (label, icon, onclick) => {
+      const button = h('button', { className: 'icon-button', type: 'button', title: label, 'aria-label': label, onclick });
+      button.innerHTML = icon;
+      return button;
+    };
+    let list;
+    if (rows.length) list = h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)));
+    else if (place !== null) list = h('ul', { className: 'browser-list' }, h('li', { className: 'browser-empty' }, 'This folder is empty. Drag boards here, or start one with New board above.'));
+    else list = h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder));
+    dropTarget(list, place);
+    list.addEventListener('contextmenu', (event) => {
+      if (event.target.closest('.browser-row, .naming')) return;
+      event.preventDefault();
+      openMenu([
+        { id: 'board', label: 'New Board…' },
+        { id: 'folder', label: 'New Folder' },
+        { id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, place)) },
+      ], {
+        board: () => newBoard(place),
+        folder: () => startFolderNaming({ id: null, place }),
+        paste: () => paste(place),
+      });
+    });
+    return h('section', { className: `browser-column${rows.length || place !== null ? '' : ' browser-column-unused'}`, 'aria-label': name },
+      h('div', { className: 'browser-head' }, h('h2', { title: place === null ? '' : name }, place === null ? homeTypePicker(api, 'Boards') : h('span', { className: 'browser-column-name' }, name)), homeSort.el),
+      h('div', { className: 'browser-tools' },
+        tool('New folder', NEW_FOLDER_ICON, () => startFolderNaming({ id: null, place })),
+        tool('New board', NEW_BOARD_ICON, () => newBoard(place))),
+      list);
   }
 
-  // A new board: what it's for, and a prompt asking the AI to start it, from the File menu.
-  function newBoard() {
-    if (document.querySelector('.prompt-dialog')) return;
+  // A new board: what it's for, and a prompt asking the AI to start it, from the File menu, or New
+  // board in a folder's column (`place`), which the prompt asks the AI to put it in.
+  function newBoard(place = null) {
+    const folder = typeof place === 'string' ? folderById(place) : null;
+    if (layer.querySelector('.prompt-dialog')) return;
     const field = h('textarea', { className: 'prompt-input', rows: 3, 'aria-label': 'What it’s for', placeholder: 'What are you planning? For example: relaunching our website by March, or moving house' });
     const copy = h('button', { className: 'primary-button', type: 'button' }, 'Copy the prompt');
     let reset;
     copy.addEventListener('click', async () => {
       await api.copyText([
         field.value.trim() ? `Start a new board in SmartPlan: ${field.value.trim()}. Ask me what you need to know first.` : 'Ask me what I’m planning, then start a new board in SmartPlan.',
+        folder && `Put it in my folder “${folder.name}” (create_board's folder_id ${folder.id}).`,
         api.windowId && `Take over SmartPlan window ${api.windowId} with use_window first.`,
       ].filter(Boolean).join(' '));
       copy.textContent = 'Copied';
@@ -261,13 +579,13 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
     });
     const dialog = h('dialog', { className: 'prompt-dialog', 'aria-labelledby': 'prompt-title' },
       h('h2', { id: 'prompt-title' }, 'New board'),
-      h('p', {}, 'Your AI asks what it’s for, then sets up its lists and first cards for you.'),
+      h('p', {}, `Your AI asks what it’s for, then sets up its lists and first cards for you${folder ? `, in “${folder.name}”` : ''}.`),
       field,
       h('div', { className: 'prompt-buttons' },
         h('button', { className: 'secondary-button', type: 'button', onclick: () => dialog.close() }, 'Close'),
         copy));
     dialog.addEventListener('close', () => dialog.remove());
-    document.body.append(dialog);
+    layer.append(dialog);
     dialog.showModal();
     field.focus();
   }
@@ -422,7 +740,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
       cardDialog.addEventListener('click', (event) => {
         if (event.target === cardDialog) closeCard();
       });
-      document.body.append(cardDialog);
+      layer.append(cardDialog);
     }
     // The close button is the dialog's, outside what scrolls, so it stays in the top right corner.
     const close = h('button', { className: 'icon-button card-dialog-close', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: closeCard }, svg(ICON_CLOSE, 'icon'));
@@ -439,7 +757,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
   }
 
   api.onBoardsChanged(() => render());
-  api.onNewBoard(newBoard);
+  api.onNewBoard(() => newBoard(here ? null : shownFolder));
   // A board opened from Home, or an AI's cards, in this tab (see main.js's openInTab).
   api.onOpenBoard?.((request) => {
     if (!request?.boardId) return;
@@ -452,5 +770,14 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, onShown = () =>
   api.onShowCard?.(({ boardId, card } = {}) => {
     if (here?.boardId === boardId && card) openCard(card);
   });
-  render();
+  const ready = render();
+  return {
+    ready,
+    stop: () => {
+      document.removeEventListener('keydown', historyKeys);
+      document.removeEventListener('cut', onCut);
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('keydown', onEscape);
+    },
+  };
 }

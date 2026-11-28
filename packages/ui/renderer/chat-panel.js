@@ -23,6 +23,8 @@ import { failureText } from './ai-progress.js';
 // once what brought it has gone and come again (`key` says which it is).
 const DEFAULT_HINT = 'Ask about what’s open in SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan, or ask your AI to work on it. Each step shows here as it’s done.';
 const CHATLESS_HINT = 'Open SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan to chat';
+// With none open but some SmartDesktop can open (`canOpen`), the AI opens what it needs itself.
+const OPENS_APPS_HINT = 'Ask your AI anything: it opens SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan when it needs them. Each step shows here as it’s done.';
 
 // The send button's icons: an up arrow with a chevron head to send, a square to stop the AI.
 const SEND_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>';
@@ -136,7 +138,8 @@ export function createChatPanel({ el, api, chatId }) {
   const ready = () => Boolean(setup()?.installed && setup()?.loggedIn);
   const aiName = () => setup()?.name ?? (provider === 'codex' ? 'ChatGPT' : 'Claude');
   // Neither app open: the AI would have no tools, so nothing can be sent, and it says why.
-  const chatless = () => !state.connected?.length;
+  // No app open, and none SmartDesktop can open for the AI (`canOpen`).
+  const chatless = () => !state.connected?.length && !state.canOpen;
 
   async function send(text) {
     text = text.trim();
@@ -325,7 +328,7 @@ export function createChatPanel({ el, api, chatId }) {
     renderChips();
     renderCompose();
     const list = messages();
-    const key = JSON.stringify([provider, setup(), isRunning(), working(), chatless(), workingIn(), list.length, list.at(-1)?.id, list.at(-1)?.text?.length]);
+    const key = JSON.stringify([provider, setup(), isRunning(), working(), chatless(), Boolean(state.connected?.length), workingIn(), list.length, list.at(-1)?.id, list.at(-1)?.text?.length]);
     if (!force && key === drawnKey) return;
     // The conversation is read from its end: it opens at the bottom and stays there as things
     // arrive, unless the user has scrolled up to read, when it stays where they are.
@@ -347,7 +350,7 @@ export function createChatPanel({ el, api, chatId }) {
     if (workingIn()) body.append(div('chat-working-in', workingIn()));
     if (setup() && !ready()) body.append(setupNotice());
     body.append(...messageElements(list));
-    if (!list.length && ready()) body.append(div('chat-empty', chatless() ? CHATLESS_HINT : state.hint ?? DEFAULT_HINT));
+    if (!list.length && ready()) body.append(div('chat-empty', chatless() ? CHATLESS_HINT : state.hint ?? (state.connected?.length ? DEFAULT_HINT : OPENS_APPS_HINT)));
     if (working()) body.append(div('chat-working', 'Working'));
     if (keepScroll === null) body.scrollTop = body.scrollHeight;
     else body.scrollTop = keepScroll;

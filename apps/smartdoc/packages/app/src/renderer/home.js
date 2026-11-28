@@ -1,15 +1,18 @@
-// The home screen, shown with no document open: three columns to browse the documents in the
-// list. Choosing a document lists its variations ("Original", its own drafts, then one per
+// The home screen, shown with no document open: columns to browse the documents in the list, in the
+// family's column browser (@smartdesktop/ui's renderer/column-browser.js: each choice adds a column
+// on the right, the row of them scrolling sideways). Choosing a document lists its variations ("Original", its own drafts, then one per
 // purpose, such as a job a CV is tailored to); choosing a variation lists its drafts, newest
 // first, each with a line for each review it has (one per tool: where it stands), which opens
 // the draft in that tool. Clicking a draft opens it in the tool it was last used in. Right-clicking a draft gives a menu to start a new variation
 // from it (the variation card, with a prompt for the AI) or make it a document of its own.
 // Right-clicking a document gives a menu to cut it or delete it for good.
 //
-// The documents column shows one folder at a time, its folders and documents sorted together (see
-// home-level.js): opening one replaces the list, and a row under the column's title shows the path back, so folders can nest to any depth. Things move by
-// dragging onto a folder, the path or the list, where hovering over a folder or the back arrow
-// opens it on the way; or by Cut and Paste. Folders only organise the list (see main/folders.js).
+// The first column is the top level, its folders and documents sorted together (see home-level.js);
+// opening a folder adds a column of its own after it (the user's choice, 2026-11-26: no path back
+// above the list, the columns are the path), so folders nest to any depth, a column each. The first
+// column's title is what home shows, to choose another app's (home-type.js). Things move by
+// dragging onto a folder or a column's list, where hovering over a folder opens it on the way; or by
+// Cut and Paste. Folders only organise the list (see @smartdesktop/ui/main/folders.js).
 //
 // What waits on the user shows as a pill: on a draft, what its review needs (Decide, Apply), and a
 // draft preview waiting as a row of its own at the top of the drafts; on a variation, a document and
@@ -26,7 +29,10 @@ import { takeOverNote } from './take-over-note.js';
 import { levelOf } from './home-level.js';
 import { actionFor, firstTodo, todoOf } from '../main/home-review-state.js';
 import { LABEL_COLORS, NO_LABELS, labelsOn, labelsToChoose } from '../main/labels.js';
-import { arrowKeysIn } from '@smartdesktop/ui/renderer/menu-keys.js';
+import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
+import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 
 const icon = (paths, size = 14) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
@@ -34,9 +40,10 @@ const arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="current
 const openIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3h7V5H5V19H19V12h2v7q0,0.82-0.59,1.41T19,21H5Zm4.7-5.3L8.3,14.3L17.6,5H14V3h7v7H19V6.4L9.7,15.7Z"/></svg>';
 const folderIcon = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
 const newFolderIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
-const newDocumentIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-const backIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
-const sortIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3,18V16H9v2H3Zm0-5V11H15v2H3ZM3,8V6H21V8H3Z"/></svg>';
+// New document and New variation, as New folder is: a page with a plus, and a copy with a plus (a
+// variation is the document copied to go its own way). The user's choice, 2026-11-27: it was a plus.
+const newDocumentIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M12 11.5v6M9 14.5h6"/></svg>';
+const newVariationIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-1-1.73V5a2 2 0 0 1 2-2h9.27A2 2 0 0 1 16 4"/><path d="M14.5 11.5v6M11.5 14.5h6"/></svg>';
 // Each column's sort orders, the first the default. The list comes in its default order; each
 // option reorders a copy. The choice is remembered in this window's storage.
 const SORTS = {
@@ -55,26 +62,65 @@ const SORTS = {
     ['oldest', 'Oldest first', (list) => [...list].reverse()],
   ],
 };
-const remembered = (column) => {
-  try {
-    return localStorage.getItem(`home-sort-${column}`);
-  } catch {
-    return null;
-  }
-};
-const HOVER_OPENS_MS = 500; // holding a dragged item over a folder or the back arrow
-const PATH_SHOWN = 3; // folders named on the path row; any before them as …
+const HOVER_OPENS_MS = 500; // holding a dragged item over a folder
 const ITEM_TYPE = 'application/x-smartdoc-item';
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
+// A column: { el, head, title (its h2), tools, list }: its title and sort along the top, then a row
+// of its buttons (New folder, New document) under it, at its left (the user's choice), then its list.
+// `id` for its list, as the website's demo finds them.
+function makeColumn(name, id) {
+  const el = Object.assign(document.createElement('section'), { className: 'home-column' });
+  el.setAttribute('aria-label', name);
+  const head = Object.assign(document.createElement('div'), { className: 'home-column-head' });
+  const title = document.createElement('h2');
+  title.textContent = name;
+  head.append(title);
+  const tools = Object.assign(document.createElement('div'), { className: 'home-column-tools', hidden: true });
+  const list = Object.assign(document.createElement('ul'), { className: 'home-list' });
+  if (id) list.id = id;
+  el.append(head, tools, list);
+  return { el, head, title, tools, list };
+}
+
+// `homeEl`: where the columns go. `onNewVariation(request)`: the new variation card (variation-card.js).
+// `layer`: where its cards go (the page's body; the home's own element in SmartDesktop's Home,
+// home-module.js). Gives `update(documents)`, `select(docId)` and `stop()`, letting go of what it
+// listens to on the page.
+export function createHome({ homeEl, api, onNewVariation = null, layer = document.body }) {
+  // What it listens to on the page, let go of all at once by `stop()`.
+  const listening = [];
+  const listen = (target, type, callback, options) => {
+    target.addEventListener(type, callback, options);
+    listening.push(() => target.removeEventListener(type, callback, options));
+  };
+  // A subfolder's column lies over its folder's, their titles the breadcrumbs (column-browser.js):
+  // one clicked goes back to that folder.
+  const browser = createColumnBrowser({
+    el: homeEl,
+    chooses: (row) => !row.closest('.home-draft'),
+    onCrumb: (key) => {
+      if (!key?.startsWith('folder:')) return;
+      const id = key.slice('folder:'.length);
+      showFolder(id === 'top' ? null : id);
+    },
+  });
+  const top = makeColumn('Documents', 'home-documents');
+  top.title.replaceChildren(homeTypePicker(api, 'Documents'));
+  const variationsColumn = makeColumn('Variations', 'home-variations');
+  const draftsColumn = makeColumn('Drafts', 'home-drafts');
+  const documentsEl = top.list;
+  const variationsEl = variationsColumn.list;
+  const draftsEl = draftsColumn.list;
+  // Home rises in as it arrives.
+  requestAnimationFrame(() => homeEl.classList.add('arriving'));
   // The card for starting a review on a draft, as the top bar's focus menu has it, under the
   // draft's line: its earlier drafts' focuses to run again, or a new one. Copying a prompt makes
   // that draft its document's current place (prepare-draft), where the agent then finds it.
   const startCard = Object.assign(document.createElement('div'), { className: 'tool-card focus-card home-start-card', hidden: true });
   startCard.setAttribute('role', 'dialog');
   startCard.setAttribute('aria-label', 'Start a review');
-  document.body.append(startCard);
+  layer.append(startCard);
   let startFrom = null; // the line that opened it
   async function openStartCard(line, doc, variationId, draftId, tool) {
     startFrom = line;
@@ -102,10 +148,10 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     startCard.hidden = true;
     startFrom = null;
   }
-  document.addEventListener('pointerdown', (e) => {
+  listen(document, 'pointerdown', (e) => {
     if (!startCard.hidden && !startCard.contains(e.target) && !startFrom?.contains(e.target)) closeStartCard();
   });
-  document.addEventListener('keydown', (e) => {
+  listen(document, 'keydown', (e) => {
     if (e.key === 'Escape' && !startCard.hidden) closeStartCard();
   });
 
@@ -113,121 +159,43 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
   let selected = { doc: null, variation: null };
   let tree = null; // the selected document's variations and drafts
   let loading = 0;
+  // A sort at the right of every column's title (the user's choice, 2026-11-26), the family's
+  // (menu-picker.js): its name, then its icon, opening a menu of the sorts. The documents' sort is
+  // every folder's column's, each column with its own button, all kept alike.
   const sorts = {};
-  // A button at the right of each column's title: the sort's name, then its icon. It opens a menu
-  // of the sorts, as the MCP panel's app picker does.
-  for (const [column, list] of [['documents', documentsEl], ['variations', variationsEl], ['drafts', draftsEl]]) {
-    const options = SORTS[column];
-    sorts[column] = options.find(([id]) => id === remembered(column)) ?? options[0];
-    const picker = el('div', 'home-sort-picker');
-    const button = el('button', 'home-sort');
-    button.type = 'button';
-    button.setAttribute('aria-haspopup', 'menu');
-    button.setAttribute('aria-expanded', 'false');
-    button.setAttribute('aria-label', `Sort by: ${sorts[column][1]}`);
-    const text = el('span', 'home-sort-text', sorts[column][1]);
-    button.append(text);
-    button.insertAdjacentHTML('beforeend', sortIcon);
-    const menu = el('div', 'app-picker-menu home-sort-menu');
-    menu.setAttribute('role', 'menu');
-    menu.hidden = true;
-    const items = options.map(([id, label]) => {
-      const item = el('button', null, label);
-      item.type = 'button';
-      item.setAttribute('role', 'menuitemradio');
-      item.setAttribute('aria-checked', String(id === sorts[column][0]));
-      item.addEventListener('click', () => choose(id));
-      return item;
+  const documentSorts = new Set();
+  const render = { documents: () => renderDocuments(), variations: () => renderVariations(), drafts: () => renderDrafts() };
+  function sortFor(column) {
+    const picker = sortPicker({
+      key: `home-sort-${column}`,
+      sorts: SORTS[column],
+      onChange: (id) => {
+        sorts[column] = picker;
+        if (column === 'documents') for (const other of documentSorts) other.set(id);
+        render[column]();
+      },
     });
-    menu.append(...items);
-    const setOpen = (open) => {
-      menu.hidden = !open;
-      button.setAttribute('aria-expanded', String(open));
-      if (open) items.find((i) => i.getAttribute('aria-checked') === 'true')?.focus();
-    };
-    const choose = (id) => {
-      sorts[column] = options.find(([o]) => o === id);
-      text.textContent = sorts[column][1];
-      button.setAttribute('aria-label', `Sort by: ${sorts[column][1]}`);
-      items.forEach((item, i) => item.setAttribute('aria-checked', String(options[i][0] === id)));
-      setOpen(false);
-      button.focus();
-      try {
-        localStorage.setItem(`home-sort-${column}`, id);
-      } catch {}
-      ({ documents: renderDocuments, variations: renderVariations, drafts: renderDrafts })[column]();
-    };
-    button.addEventListener('click', () => setOpen(menu.hidden));
-    // Up or Down on the button opens the menu too.
-    button.addEventListener('keydown', (e) => {
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menu.hidden) {
-        e.preventDefault();
-        setOpen(true);
-      }
-    });
-    // A press elsewhere, or the focus moving on, closes it; Escape closes it back onto the button.
-    document.addEventListener('pointerdown', (e) => {
-      if (!menu.hidden && !picker.contains(e.target)) setOpen(false);
-    });
-    picker.addEventListener('focusout', (e) => {
-      if (!menu.hidden && e.relatedTarget && !picker.contains(e.relatedTarget)) setOpen(false);
-    });
-    menu.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setOpen(false);
-      button.focus();
-    });
-    arrowKeysIn(menu);
-    picker.append(button, menu);
-    list.previousElementSibling.append(picker);
+    sorts[column] = picker;
+    if (column === 'documents') documentSorts.add(picker);
+    return picker;
   }
-  const sorted = (column, list) => sorts[column][2](list);
+  top.head.append(sortFor('documents').el);
+  variationsColumn.head.append(sortFor('variations').el);
+  // + under the variations' title (the user's choice, 2026-11-26): a new variation, from the latest
+  // draft of the variation chosen, else the original's, with the card asking what it's for.
+  if (onNewVariation) {
+    variationsColumn.tools.append(iconButton(newVariationIcon, 'New variation', () => {
+      if (!tree) return;
+      const from = tree.variations.find((v) => v.id === selected.variation) ?? tree.variations.find((v) => v.id === 'original') ?? tree.variations[0];
+      if (!from) return;
+      onNewVariation({ docId: tree.id, docName: tree.name, variationId: from.id, variationName: from.name, draft: from.drafts.length - 1 });
+    }));
+    variationsColumn.tools.hidden = false;
+  }
+  draftsColumn.head.append(sortFor('drafts').el);
+  const sorted = (column, list) => sorts[column].order(list);
 
-  // With a row focused, Up and Down move to the row above or below in its column, choosing it as a
-  // click would if it's a document or a variation (not a folder, which a click opens, or a draft).
-  // Left and Right move to the column either side, onto its chosen row or else its first. In a
-  // folder, Up from the top row goes to the back button, and Down from there comes back. The
-  // arrows do nothing here anywhere else.
-  const columns = [documentsEl, variationsEl, draftsEl];
-  const rowsIn = (list) => [...list.querySelectorAll('.home-row')];
-  const focusRow = (row) => {
-    row.focus({ focusVisible: true });
-    row.scrollIntoView({ block: 'nearest' });
-  };
-  document.addEventListener('keydown', (e) => {
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (document.activeElement === backButton && e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-      const first = rowsIn(documentsEl)[0];
-      if (first) {
-        e.preventDefault();
-        focusRow(first);
-      }
-      return;
-    }
-    const row = document.activeElement?.closest?.('.home-row');
-    const column = row && columns.findIndex((list) => list.contains(row));
-    if (!row || column < 0) return;
-    e.preventDefault();
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      const list = columns[column];
-      const rows = rowsIn(list);
-      const at = rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1);
-      const next = rows[at];
-      if (!next && at < 0 && column === 0 && !pathRow.hidden) return backButton.focus({ focusVisible: true });
-      if (!next) return;
-      if (column < 2 && !next.dataset.folder) {
-        next.click(); // redraws the column
-        return focusRow(rowsIn(list)[at] ?? next);
-      }
-      return focusRow(next);
-    }
-    const list = columns[column + (e.key === 'ArrowRight' ? 1 : -1)];
-    if (!list) return;
-    const rows = rowsIn(list);
-    const next = rows.find((r) => r.getAttribute('aria-pressed') === 'true') ?? rows[0];
-    if (next) focusRow(next);
-  });
+  // (Arrow keys between rows and columns: the column browser's.)
 
   // --- Labels --------------------------------------------------------------------------------
   const labelsEnabled = Boolean(api.labels);
@@ -260,7 +228,7 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
       renderLabelled();
     });
     api.onLabelRequested(startLabelling);
-    document.addEventListener('pointerdown', (e) => {
+    listen(document, 'pointerdown', (e) => {
       if (labelling && !e.target.closest?.('.home-label-editor')) stopLabelling();
     });
   }
@@ -337,10 +305,8 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
 
   // --- Folders -------------------------------------------------------------------------------
   const foldersOn = Boolean(api.showHomeMenu);
-  const columnHead = documentsEl.previousElementSibling;
-  const title = columnHead.querySelector('h2');
   let folderState = { folders: [], placement: {} };
-  let shownFolder = null; // the folder showing, or null for the top level
+  let shownFolder = null; // the last folder open (each before it on its path has a column too), or null for the top level
   let naming = null; // a name being typed: { folderId } to rename, or { parentId } for a new folder
   let cut = null; // { kind: 'document' | 'folder', id }, waiting to be pasted
   let drag = null; // { kind, id, from, itemEl, dropped }
@@ -384,50 +350,56 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
   }
   const moveItem = ({ kind, id }, place) => (kind === 'document' ? api.moveDocument(id, place) : api.moveFolder(id, place));
 
-  // Opened by the user (not by a drag), the folder's first row takes the focus, or with none the
-  // back button, so the keyboard carries on from there.
+  // Opening a folder adds its column after the one it's in, those after that going (and the
+  // document chosen, unless it's in there). Opened by the user (not by a drag), its first row takes
+  // the focus, so the keyboard carries on from there.
   function showFolder(id, { keepSelection = false, focus = false } = {}) {
     shownFolder = id;
     naming = null;
-    api.setHomeFolder?.(id);
     if (!keepSelection) followList();
     renderDocuments();
-    if (focus) (documentsEl.querySelector('.home-row') ?? (pathRow.hidden ? null : backButton))?.focus();
+    if (focus) folderColumn(id).list.querySelector('.home-row')?.focus();
   }
 
-  const backButton = el('button', 'icon-button home-back');
-  backButton.type = 'button';
-  backButton.innerHTML = backIcon;
-  backButton.setAttribute('aria-label', 'Back');
-  backButton.title = 'Back';
-  backButton.addEventListener('click', () => showFolder(folderById(shownFolder)?.parentId ?? null, { focus: true }));
-  const pathRow = el('nav', 'home-path');
-  pathRow.setAttribute('aria-label', 'Folder path');
-  pathRow.hidden = true;
-  const newFolderButton = el('button', 'icon-button home-new-folder');
-  newFolderButton.type = 'button';
-  newFolderButton.innerHTML = newFolderIcon;
-  newFolderButton.setAttribute('aria-label', 'New folder');
-  newFolderButton.title = 'New folder';
-  newFolderButton.addEventListener('click', () => startNaming({ parentId: shownFolder }));
-  // An empty document, named here, in the folder showing (as SmartSpec's + makes a domain).
-  const newDocumentButton = el('button', 'icon-button home-new-folder');
-  newDocumentButton.type = 'button';
-  newDocumentButton.innerHTML = newDocumentIcon;
-  newDocumentButton.setAttribute('aria-label', 'New document');
-  newDocumentButton.title = 'New document';
-  newDocumentButton.addEventListener('click', () => startNaming({ parentId: shownFolder, document: true }));
-  if (foldersOn) {
-    columnHead.after(pathRow);
-    title.after(newFolderButton);
-    if (api.createDocument) newFolderButton.after(newDocumentButton);
-    dropTarget(backButton, () => folderById(shownFolder)?.parentId ?? null, { opens: true, key: 'back' });
-    dropTarget(documentsEl, () => shownFolder);
-    documentsEl.addEventListener('contextmenu', (e) => {
+  // Each folder open has a column of its own, made as it opens: its name, New folder and New
+  // document, and its list, which takes what's dropped on it.
+  const folderColumns = new Map(); // folder id → column
+  function iconButton(icon, label, onClick) {
+    const button = el('button', 'icon-button home-new-folder');
+    button.type = 'button';
+    button.innerHTML = icon;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+  function setUpColumn(column, place) {
+    if (!foldersOn) return;
+    // An empty document, named here, in this column's folder (as SmartSpec's + makes a domain).
+    column.tools.append(iconButton(newFolderIcon, 'New folder', () => startNaming({ parentId: place })));
+    if (api.createDocument) column.tools.append(iconButton(newDocumentIcon, 'New document', () => startNaming({ parentId: place, document: true })));
+    column.tools.hidden = false;
+    dropTarget(column.list, () => place);
+    column.list.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.home-item')) return;
       e.preventDefault();
-      openMenu([...(api.createDocument ? [{ id: 'document', label: 'New Document' }] : []), { id: 'new', label: 'New Folder' }, pasteItem()], { document: () => startNaming({ parentId: shownFolder, document: true }), new: () => startNaming({ parentId: shownFolder }), paste });
+      openMenu([...(api.createDocument ? [{ id: 'document', label: 'New Document' }] : []), { id: 'new', label: 'New Folder' }, pasteItem(place)], { document: () => startNaming({ parentId: place, document: true }), new: () => startNaming({ parentId: place }), paste: () => paste(place) });
     });
+  }
+  function folderColumn(place) {
+    if (place === null) return top;
+    let column = folderColumns.get(place);
+    if (!column) {
+      column = makeColumn(folderById(place)?.name ?? '');
+      column.title.className = 'home-column-name';
+      column.head.append(sortFor('documents').el);
+      setUpColumn(column, place);
+      folderColumns.set(place, column);
+    }
+    return column;
+  }
+  setUpColumn(top, null);
+  if (foldersOn) {
     api.onFolders((next) => {
       folderState = next;
       afterFoldersChange();
@@ -437,17 +409,17 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
       afterFoldersChange();
     });
     // The Edit menu's Cut and Paste, and their keys, outside anything being typed in.
-    const typing = (e) => e.target.closest?.('input, textarea, [contenteditable]') || !documentsEl.offsetParent;
-    document.addEventListener('cut', (e) => {
+    const typing = (e) => e.target.closest?.('input, textarea, select, [contenteditable]') || !documentsEl.offsetParent;
+    listen(document, 'cut', (e) => {
       if (typing(e) || window.getSelection()?.toString()) return;
-      const folderId = document.activeElement?.closest?.('[data-folder]')?.dataset.folder;
+      const folderId = focusedFrom(homeEl)?.closest?.('[data-folder]')?.dataset.folder;
       if (folderId) cutItem({ kind: 'folder', id: folderId });
       else if (selected.doc && folderOf(selected.doc) === shownFolder) cutItem({ kind: 'document', id: selected.doc });
     });
-    document.addEventListener('paste', (e) => {
+    listen(document, 'paste', (e) => {
       if (!typing(e) && cut) paste();
     });
-    document.addEventListener('keydown', (e) => {
+    listen(document, 'keydown', (e) => {
       if (e.key === 'Escape' && cut && documentsEl.offsetParent) cutItem(null);
     });
   }
@@ -458,13 +430,12 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     followList();
     renderDocuments();
   }
-  // The other columns show a document in the list: the first, if the selected one isn't, unless a
-  // drag is on its way through.
+  // The other columns show a document chosen in the last folder open, unless a drag is on its way
+  // through. Nothing is ever chosen but by the user (the user's choice, 2026-11-26: each column
+  // waits for a click to show the next), so with none chosen there, none.
   function followList() {
-    if (drag || (selected.doc && folderOf(selected.doc) === shownFolder)) return;
-    const first = sorted('documents', documentsIn(shownFolder))[0]?.id ?? null;
-    if (first === selected.doc) return;
-    selected = { doc: first, variation: null };
+    if (drag || !selected.doc || folderOf(selected.doc) === shownFolder) return;
+    selected = { doc: null, variation: null };
     load();
   }
   const itemExists = ({ kind, id }) => (kind === 'folder' ? folderById(id) : documents.some((d) => d.id === id));
@@ -473,12 +444,13 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     cut = item;
     renderDocuments();
   }
-  const pasteItem = () => ({ id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, shownFolder)) });
-  async function paste() {
-    if (!cut || !canGo(cut, shownFolder)) return;
+  // Into a column's folder (the last open, from the Edit menu).
+  const pasteItem = (place) => ({ id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, place)) });
+  async function paste(place = shownFolder) {
+    if (!cut || !canGo(cut, place)) return;
     const item = cut;
     cut = null;
-    await moveItem(item, shownFolder);
+    await moveItem(item, place);
   }
   async function openMenu(items, actions) {
     const chosen = await api.showHomeMenu(items);
@@ -493,8 +465,17 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
   // leaves things as they were.
   // With `suffix` (a document's ".pdf"), it shows faintly just after what's typed, as if part of it,
   // but isn't in the field: it's added to the name when it's kept, unless typed already.
-  function nameRow(value, placeholder, save, done, { suffix = null } = {}) {
+  // The row is a skeleton of the entry it makes (the user's choice, 2026-11-28): its icon, then the
+  // name where its title goes, typed in, and a placeholder bar where its line under it goes.
+  function nameRow(value, placeholder, save, done, { suffix = null, icon = null } = {}) {
     const item = el('li', 'home-item home-naming');
+    const title = el('span', 'home-naming-title');
+    if (icon) {
+      const mark = el('span', 'home-naming-icon');
+      mark.innerHTML = icon;
+      title.append(mark);
+    }
+    item.append(title);
     const input = el('input', 'home-folder-name');
     input.value = value;
     input.placeholder = placeholder;
@@ -518,7 +499,7 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
       follow();
       const keep = save;
       save = (name) => keep(name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : `${name}${suffix}`);
-      item.append(field);
+      title.append(field);
     }
     let finished = false;
     const finish = async (keep) => {
@@ -534,7 +515,8 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
       if (e.key === 'Escape') finish(false);
     });
     input.addEventListener('blur', () => finish(true));
-    if (!suffix) item.append(input);
+    if (!suffix) title.append(input);
+    item.append(el('span', 'home-naming-bar'));
     requestAnimationFrame(() => {
       input.focus();
       input.select();
@@ -547,13 +529,14 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
       naming = null;
       renderDocuments();
     };
-    if (target.document) return nameRow('', 'Document name', (name) => api.createDocument(name, target.parentId), done, { suffix: '.pdf' });
+    if (target.document) return nameRow('', 'Document name', (name) => api.createDocument(name, target.parentId), done, { suffix: '.pdf', icon: iconSvg('file-text', 15) });
     if (target.docId) {
       const name = documents.find((d) => d.id === target.docId)?.name ?? '';
-      return nameRow(name.replace(/\.pdf$/i, ''), 'Document name', (next) => api.renameDocument(target.docId, next), done, { suffix: '.pdf' });
+      const icon = documents.find((d) => d.id === target.docId)?.icon ?? 'file-text';
+      return nameRow(name.replace(/\.pdf$/i, ''), 'Document name', (next) => api.renameDocument(target.docId, next), done, { suffix: '.pdf', icon: iconSvg(icon, 15) });
     }
     const save = target.folderId ? (name) => api.renameFolder(target.folderId, name) : (name) => api.createFolder(name, target.parentId);
-    return nameRow(target.folderId ? folderById(target.folderId)?.name ?? '' : '', 'Folder name', save, done);
+    return nameRow(target.folderId ? folderById(target.folderId)?.name ?? '' : '', 'Folder name', save, done, { icon: folderIcon });
   }
 
   // Something a dragged item can be dropped on. `place()` is where that puts it; with `opens`, held
@@ -626,36 +609,12 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     });
   }
 
-  // The column's title is the way back to the top level, and a row under it the way to any folder
-  // on the path, with the back arrow first.
-  function renderHead() {
-    const path = pathTo(shownFolder);
-    const crumb = (name, id) => {
-      const button = el('button', 'home-crumb', name);
-      button.type = 'button';
-      button.title = name;
-      button.addEventListener('click', () => showFolder(id, { focus: true }));
-      dropTarget(button, () => id);
-      return button;
-    };
-    title.replaceChildren(path.length ? crumb('Documents', null) : 'Documents');
-    pathRow.hidden = !path.length;
-    pathRow.replaceChildren(backButton);
-    const hidden = path.length - PATH_SHOWN;
-    if (hidden > 0) pathRow.append(el('span', 'home-crumb-more', '…'));
-    path.slice(Math.max(hidden, 0)).forEach((f) => {
-      if (f.id !== shownFolder) return pathRow.append(crumb(f.name, f.id));
-      const here = el('span', 'home-crumb-here', f.name);
-      here.title = f.name;
-      pathRow.append(here);
-    });
-  }
-
-  function folderRow(f) {
+  // `open`: whether it's open, its column after this one.
+  function folderRow(f, open) {
     if (naming?.folderId === f.id) return namingRow();
     const item = el('li', 'home-item home-folder');
     if (cut?.kind === 'folder' && cut.id === f.id) item.classList.add('home-cut');
-    const row = rowButton(false, () => showFolder(f.id, { focus: true }));
+    const row = rowButton(open, () => showFolder(f.id, { focus: true }));
     row.dataset.folder = f.id;
     const name = el('span', 'home-title home-folder-title');
     name.innerHTML = folderIcon;
@@ -685,23 +644,53 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     return item;
   }
 
+  // Every folder's column, from the top level to the last open, and then the columns after them.
   function renderDocuments() {
-    // A dragged row stays in the page while the list changes under it, or the drag would end.
+    // A dragged row stays in the page while the lists change under it, or the drag would end.
     if (drag?.itemEl) dragHolder().append(drag.itemEl);
-    documentsEl.replaceChildren();
-    renderHead();
-    if (naming?.parentId !== undefined) documentsEl.append(namingRow());
-    const shown = sorted('documents', levelOf(folderState, documents, shownFolder));
-    // With no document here, nothing can be chosen for the other columns to show, so they show
-    // placeholder rows instead. They keep their room, so the list doesn't shift under a drag.
-    for (const list of [variationsEl, draftsEl]) list.parentElement.classList.toggle('home-column-unused', foldersOn && !shown.some((i) => i.kind === 'document'));
-    if (!shown.length && naming?.parentId === undefined) {
-      documentsEl.append(el('li', 'home-empty', shownFolder ? 'This folder is empty. Drag documents here, or right-click to paste.' : 'No documents yet. Drop a PDF here, or use File › Open.'));
-      return;
+    const levels = [null, ...(foldersOn ? pathTo(shownFolder).map((f) => f.id) : [])];
+    for (const [id, column] of folderColumns) {
+      if (levels.includes(id)) continue;
+      folderColumns.delete(id);
+      for (const picker of documentSorts) if (column.head.contains(picker.el)) documentSorts.delete(picker);
     }
     // A document's row from the document itself (its icon, what it waits on), not the level's entry.
     const byId = new Map(documents.map((d) => [d.id, d]));
-    for (const i of shown) documentsEl.append(i.kind === 'folder' ? folderRow(folderById(i.id)) : documentRow(byId.get(i.id) ?? i));
+    levels.forEach((place, index) => {
+      const column = folderColumn(place);
+      const open = levels[index + 1] ?? null;
+      const list = column.list;
+      list.replaceChildren();
+      if (place !== null) {
+        const name = folderById(place)?.name ?? '';
+        column.title.replaceChildren(el('span', 'home-column-name', name));
+        column.title.title = name;
+        column.el.setAttribute('aria-label', name);
+      }
+      if (naming?.parentId !== undefined && (naming.parentId ?? null) === place) list.append(namingRow());
+      const shown = sorted('documents', levelOf(folderState, documents, place));
+      if (!shown.length && !list.firstChild) {
+        list.append(el('li', 'home-empty', place ? 'This folder is empty. Drag documents here, or right-click to paste.' : 'No documents yet. Drop a PDF here, or use File › Open.'));
+        return;
+      }
+      for (const i of shown) list.append(i.kind === 'folder' ? folderRow(folderById(i.id), i.id === open) : documentRow(byId.get(i.id) ?? i));
+    });
+    layout();
+  }
+
+  // The columns in place: each folder's, then the chosen document's variations, then the chosen
+  // variation's drafts. (A document chosen is in the last folder open.)
+  function layout() {
+    const levels = [null, ...(foldersOn ? pathTo(shownFolder).map((f) => f.id) : [])];
+    // (Each subfolder's column stacked over its folder's: the titles are the breadcrumbs.)
+    const columns = levels.map((place, index) => ({ key: `folder:${place ?? 'top'}`, el: folderColumn(place).el, stack: index > 0 }));
+    const doc = tree && tree.id === selected.doc && (!foldersOn || folderOf(selected.doc) === shownFolder) ? tree : null;
+    if (doc) {
+      // (Tinted, apart from the folders before it: the user's choice.)
+      columns.push({ key: `variations:${doc.id}`, el: variationsColumn.el, tint: true });
+      if (doc.variations.some((v) => v.id === selected.variation)) columns.push({ key: `drafts:${doc.id}/${selected.variation}`, el: draftsColumn.el });
+    }
+    browser.show(columns);
   }
 
   function documentRow(d) {
@@ -748,7 +737,7 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
   }
   let holder = null;
   function dragHolder() {
-    holder ??= Object.assign(document.body.appendChild(document.createElement('ul')), { className: 'home-drag-holder' });
+    holder ??= Object.assign(layer.appendChild(document.createElement('ul')), { className: 'home-drag-holder' });
     return holder;
   }
 
@@ -795,6 +784,7 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
 
   function renderDrafts() {
     draftsEl.replaceChildren();
+    layout();
     const variation = tree?.variations.find((v) => v.id === selected.variation);
     if (!variation) return;
     // Drafts come newest first; each keeps its number in the variation whatever the order.
@@ -868,7 +858,10 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     }
   }
 
+  // A document chosen in a column: the folders' columns after it go.
   async function choose(docId) {
+    if (foldersOn) shownFolder = folderOf(docId);
+    naming = null;
     selected = { doc: docId, variation: null };
     renderDocuments();
     await load();
@@ -879,7 +872,8 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     const next = selected.doc ? await api.variationsOf(selected.doc).catch(() => null) : null;
     if (ticket !== loading) return;
     tree = next;
-    if (!tree?.variations.some((v) => v.id === selected.variation)) selected.variation = tree?.variations[0]?.id ?? null;
+    // (A variation shows its drafts only once the user chooses it.)
+    if (!tree?.variations.some((v) => v.id === selected.variation)) selected.variation = null;
     renderVariations();
     renderDrafts();
   }
@@ -889,19 +883,14 @@ export function createHome({ documentsEl, variationsEl, draftsEl, api }) {
     update(list) {
       documents = list;
       if (cut && !itemExists(cut)) cut = null;
-      // The first in the folder showing, if the selected document has gone.
-      if (!documents.some((d) => d.id === selected.doc)) selected = { doc: sorted('documents', foldersOn ? documentsIn(shownFolder) : documents)[0]?.id ?? null, variation: null };
+      // If the chosen document has gone: none.
+      if (selected.doc && !documents.some((d) => d.id === selected.doc)) selected = { doc: null, variation: null };
       renderDocuments();
       load();
     },
-    // Shows a document in its folder, selected.
-    select(docId) {
-      if (foldersOn && folderOf(docId) !== shownFolder) {
-        shownFolder = folderOf(docId);
-        api.setHomeFolder?.(shownFolder);
-      }
-      return choose(docId);
-    },
+    // Shows a document in its folder's column, chosen.
+    select: (docId) => choose(docId),
+    stop: () => listening.splice(0).forEach((forget) => forget()),
   };
 }
 

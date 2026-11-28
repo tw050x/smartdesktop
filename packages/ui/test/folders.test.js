@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { NO_FOLDERS, canMoveFolder, createFolder, deleteFolder, moveDocument, moveFolder, pathOf, readFolders, removeDocument, renameFolder } from '../packages/app/src/main/folders.js';
+import { NO_FOLDERS, canMoveFolder, createFolder, deleteFolder, moveDocument, moveFolder, pathOf, readFolders, removeDocument, renameFolder } from '../main/folders.js';
 
 // Clients › Acme › Contracts, and Personal.
 const tree = () => [

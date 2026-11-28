@@ -13,6 +13,7 @@ import { createHighlightsList } from './highlights-list.js';
 import { CARD_INSET, MIN_CARD_WIDTH, PAGE_SPACE, createMarginReview } from './margin-review.js';
 import { createDraftPicker } from './draft-picker.js';
 import { installTooltips } from '@smartdesktop/ui/renderer/tooltips.js';
+import { rubberBandAll } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { customScrollbar } from '@smartdesktop/ui/renderer/scrollbar.js';
 import { redraw, revealAnchors, setMarks } from './overlays.js';
 import { RENDER_SCALE, drawPage, fitPageTo, sharpenPage } from './pdf-page.js';
@@ -38,6 +39,8 @@ export function startApp(appApi) {
     : appApi;
   document.body.innerHTML = APP_MARKUP;
   const tooltips = installTooltips();
+  // Every scrolling area rubber banded at its ends, as the chat's (rubber-band.js).
+  rubberBandAll();
   // The window's top bar's tooltips, drawn here, over this page (see tooltips.js).
   api.onStripTip?.((tip) => (tip ? tooltips.showAt(tip.text, tip.box, { plain: tip.plain }) : tooltips.hide()));
   // Choosing a document's icon, from its tab's right-click menu (or its home row's: see home.js).
@@ -501,9 +504,8 @@ export function startApp(appApi) {
   const newVariation = createVariationCard({ dialog: document.getElementById('variation-dialog'), api });
   api.onVariationRequested(newVariation);
   const home = createHome({
-    documentsEl: document.getElementById('home-documents'),
-    variationsEl: document.getElementById('home-variations'),
-    draftsEl: document.getElementById('home-drafts'),
+    homeEl: document.getElementById('home'),
+    onNewVariation: newVariation,
     api,
   });
   api.onRecentDocuments((documents) => home.update(documents));

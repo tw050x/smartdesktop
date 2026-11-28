@@ -5,7 +5,7 @@ import path from 'node:path';
 import { resolveQuote } from './anchors.js';
 import { commentsSincePreview, currentRequests, earlierComments, isDone, notCommentedAgain, onEarlierPreview, previewComments, unansweredRequests } from './comments.js';
 import { renderHtmlToPdf } from './render-draft.js';
-import * as folders from './folders.js';
+import * as folders from '@smartdesktop/ui/main/folders.js';
 import * as labels from './labels.js';
 import { olderDraftRefusal } from './older-drafts.js';
 import { createStore, logTo } from './store.js';

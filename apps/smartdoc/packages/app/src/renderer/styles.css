@@ -360,8 +360,8 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
 .mcp-open .mcp-mask { opacity: 1; visibility: visible; transition: opacity 0.2s; }
 
 /* A full-height panel on the right, under the window's top bar (whose status pill, at its right,
-   opens it), laid over the content (which stays where it is) rather than pushing it aside. Its own
-   bar holds the close button on the right. Only the content below scrolls. It slides in from past
+   opens it), laid over the content (which stays where it is) rather than pushing it aside. The window's
+   top bar draws its top: the status pill at its left, its close button at its right. Only the content below scrolls. It slides in from past
    the window's right edge, and hides once it has slid back out. */
 .mcp-card {
   position: fixed;
@@ -385,7 +385,7 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
    handle keeps following the pointer; letting go there closes it. */
 .mcp-open.mcp-closing .mcp-card { transform: translateX(calc(100% + 28px)); }
 .mcp-open.mcp-closing .mcp-mask { opacity: 0; }
-.mcp-card-bar { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--top-bar-height); padding: 0 8px; }
+.mcp-card:focus { outline: none; } /* it takes the focus as it opens */
 /* The panel's titles ("MCP server", "Set up an AI app") are underlined, and a title with content
    above it has room above it too, so each section reads as separate. */
 .mcp-card .panel h3 { padding-bottom: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
@@ -686,25 +686,19 @@ body:not(.has-document) .page-resizer, .comparing .page-resizer, .list-view-open
 .has-document .empty-state { display: none; }
 /* With no document open, the (empty) pages would sit over the home screen and catch the pointer. */
 body:not(.has-document) .pages-wrap { display: none; }
-.home {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--card-gap);
-  height: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px;
-}
-/* The columns rise in one after another, left to right. */
+/* Home's columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js):
+   one width each, a new one added on the right for each choice, the row scrolling sideways. */
+.home { --column-gap: var(--card-gap); --column-stack-bg: var(--document-bg); }
+/* As home arrives, the columns rise in one after another, left to right. */
 @keyframes home-rise {
   from { transform: translateY(32px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
-.home-column { animation: home-rise 0.28s ease-out both; }
-.home-column:nth-child(2) { animation-delay: 0.06s; }
-.home-column:nth-child(3) { animation-delay: 0.12s; }
+.home.arriving .home-column { animation: home-rise 0.28s ease-out both; }
+.home.arriving .home-column:nth-child(2) { animation-delay: 0.06s; }
+.home.arriving .home-column:nth-child(3) { animation-delay: 0.12s; }
 @media (prefers-reduced-motion: reduce) {
-  .home-column { animation: none; }
+  .home.arriving .home-column { animation: none; }
 }
 .home-column {
   display: flex;
@@ -722,52 +716,28 @@ body:not(.has-document) .pages-wrap { display: none; }
   color: var(--muted);
 }
 .home-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0 8px 8px; list-style: none; }
-/* A column with nothing to show yet: placeholder rows in place of its list and controls. */
-.home-skeleton { display: none; padding: 0 8px 8px; }
-.home-column-unused .home-skeleton { display: block; }
-.home-column-unused .home-list, .home-column-unused .home-sort-picker { display: none; }
-/* Each placeholder is built from a real row's parts, so it has that row's shape and size. */
-.home-skeleton .home-item { background: var(--hover-tint); }
-.home-skeleton .home-row { cursor: default; }
-.home-skeleton .home-item:nth-child(2) { opacity: 0.6; }
-.home-skeleton .home-item:nth-child(3) { opacity: 0.3; }
-.home-skeleton-bar, .home-skeleton-icon { display: inline-block; vertical-align: middle; border-radius: 4px; background: var(--skeleton); }
-.home-skeleton-bar { height: 0.75em; }
-.home-skeleton .home-review-text { flex: 1; }
-.home-skeleton-icon { flex: none; width: 16px; height: 16px; }
-/* A review line's bars take its tool's colour, as the line's text does. */
-.home-skeleton .home-review .home-skeleton-bar, .home-skeleton .home-review .home-skeleton-icon {
-  background: color-mix(in srgb, light-dark(var(--review-color), color-mix(in srgb, var(--review-color) 62%, white)) 28%, transparent);
-}
-/* Folders: the path back, under the column's title, and a drop's targets. */
 .home-column h2 { display: flex; align-items: center; min-width: 0; min-height: 26px; }
-.home-path { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 10px 8px 8px; font-size: 12.5px; color: var(--muted); }
-.home-path[hidden] { display: none; }
-.home-back { flex: none; width: 26px; height: 26px; }
+.home-column-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A column's buttons (New folder, New document), in a row of their own under its title, at its left. */
+.home-column-tools { display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 34px; padding: 0 10px 8px 12px; margin-top: -4px; } /* (as the other apps' .browser-tools) */
+/* A column with no buttons (the drafts') keeps the row's room, so every column's list starts level. */
+.home-column-tools[hidden] { display: flex; visibility: hidden; }
 .home-new-folder { flex: none; width: 26px; height: 26px; color: var(--muted); }
-.home-crumb, .home-crumb-here {
-  overflow: hidden;
-  min-width: 0;
-  padding: 3px 4px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: inherit;
-}
-.home-column h2 .home-crumb { margin-left: -4px; }
-.home-crumb { flex: 0 1 auto; cursor: pointer; }
-.home-crumb:hover { color: var(--text); background: var(--hover-tint); }
-.home-crumb-here { flex: 0 1 auto; font-weight: 600; color: var(--text); }
-.home-crumb-more { flex: none; padding: 0 1px; }
 .home-folder-title { display: flex; align-items: center; gap: 6px; }
 .home-folder-title svg { flex: none; color: var(--muted); }
 .home-folder-title span { overflow: hidden; text-overflow: ellipsis; }
-.home-naming { padding: 6px; }
+/* A name being typed: a skeleton of the entry it makes (the user's choice, 2026-11-28; nameRow in
+   home.js), shaded as a row, its icon and the name where its title goes, then a placeholder bar
+   where its line under it goes. */
+.home-naming { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--hover-tint); }
+.home-naming-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.home-naming-icon { display: grid; flex: none; color: var(--muted); }
+.home-naming-title > .home-folder-name, .home-naming-title > .home-name-field { flex: 1; min-width: 0; }
+.home-naming .home-folder-name { padding: 0; border: 0; border-radius: 0; background: transparent; font-weight: 600; line-height: 1.35; }
+.home-naming .home-folder-name:focus { outline: none; }
+.home-naming .home-folder-name::placeholder { color: var(--muted); font-weight: 400; }
+.home-naming .home-name-ghost { padding: 0; font-weight: 600; line-height: 1.35; }
+.home-naming-bar { display: block; width: 40%; height: 0.7em; margin: 0.3em 0; border-radius: 4px; background: var(--skeleton); font-size: 11.5px; }
 .home-folder-name { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
 /* As every text field in both apps: the accent outline, in place of the border. */
 .home-folder-name:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
@@ -856,32 +826,7 @@ body:not(.has-document) .pages-wrap { display: none; }
 .home-label-editor { display: grid; gap: 4px; padding: 0 10px 8px; }
 .home-label-choice { cursor: pointer; }
 .home-label-choice:hover { background: color-mix(in srgb, var(--label-color) 28%, transparent); }
-/* A column's sort: a button with the sort's name, then the icon, opening a menu of the sorts. */
-.home-sort {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 6px 0 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.home-sort svg { flex: none; }
-.home-sort-text { white-space: nowrap; }
-.home-sort:hover, .home-sort[aria-expanded="true"] { background: var(--button-hover); color: var(--text); }
-.home-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Its menu: the app picker's (see .app-picker-menu), lined up with the button's right edge. */
-.home-sort-picker { position: relative; flex: none; }
-.home-sort-menu { left: auto; right: 0; }
+/* A column's sort is the family's menu picker (@smartdesktop/ui's renderer/menu-picker.js). */
 /* A draft's reviews, a line each under it in its tool's icon and colour. */
 .home-reviews { display: grid; gap: 2px; padding: 0 6px 8px; }
 .home-review {

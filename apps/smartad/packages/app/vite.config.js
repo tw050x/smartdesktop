@@ -14,6 +14,13 @@ export default defineConfig({
         tabs: 'src/renderer/tabs.html',
         // An ad drawn at its real size, never shown, for pictures of it (main.js, drawFrames).
         frames: 'src/renderer/frames.html',
+        // Its home as a module, for SmartDesktop's Home (home-module.js): kept at a name of its own,
+        // its exports kept.
+        home: 'src/renderer/home-module.js',
+      },
+      preserveEntrySignatures: 'exports-only',
+      output: {
+        entryFileNames: (chunk) => (chunk.name === 'home' ? 'home-module.js' : 'assets/[name]-[hash].js'),
       },
     },
   },

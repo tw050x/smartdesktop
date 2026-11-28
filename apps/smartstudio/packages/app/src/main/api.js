@@ -25,6 +25,8 @@ export const API = {
     historyStep: 'history-step',
     historyState: 'history-state',
     showStatus: 'show-status',
+    // The status panel's state ({ open, width, resizing }), for the top bar, which draws its top.
+    statusPanel: 'status-panel',
     // A tooltip of the top bar's ({ text, box }, or null to put it away), drawn by the tab showing.
     stripTip: 'strip-tip',
     // The pills under the tab showing and the tab pointed at in the top bar ({ active, hover }, each
@@ -32,6 +34,10 @@ export const API = {
     tabLines: 'tab-lines',
     openInTab: 'open-in-tab',
     goHome: 'go-home',
+    // Home's selection box: what a home can show (the family's apps installed), and showing another
+    // app's home as the window's Home (@smartdesktop/ui's renderer/home-type.js).
+    homeTypes: 'home-types',
+    switchHome: 'switch-home',
     releaseAiControl: 'ai-control-release',
     // The projects (see store.js): home's list and a project in full (its takes, each with how far
     // along it is while it's made), and a new one. Asking for a take (`generate`: { kind, prompt,

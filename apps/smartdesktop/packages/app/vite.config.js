@@ -15,6 +15,10 @@ export default defineConfig({
         settings: 'src/renderer/settings.html',
         // An app window's top bar (see app-windows.js).
         app: 'src/renderer/app.html',
+        // An app window's Home, drawing the apps' home modules (app-windows.js).
+        home: 'src/renderer/home.html',
+        // Laid over an app window while a file is dragged over it (app-windows.js, file-drop.js).
+        drop: 'src/renderer/drop.html',
       },
     },
   },

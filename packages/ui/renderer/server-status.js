@@ -2,9 +2,10 @@
 // an AI (every app's: each gives its name, its id and what to ask Claude for): Ready (green) once its server is running, Get SmartDesktop (amber)
 // while the app that runs the AI chat isn't installed, Starting… (amber) and Not running (red) for
 // the server. The user wanted one status for the app, not the server's alone. Clicking it dulls the
-// window with a mask (leaving the pill clear) and slides in a full-height panel from the left with
+// window with a mask (leaving the pill clear) and slides in a full-height panel from the right with
 // the chat (SmartDesktop, which sets up the AI: whether it's connected, and getting it), the
-// server's details and, folded away, how to connect another AI app by hand. Connect an AI in the menu opens it too. The panel's drag handle, at its right
+// server's details and, folded away, how to connect another AI app by hand. The window's top bar
+// draws the panel's top, the pill at its left and its close button at its right. Connect an AI in the menu opens it too. The panel's drag handle, at its left
 // edge, resizes it, and closes it when dragged below the minimum width.
 
 import { arrowKeysIn } from './menu-keys.js';
@@ -140,14 +141,37 @@ export function createServerStatus({ api, name, kind, askFor }) {
   api.desktopStatus?.().then(setDesktop).catch(() => {});
   api.onDesktopStatus?.(setDesktop);
 
+  // The window's top bar draws the panel's top (the user's choice, 2026-11-28): the status pill
+  // slides to its left end and its close button is at the right, so the top bar is told where the
+  // panel stands (`statusPanel`, kept for the tab by tabs.js, given to the top bar with its tabs).
+  // While its handle is dragged, at most once a frame, and `resizing`, so nothing glides.
+  let told = null;
+  let telling = 0;
+  function tell({ resizing = false } = {}) {
+    const open = isOpen() && !document.body.classList.contains('mcp-closing');
+    told = { open, width: Math.round(card.getBoundingClientRect().width), resizing };
+    if (!resizing) {
+      cancelAnimationFrame(telling);
+      telling = 0;
+      api.statusPanel?.(told).catch(() => {});
+    } else if (!telling) {
+      telling = requestAnimationFrame(() => {
+        telling = 0;
+        api.statusPanel?.(told).catch(() => {});
+      });
+    }
+  }
+  // The panel takes the focus itself (its close button is the top bar's, in another page).
+  card.tabIndex = -1;
   function setOpen(open) {
     if (open) refreshClaudeDesktop();
     const wasIn = card.contains(document.activeElement);
     document.body.classList.toggle('mcp-open', open);
     card.inert = !open;
     pill.setAttribute('aria-expanded', String(open));
+    tell();
     // The focus goes into the panel as it opens, and back to the pill as it closes.
-    if (open) document.getElementById('mcp-close').focus({ preventScroll: true });
+    if (open) card.focus({ preventScroll: true });
     else if (wasIn) pill.focus();
   }
   const isOpen = () => document.body.classList.contains('mcp-open');
@@ -182,6 +206,7 @@ export function createServerStatus({ api, name, kind, askFor }) {
       document.body.classList.toggle('mcp-closing', closing);
       width = Math.min(panelMax(), Math.max(0, raw));
       setWidth(width);
+      tell({ resizing: !closing });
     };
     // Ends on release, or whenever the handle loses the pointer, so a drag is never left half-done.
     let ended = false;
@@ -199,6 +224,7 @@ export function createServerStatus({ api, name, kind, askFor }) {
         setTimeout(() => setWidth(startWidth), 200);
       }
       document.body.classList.remove('mcp-closing');
+      if (!closing) tell();
     };
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', onUp);
@@ -206,7 +232,6 @@ export function createServerStatus({ api, name, kind, askFor }) {
     handle.addEventListener('lostpointercapture', onUp);
   });
   mask.addEventListener('click', () => setOpen(false));
-  document.getElementById('mcp-close').addEventListener('click', () => setOpen(false));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isOpen()) {
       setOpen(false);
@@ -293,9 +318,12 @@ export function createServerStatus({ api, name, kind, askFor }) {
   api.onShowConnect(() => setOpen(true));
   // The status pill in the top bar (tab-strip.js) opens and closes it.
   api.onToggleStatus?.(() => setOpen(!isOpen()));
+  // The panel's width follows the window's (at most a share of it).
+  window.addEventListener('resize', () => isOpen() && tell());
   document.getElementById('ai-release-button').addEventListener('click', () => api.releaseAiControl());
   render();
   showSetups();
+  tell(); // (closed: a page loaded again had none open)
 
   return {
     // The AI working in this window, or null: said in the server panel (with a way to release the

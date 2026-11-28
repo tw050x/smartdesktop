@@ -141,7 +141,26 @@ function setExperimental(name, on) {
   fs.writeFileSync(settingsFile, JSON.stringify({ ...settings, experimental: { ...settings.experimental, [name]: Boolean(on) } }, null, 2));
   broadcast('experimental', experimental());
   sendAllTabs();
+  if (name === 'convert') tabs.setAccepts(accepts());
 }
+
+// The files SmartDoc takes, registered with the family (the user's choice, 2026-11-28): a file of
+// one of these dropped on a SmartDesktop window can be given to SmartDoc (`receive-files`), which
+// opens each as a document. PDFs, and with Open Word, Excel and PowerPoint files on, what it turns
+// into PDFs (convert.js).
+const CONVERTED_TYPES = [
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/markdown',
+  'text/plain',
+  'image/png',
+  'image/jpeg',
+];
+const accepts = () => [
+  { label: 'PDFs', mime: ['application/pdf'] },
+  ...(experimental().convert ? [{ label: 'Word, Excel and PowerPoint files, Markdown, text and pictures', mime: CONVERTED_TYPES }] : []),
+];
 
 // The bundled fonts (packages/pdf/fonts), which SmartDoc's reader draws fonts a PDF doesn't
 // embed with when the Mac hasn't the font itself.
@@ -519,7 +538,8 @@ function updateMenu() {
   const review = doc ? workspace.review : null;
   // (Through the family's tabs: with no windows of its own, SmartDesktop's menu bar shows it too.)
   tabs.setMenu(buildMenu({
-    hasWindow: Boolean(win()),
+    // (A guest tab, in SmartDesktop's window, has none of its own here, but is one: ⌘W closes it.)
+    hasWindow: Boolean(win() || current()?.guest),
     hasDocument: Boolean(doc),
     hasDraft: Boolean(doc) && !workspace.previewing,
     review: review && {
@@ -575,22 +595,24 @@ function stepTab(delta) {
 }
 
 // Opened from Home, it goes to a tab of its own (see moveToTab).
+// Whether it opened.
 async function importFile(filePath) {
   let checked;
   try {
     checked = await checkImportable(filePath);
   } catch (error) {
     warn('Couldn’t open the file', error.message);
-    return;
+    return false;
   }
   const tab = await tabToOpenIn();
   try {
     await openIn(tab, () => tab.workspace.importAndOpen(checked.path, { converted: checked.converted }));
   } catch {
     warn('Couldn’t open the file', `${filePath} could not be read.`);
-    return;
+    return false;
   }
   tellConversion(checked);
+  return true;
 }
 
 // After a file's been turned into a PDF, what didn't come out as it is, if anything (fonts stood
@@ -1319,9 +1341,20 @@ handle('ai-control-release', () => {
   if (session) releaseWindow(session);
 });
 
-handle('open-path', (filePath) => importFile(filePath));
+handle('open-path', (filePath) => importFile(String(filePath)));
+// Files dropped on a SmartDesktop window and given to SmartDoc there (tabs.js, `receive-files`): each
+// opened as a dropped one is, one after another. Answered at once, the opening going on (it says
+// itself if a file can't be opened).
+handle('receive-files', (paths) => {
+  const files = (Array.isArray(paths) ? paths : []).map(String);
+  (async () => {
+    for (const file of files) await importFile(file).catch(() => {});
+  })();
+  return files.length;
+});
 // The home screen browses the documents in the list: each one's variations and their drafts,
 // opening a draft, and making a document from one.
+handle('recent-documents-list', () => recentForWindow());
 handle('variations-of', (docId) => (workspace.isRecent(docId) ? workspace.variationsOf(docId) : null));
 // Starting a review from the home screen: the focuses to offer, and the draft made current when
 // the prompt is copied.
@@ -1653,7 +1686,7 @@ app.whenReady().then(async () => {
   // Its pages served to other apps' windows (SmartDesktop's), each a guest tab of its own here (its
   // own workspace), its calls run by the same handlers; and other apps' tabs shown in its windows.
   // Served first: with SmartDesktop running, its first tab is one there, made through the server.
-  await tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
+  await tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run, accepts: accepts() }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
   // Its MCP server first: SmartDesktop is told it as the app says hello (for the chat's AI's tools).
   await startMcp();
   // Its tabs are SmartDesktop's, which it starts if it isn't running; gone from this Mac, it offers to

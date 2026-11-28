@@ -1,9 +1,11 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { API } from './api.js';
@@ -389,9 +391,24 @@ const boardsFor = (session, tab) => {
   }
   const withIcon = (board) => ({ ...board, icon: itemIcons.get(board.id)?.icon ?? null });
   return {
-    list: async () => (await store.list()).map(withIcon),
-    async create({ icon, ...board }) {
+    // Each with the folder it's in on home, by its path ("Work › Clients"), if it's in one.
+    list: async () => (await store.list()).map((board) => {
+      const folder = folders.pathOf(folderState, folderState.placement[board.id] ?? null).map((f) => f.name).join(' › ');
+      return { ...withIcon(board), ...(folder && { folder }) };
+    }),
+    // Home's folders, each with its path and what's directly in it.
+    listFolders: () => folderState.folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      path: folders.pathOf(folderState, f.id).map((one) => one.name).join(' › '),
+      boards: Object.values(folderState.placement).filter((at) => at === f.id).length,
+      folders: folderState.folders.filter((one) => one.parentId === f.id).length,
+    })),
+    async create({ icon, folderId, ...board }) {
+      // A folder named first, so a board isn't made where it can't go.
+      if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error(`There's no folder ${folderId}.`);
       const made = await store.create(board);
+      if (folderId) placeBoard(made.board, folderId);
       // Its icon isn't part of it: it's kept apart, as the AI's.
       if (icon && !itemIcons.get(made.board)) itemIcons.set(made.board, icon, 'ai');
       await show(made.board);
@@ -605,6 +622,33 @@ async function mcpSetup(target) {
 
 store.events.on('changed', () => broadcast('boards-changed'));
 
+// Folders on home (the user's choice, 2026-11-28, as SmartDoc's and SmartSpec's): they only
+// organise the list, a board's place kept in folders.json with the app's data, never in the board
+// (@smartdesktop/ui's main/folders.js). Every tab hears the state as it changes (`folders`).
+const foldersFile = path.join(app.getPath('userData'), 'folders.json');
+let folderState = (() => {
+  try {
+    return folders.readFolders(JSON.parse(fs.readFileSync(foldersFile, 'utf8')));
+  } catch {
+    return folders.NO_FOLDERS;
+  }
+})();
+function setFolders(next) {
+  folderState = next;
+  fs.mkdirSync(path.dirname(foldersFile), { recursive: true });
+  fs.writeFileSync(`${foldersFile}.tmp`, JSON.stringify(folderState, null, 2));
+  fs.renameSync(`${foldersFile}.tmp`, foldersFile);
+  broadcast('folders', folderState);
+  return folderState;
+}
+const folderName = (name) => {
+  const said = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (said.length > 80) throw new Error('A folder\'s name can be up to 80 characters.');
+  return said;
+};
+// A board into a folder (null: the top level), as the user drags it, or the AI makes it there.
+const placeBoard = (boardId, folderId) => setFolders(folders.moveDocument(folderState, boardId, folderId ?? null));
+
 // The user deletes a board from home, asked first, as it can't be had back: its lists and cards
 // go with it, and the tabs showing it close (each sees it's gone). The AI has no tool for
 // this, as in SmartDoc and SmartSpec.
@@ -622,6 +666,7 @@ async function deleteBoard(ctx, boardId) {
   });
   if (response !== 1) return false;
   await store.delete(boardId);
+  setFolders(folders.removeDocument(folderState, boardId));
   return true;
 }
 
@@ -634,6 +679,18 @@ handle('mark-read', (_ctx, id, cardId) => store.markRead(id, cardId));
 handle('move-card', (_ctx, id, cardId, listId, position) => store.moveCards(id, [cardId], listId, { position, by: 'user' }));
 handle('rename-board', (_ctx, id, name) => store.rename(id, { name }));
 handle('delete-board', (ctx, id) => deleteBoard(ctx, id));
+// Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
+// in a folder deleted goes up a level: no board goes with it), and moving boards between them.
+handle('folders', () => folderState);
+handle('create-folder', (_ctx, name, parentId) => {
+  const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+  setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId: parentId ?? null }));
+  return { id };
+});
+handle('rename-folder', (_ctx, id, name) => setFolders(folders.renameFolder(folderState, id, folderName(name))));
+handle('delete-folder', (_ctx, id) => setFolders(folders.deleteFolder(folderState, id)));
+handle('move-folder', (_ctx, id, parentId) => setFolders(folders.moveFolder(folderState, id, parentId ?? null)));
+handle('move-board', (_ctx, id, folderId) => placeBoard(id, folderId));
 // A right-click menu on home, as SmartDoc's: the chosen item's id, or null if none was chosen.
 handle('home-menu', (ctx, items) => popupMenu(ctx, Array.isArray(items) ? items : []));
 handle('copy-text', (_ctx, text) => clipboard.writeText(String(text)));

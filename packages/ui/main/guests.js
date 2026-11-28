@@ -159,7 +159,9 @@ export function startGuestServer({ files = null, api = null, open, close, call, 
         if (file !== root && !file.startsWith(root + path.sep)) return json(res, 403, { error: 'Not allowed' });
         const data = await readFile(file).catch(() => null);
         if (!data) return json(res, 404, { error: 'Not found' });
-        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+        // (Another app's page may import them: SmartDesktop's Home imports each app's home-module.js.
+        // The token in the path is what keeps them to the family.)
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
         return res.end(data);
       }
       if (req.method === 'POST' && kind === 'tabs' && !id) {

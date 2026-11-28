@@ -515,7 +515,8 @@ export function createAgent({ userData, onEvent, trial = null }) {
   // open in the chat's own tabs: both given afresh for each message, as they change between
   // messages. `turn()` is called as the AI starts, and again every few seconds while it works (the
   // apps keep its session alive by it).
-  async function send(id, { provider: providerId, text, prompt, systemPrompt, where = '', servers, model = null, turn = () => {} }) {
+  // `shownAs`: a line to show in place of the user's message (SmartDesktop carrying on by itself).
+  async function send(id, { provider: providerId, text, prompt, shownAs = null, systemPrompt, where = '', servers, model = null, turn = () => {} }) {
     const provider = PROVIDERS[providerId] ?? PROVIDERS.claude;
     if (running.has(id)) throw new Error(`${provider.name} is still working on the last message in this chat.`);
     const tool = await find(provider);
@@ -542,7 +543,7 @@ export function createAgent({ userData, onEvent, trial = null }) {
     if (lastBy && lastBy !== provider.id) {
       await add({ role: 'event', text: chat.sessions[provider.id] ? `Back to ${provider.name}` : `New session with ${provider.name}` });
     }
-    await add({ role: 'user', text });
+    await add(shownAs ? { role: 'event', text: shownAs } : { role: 'user', text });
     const resume = chat.sessions[provider.id] ?? null;
     running.set(id, null);
     onEvent({ chatId: id, type: 'running', running: true });

@@ -60,11 +60,23 @@ contextBridge.exposeInMainWorld('smartdesktop', {
   chatDragTarget: (target) => call('chat-drag-target', target),
   onChatDragOver: on('chat-drag-over'),
   openSetup: () => call('open-setup'),
+  // The app windows brought forward (the chat window's top bar button, Window › Show App Window).
+  showAppWindow: () => call('show-app-window'),
   openSettings: () => call('open-settings'),
+  // Settings over the window it's in (settings.html): closing it, and hearing it's asked for again.
+  closeSettings: () => call('close-settings'),
+  onSettingsFocus: on('settings-focus'),
   // Settings: light, dark or as the system is; and updates.
   getAppearance: () => call('get-appearance'),
   setAppearance: (appearance) => call('set-appearance', appearance),
   getUpdates: () => call('get-updates'),
   installUpdate: () => call('install-update'),
   onUpdates: on('updates'),
+});
+
+// The trackpad's scroll phases from macOS, in SmartDesktop's windows (its scroll-phase.js): passed to
+// the page's rubber banding (@smartdesktop/ui's renderer/rubber-band.js) as an event on the window
+// named for the state, `smartdesktop-scroll-fingers`, `-coasting` or `-idle`.
+ipcRenderer.on('scroll-phase', (_event, phase) => {
+  window.dispatchEvent(new Event(`smartdesktop-scroll-${phase?.fingers ? 'fingers' : phase?.coasting ? 'coasting' : 'idle'}`));
 });

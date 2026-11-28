@@ -40,7 +40,7 @@ export async function startAppWindows({ dirname, title, onChange = () => {} }) {
     id: API.id,
     title,
     api: API,
-    pages: { tabs: path.join(dirname, '../../build/renderer/app.html'), index: null },
+    pages: { tabs: path.join(dirname, '../../build/renderer/app.html'), index: null, home: path.join(dirname, '../../build/renderer/home.html'), drop: path.join(dirname, '../../build/renderer/drop.html') },
     topBar: TOP_BAR_HEIGHT,
     trafficLights: TRAFFIC_LIGHTS_HEIGHT,
     windows,
@@ -116,5 +116,37 @@ export async function startAppWindows({ dirname, title, onChange = () => {} }) {
     // A window of its own with a tab of that app.
     openInNewWindow: (entry) => tabs.openApp(entry, { host: null }),
     hasWindows: () => hosts.size > 0,
+    // An app's tabs brought into view (the chat's AI opened it, see open_app in main.js): the window
+    // showing one of its tabs, else its home as the Home of the window last used (or a new window).
+    // Waits a little for the app to say it serves its pages, as it may have only just started.
+    showApp: async (id) => {
+      for (const host of [...hosts].sort((a, b) => (b.focusedAt ?? 0) - (a.focusedAt ?? 0))) {
+        if (host.win.isDestroyed() || !host.tabs.some((tab) => tab.hosted?.app === id)) continue;
+        if (host.win.isMinimized()) host.win.restore();
+        host.win.show();
+        return true;
+      }
+      let entry = null;
+      for (let i = 0; i < 40 && !(entry = apps().find((one) => one.app === id)); i++) await new Promise((resolve) => setTimeout(resolve, 250));
+      if (!entry) return false;
+      await tabs.openApp(entry, { host: lastFocused?.host && !lastFocused.host.win.isDestroyed() ? lastFocused.host : null });
+      return true;
+    },
+    // The app window last used brought forward (the chat's Window › Show App Window), else one with
+    // the home of an app running; false with none to show.
+    showWindows: async () => {
+      const host = lastFocused?.host && !lastFocused.host.win.isDestroyed() ? lastFocused.host : [...hosts].find((one) => !one.win.isDestroyed());
+      if (host) {
+        if (host.win.isMinimized()) host.win.restore();
+        host.win.show();
+        return true;
+      }
+      const entry = apps()[0];
+      if (!entry) return false;
+      await tabs.openApp(entry, { host: null });
+      return true;
+    },
+    // Whether a window is one of these (for Settings, shown over the window in front).
+    isAppWindow: (win) => [...hosts].some((host) => host.win === win),
   };
 }

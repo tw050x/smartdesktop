@@ -28,15 +28,43 @@
 // it in its page, from what its stand-in API sends. The same in every app (@smartdesktop/ui):
 // SmartDoc's New renderer switch shows only when the state says where it stands (`reader`).
 import { iconSvg } from '../main/icons.js';
+import { shareStyle } from './shared-styles.js';
 
 const HOME_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/></svg>';
 // A chat in SmartDesktop owning the tab: a speech bubble, a button beside its close button.
 const CHAT_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const CLOSE_PANEL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const BACK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>';
 const FORWARD_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
 
+// The status panel's top (server-status.js; the panel is the tab's, below the top bar): drawn here
+// over the bar's right as the panel slides in (the user's choice, 2026-11-28), its close button at
+// its right and the status pill sliding along to its left end. `--status-width` is the panel's.
+const STATUS_TOP = `
+.status-top {
+  position: fixed; z-index: 50; top: 0; right: 0; height: var(--top-bar-height, 44px);
+  width: var(--status-width, 380px); background: var(--bg);
+  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.06), -8px 0 28px rgba(0, 0, 0, 0.12);
+  transform: translateX(calc(100% + 28px)); visibility: hidden;
+  transition: transform 0.2s ease, visibility 0s 0.2s; pointer-events: none;
+}
+.status-open .status-top { transform: none; visibility: visible; transition: transform 0.2s ease; }
+.top-bar-end .server-pill { position: relative; z-index: 51; transition: transform 0.2s ease, background-color 0.3s ease, border-color 0.3s ease; }
+.status-close {
+  position: fixed; z-index: 51; top: calc((var(--top-bar-height, 44px) - 30px) / 2); right: 8px;
+  width: 30px; height: 30px; display: grid; place-items: center; -webkit-app-region: no-drag;
+  opacity: 0; visibility: hidden; transition: opacity 0.15s, visibility 0s 0.15s;
+}
+.status-open .status-close { opacity: 1; visibility: visible; transition: opacity 0.15s 0.08s; }
+.status-resizing .status-top, .status-resizing .top-bar-end .server-pill { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .status-top, .top-bar-end .server-pill, .status-close { transition: none; }
+}
+`;
+
 export function createTabStrip({ el, api }) {
+  shareStyle(STATUS_TOP);
   el.innerHTML = `
     <div class="history-nav" role="group" aria-label="History">
       <button class="icon-button" data-step="-1" type="button" aria-label="Back" title="Back" disabled>${BACK_ICON}</button>
@@ -47,10 +75,12 @@ export function createTabStrip({ el, api }) {
       <button class="reader-switch" type="button" role="switch" aria-checked="false" hidden title="Experimental: draw pages with SmartDoc’s own renderer instead of pdf.js">
         <span class="reader-switch-label">New renderer</span><span class="reader-switch-track" aria-hidden="true"><span class="reader-switch-knob"></span></span>
       </button>
-      <button class="server-pill" type="button" aria-haspopup="dialog">
+      <button class="server-pill" type="button" aria-haspopup="dialog" aria-expanded="false">
         <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span class="server-pill-label"></span></span>
       </button>
-    </div>`;
+    </div>
+    <div class="status-top" aria-hidden="true"></div>
+    <button class="icon-button status-close" type="button" aria-label="Close" title="Close">${CLOSE_PANEL_ICON}</button>`;
   const back = el.querySelector('[data-step="-1"]');
   const forward = el.querySelector('[data-step="1"]');
   const tabsEl = el.querySelector('.tabs');
@@ -196,13 +226,41 @@ export function createTabStrip({ el, api }) {
   for (const button of [back, forward]) button.addEventListener('click', () => api.historyStep?.(Number(button.dataset.step)));
   pill.addEventListener('click', () => api.showStatus?.());
 
+  // The status panel's top: open, the pill moves to the panel's left end (8px in, as the close
+  // button is from the right), and back to its place as it closes.
+  const close = el.querySelector('.status-close');
+  close.addEventListener('click', () => api.showStatus?.());
+  let panel = { open: false, width: 0 };
+  function placePanel() {
+    const root = document.documentElement;
+    root.classList.toggle('status-open', panel.open);
+    root.classList.toggle('status-resizing', Boolean(panel.resizing));
+    if (panel.width) root.style.setProperty('--status-width', `${panel.width}px`);
+    pill.setAttribute('aria-expanded', String(panel.open));
+    // Where it sits in the bar, without its slide (offsets leave transforms out, so a slide under
+    // way doesn't count).
+    let home = 0;
+    for (let node = pill; node; node = node.offsetParent) home += node.offsetLeft;
+    const shift = panel.open ? Math.min(0, Math.round(window.innerWidth - panel.width + 8 - home)) : 0;
+    pill.style.transform = shift ? `translateX(${shift}px)` : '';
+  }
+  function showPanel(next) {
+    panel = { open: Boolean(next?.open), width: Number(next?.width) || panel.width, resizing: Boolean(next?.resizing) };
+    placePanel();
+  }
+  window.addEventListener('resize', () => panel.open && placePanel());
+
   // SmartDoc's switch between pdf.js and its own renderer (experimental; the user's choice, in the
   // top bar so it can be flipped at will): shown when the state says where it stands.
   const readerSwitch = el.querySelector('.reader-switch');
   let readerOn = false;
   readerSwitch.addEventListener('click', () => api.setExperimental?.('reader', !readerOn));
 
-  function render({ tabs = [], back: canBack = false, forward: canForward = false, status = null, reader } = {}) {
+  // (While the status panel's handle is dragged, the state is only where the panel stands, `panelOnly`:
+  // see tabs.js.)
+  function render(state = {}) {
+    if (state.panelOnly) return showPanel(state.panel);
+    const { tabs = [], back: canBack = false, forward: canForward = false, status = null, reader, panel: shownPanel } = state;
     readerSwitch.hidden = typeof reader !== 'boolean';
     readerOn = reader === true;
     readerSwitch.setAttribute('aria-checked', String(readerOn));
@@ -281,6 +339,13 @@ export function createTabStrip({ el, api }) {
       }
       return node;
     }));
+    // A tab with an agent's pill is wider by the pill (the user's choice, 2026-11-26: the pill took
+    // its room from the tab's name), when there's room and when the tabs are squeezed alike.
+    for (const pill of tabsEl.querySelectorAll('.tab-ai-pill')) {
+      const room = Math.ceil(pill.getBoundingClientRect().width) + 2;
+      pill.parentElement.style.flexBasis = `${200 + room}px`;
+      pill.parentElement.style.minWidth = `${40 + room}px`;
+    }
     // The tabs moved or changed: where they are now, at once (a window behind another may get no
     // animation frames, and a tab can be dragged into it meanwhile), and the pills follow.
     sendBoxes();
@@ -294,6 +359,7 @@ export function createTabStrip({ el, api }) {
       pill.title = status.title;
       pill.setAttribute('aria-label', status.title);
     }
+    if (shownPanel !== undefined) showPanel(shownPanel);
   }
   return { render };
 }

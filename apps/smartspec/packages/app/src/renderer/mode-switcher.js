@@ -26,7 +26,9 @@ function remembered() {
   }
 }
 
-export function createModeSwitcher({ card, onChange }) {
+// `listen(target, type, callback)`: how it hears the page (schemas.js's, which lets go of them all
+// when SmartDesktop's Home takes its home away).
+export function createModeSwitcher({ card, onChange, listen = (target, type, callback) => target.addEventListener(type, callback) }) {
   let mode = MODES.find((one) => one.id === remembered())?.id ?? 'design';
   const button = document.createElement('button');
   button.type = 'button';
@@ -71,10 +73,10 @@ export function createModeSwitcher({ card, onChange }) {
 
   button.addEventListener('click', () => setOpen(card.hidden));
   // Clicking anywhere else, or Escape, closes the card.
-  document.addEventListener('pointerdown', (event) => {
+  listen(document, 'pointerdown', (event) => {
     if (!card.hidden && !card.contains(event.target) && !button.contains(event.target)) setOpen(false);
   });
-  document.addEventListener('keydown', (event) => {
+  listen(document, 'keydown', (event) => {
     if (event.key === 'Escape' && !card.hidden) {
       setOpen(false);
       button.focus();
