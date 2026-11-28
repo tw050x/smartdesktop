@@ -4,9 +4,10 @@ import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 import { clock, createTimeline } from './timeline.js';
 
-// The tab's content: home (the user's projects, in one column), or one project: a prompt to make
+// The tab's content: home (the user's projects, in folders), or one project: a prompt to make
 // a take (music or video) above its takes, newest first, each with its player once it's made. The
 // main process owns the projects and makes the takes (generator.js, on the generation server);
 // this asks for what it shows, again whenever they change, and keeps each take's player as it is
@@ -41,6 +42,17 @@ const length = (seconds) => (seconds >= 60 ? `${Math.floor(seconds / 60)}:${Stri
 const short = (text, most = 48) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 const span = ({ start, end }) => `${clock(start, true)}–${clock(end, true)}`;
 const cleanError = (error) => String(error?.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const svg = (markup, className) => {
+  const element = h('span', { className, 'aria-hidden': 'true' });
+  element.innerHTML = markup;
+  return element;
+};
+// Home's folders (as SmartPlan's, SmartDoc's and SmartSpec's), and its columns' buttons, each an
+// icon with a plus (the user's choice): a folder, and a project, a clapperboard.
+const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
+const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
+const NEW_PROJECT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9.5h18M8 5l-1.5 4.5M14 5l-1.5 4.5"/><path d="M12 12.5v5M9.5 15h5"/></svg>';
+const ARROW_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
 
 const KIND = {
   music: {
@@ -80,9 +92,17 @@ function takeSource(projectId, file) {
 // SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()`
 // its keys let go.
 export function createStudio({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {}, onAsk = () => {} }) {
-  // Home's columns (one, for now), in the family's column browser, its first column's title the
-  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
-  const homeColumns = createColumnBrowser({ className: 'browser home-projects' });
+  // Home's columns, in the family's column browser, its first column's title the selection box of
+  // what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js). A subfolder's
+  // column lies over its folder's: one clicked goes back to that folder.
+  const homeColumns = createColumnBrowser({
+    className: 'browser home-projects',
+    onCrumb: (key) => {
+      if (!key?.startsWith('folder:')) return;
+      const id = key.slice('folder:'.length);
+      showFolder(id === 'top' ? null : id);
+    },
+  });
   // Its sort, at the right of the column's title, as every home column has (the user's choice,
   // 2026-11-26; menu-picker.js): the list comes most recently changed first.
   const homeSort = sortPicker({
@@ -206,32 +226,107 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
 
   // --- Home ---------------------------------------------------------------------------------
 
-  // Home: the user's projects, one column, most recently changed first. Each row is the project's
-  // icon and name, the last thing asked of it, and how many takes. Clicking one opens it in its
-  // tab; its right-click menu opens it in a new tab, renames it, changes its icon or deletes it.
+  // Home: the user's projects, in folders (the user's choice, 2026-11-28: all folders work the same,
+  // as SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @smartdesktop/ui's
+  // main/folders.js), a column for each folder open from the top level, each subfolder's stacked
+  // over its folder's so their titles read as breadcrumbs (column-browser.js). A column is its
+  // folders, by name, then its projects, most recently changed first; under its title, New folder
+  // and New project. Each project's row is its icon and name, the last thing asked of it, and how
+  // many takes; clicking one opens it in its tab; its right-click menu opens it in a new tab,
+  // renames it, cuts it, changes its icon or deletes it. Projects and folders move by dragging
+  // (onto a folder, held there a moment to open it, or a column's list) or by Cut and Paste.
+  let folderState = { folders: [], placement: {} };
+  let shownFolder = null; // the last folder open, its column the last, or null for the top level
+  let folderNaming = null; // a folder's name being typed: { id } to rename, or { id: null, place } for a new one
+  let cut = null; // { kind: 'project' | 'folder', id }, waiting to be pasted
+  let drag = null; // { kind, id, from }: what's being moved (home-drag.js)
+  const folderById = (id) => folderState.folders.find((f) => f.id === id);
+  const folderOfProject = (id) => folderState.placement[id] ?? null;
+  const foldersIn = (place) => folderState.folders.filter((f) => (f.parentId ?? null) === place).sort((a, b) => a.name.localeCompare(b.name));
+  function pathTo(folderId) {
+    const path = [];
+    const seen = new Set();
+    for (let f = folderById(folderId); f && !seen.has(f.id); f = folderById(f.parentId)) {
+      seen.add(f.id);
+      path.unshift(f);
+    }
+    return path;
+  }
+  // Whether a project or folder can go to a place: not where it is already, nor a folder inside itself.
+  function canGo({ kind, id }, place) {
+    if (kind === 'project') return folderOfProject(id) !== place;
+    if ((folderById(id)?.parentId ?? null) === place) return false;
+    return !pathTo(place).some((f) => f.id === id);
+  }
+  const moveItem = ({ kind, id }, place) => (kind === 'project' ? api.moveProject(id, place) : api.moveFolder(id, place));
+  function showFolder(id) {
+    shownFolder = id;
+    folderNaming = null;
+    render();
+  }
+  api.onFolders?.((next) => {
+    folderState = next;
+    if (shownFolder && !folderById(shownFolder)) shownFolder = null;
+    if (!here) render();
+  });
+
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartStudio\'s home.' } });
-    const projects = homeSort.order(await api.listProjects());
+    // (A row being dragged stays in the page while home is drawn again under it, or the drag ends.)
+    const [all, state] = await Promise.all([api.listProjects(), api.folders?.() ?? folderState]);
+    folderState = state;
+    if (shownFolder && !folderById(shownFolder)) shownFolder = null;
+    const projects = homeSort.order(all);
     if (naming && !projects.some((project) => project.id === naming)) naming = null;
-    const rows = projects.map((project) => (naming === project.id ? namingRow(project) : projectRow(project)));
-    return homeColumns.show([{ key: 'projects', el: column('Projects', rows) }]);
+    if (cut && !(cut.kind === 'folder' ? folderById(cut.id) : projects.some((project) => project.id === cut.id))) cut = null;
+    // What's in a folder, at any depth, that the user hasn't seen (takes the AI made), and what's
+    // still being made, as each project's row says of itself.
+    const within = (folderId, seen = new Set()) => {
+      if (seen.has(folderId)) return { running: 0, unread: 0 };
+      seen.add(folderId);
+      const sum = { running: 0, unread: 0 };
+      for (const project of projects.filter((one) => folderOfProject(one.id) === folderId)) {
+        sum.running += project.running ?? 0;
+        sum.unread += project.unread ?? 0;
+      }
+      for (const f of foldersIn(folderId)) {
+        const inner = within(f.id, seen);
+        sum.running += inner.running;
+        sum.unread += inner.unread;
+      }
+      return sum;
+    };
+    const levels = [null, ...pathTo(shownFolder).map((f) => f.id)];
+    const columns = levels.map((place, index) => {
+      const open = levels[index + 1] ?? null;
+      const newRow = folderNaming && !folderNaming.id && folderNaming.place === place && folderNamingRow('');
+      const rows = [
+        ...(newRow ? [newRow] : []),
+        ...foldersIn(place).map((f) => folderRow(f, f.id === open, within(f.id), projects)),
+        ...projects.filter((project) => folderOfProject(project.id) === place).map((project) => (naming === project.id ? namingRow(project) : projectRow(project))),
+      ];
+      return { key: `folder:${place ?? 'top'}`, el: column(place, rows), stack: index > 0 };
+    });
+    return homeColumns.show(columns);
   }
 
   function projectRow(project) {
     const mark = h('span', { className: 'home-doc-icon', 'aria-hidden': 'true' });
     mark.innerHTML = iconSvg(project.icon, 15);
     const kinds = project.kinds.map((kind) => KIND[kind].label.toLowerCase()).join(' and ');
-    const button = h('button', { className: 'browser-row', type: 'button', 'data-project': project.id, title: project.name, onclick: () => open({ projectId: project.id, name: project.name }) },
+    const button = h('button', { className: `browser-row${cut?.kind === 'project' && cut.id === project.id ? ' browser-cut' : ''}`, type: 'button', 'data-project': project.id, title: project.name, onclick: () => open({ projectId: project.id, name: project.name }) },
       h('span', { className: 'title-row' }, h('strong', {}, mark, project.name), statusPills(project.running > 0 && pill(`Making ${project.running}`, 'proposed'), project.unread > 0 && pill(`${project.unread} new`, 'proposed'))),
       (project.description || project.last?.prompt) && h('span', { className: 'browser-row-text' }, project.description || project.last.prompt),
       h('span', { className: 'browser-row-meta' }, `${project.takes ? `${many(project.takes, 'take')}${kinds ? `, ${kinds}` : ''}` : 'No takes yet'} · ${when(project.updatedAt)}`));
     button.addEventListener('contextmenu', async (event) => {
       event.preventDefault();
+      event.stopPropagation();
       const box = button.getBoundingClientRect();
       const chosen = await api.showHomeMenu([
         { id: 'open', label: 'Open in New Tab' },
         { separator: true },
         { id: 'rename', label: 'Rename…' },
+        { id: 'cut', label: 'Cut' },
         { id: 'icon', label: 'Change Icon…' },
         { separator: true },
         { id: 'delete', label: 'Delete Project…' },
@@ -240,10 +335,164 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
       else if (chosen === 'rename') {
         naming = project.id;
         render();
-      } else if (chosen === 'icon') onChooseIcon({ docId: project.id, current: project.icon, name: project.name, at: { left: box.left + 24, top: box.bottom + 4 } });
+      } else if (chosen === 'cut') cutItem({ kind: 'project', id: project.id });
+      else if (chosen === 'icon') onChooseIcon({ docId: project.id, current: project.icon, name: project.name, at: { left: box.left + 24, top: box.bottom + 4 } });
       else if (chosen === 'delete' && await api.deleteProject(project.id)) render();
     });
+    makeDraggable(button, 'project', project.id);
     return button;
+  }
+
+  // `open`: whether it's open, its column after this one; `within`: what's inside it being made or
+  // not yet seen, at any depth, as its projects' rows say.
+  function folderRow(folder, open, within, projects) {
+    if (folderNaming?.id === folder.id) return folderNamingRow(folder.name);
+    const inside = foldersIn(folder.id).length + projects.filter((project) => folderOfProject(project.id) === folder.id).length;
+    const name = h('strong', { className: 'folder-title' }, svg(FOLDER_ICON, 'home-doc-icon'), folder.name);
+    const arrow = svg(ARROW_ICON, 'browser-arrow');
+    const button = h('button', { className: `browser-row folder-row${cut?.kind === 'folder' && cut.id === folder.id ? ' browser-cut' : ''}`, type: 'button', 'data-folder': folder.id, 'aria-pressed': String(open), title: folder.name, onclick: () => showFolder(folder.id) },
+      h('span', { className: 'title-row' }, name, statusPills(within.running > 0 && pill(`Making ${within.running}`, 'proposed'), within.unread > 0 && pill(`${within.unread} new`, 'proposed'))),
+      h('span', { className: 'browser-row-meta' }, inside ? many(inside, 'item') : 'Empty'),
+      arrow);
+    button.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu([
+        { id: 'open', label: 'Open' },
+        { id: 'rename', label: 'Rename' },
+        { id: 'cut', label: 'Cut' },
+        { separator: true },
+        { id: 'delete', label: 'Delete Folder' },
+      ], {
+        open: () => showFolder(folder.id),
+        rename: () => startFolderNaming({ id: folder.id }),
+        cut: () => cutItem({ kind: 'folder', id: folder.id }),
+        // (What was in it goes up a level: deleting a folder never deletes a project.)
+        delete: () => api.deleteFolder(folder.id),
+      });
+    });
+    makeDraggable(button, 'folder', folder.id);
+    dropTarget(button, folder.id, { opens: true });
+    return button;
+  }
+
+  async function openMenu(items, actions) {
+    const chosen = await api.showHomeMenu(items);
+    actions[chosen]?.();
+  }
+  function cutItem(item) {
+    cut = item;
+    render();
+  }
+  // Into a column's folder (the last open, from the Edit menu).
+  async function paste(place = shownFolder) {
+    if (!cut || !canGo(cut, place)) return;
+    const item = cut;
+    cut = null;
+    await moveItem(item, place);
+    render();
+  }
+  // The Edit menu's Cut and Paste, and their keys, on home, outside anything being typed in.
+  const typing = (event) => event.target.closest?.('input, textarea, select, [contenteditable]') || here || layer.querySelector('dialog[open]');
+  const onCut = (event) => {
+    if (typing(event) || window.getSelection()?.toString()) return;
+    const on = focusedFrom(el)?.closest?.('[data-folder], [data-project]');
+    if (on?.dataset.folder) cutItem({ kind: 'folder', id: on.dataset.folder });
+    else if (on?.dataset.project) cutItem({ kind: 'project', id: on.dataset.project });
+  };
+  const onPaste = (event) => {
+    if (!typing(event) && cut) paste();
+  };
+  const onEscape = (event) => {
+    if (event.key === 'Escape' && cut && !here) cutItem(null);
+  };
+  document.addEventListener('cut', onCut);
+  document.addEventListener('paste', onPaste);
+  document.addEventListener('keydown', onEscape);
+
+  function startFolderNaming(target) {
+    folderNaming = target;
+    render();
+  }
+  // A folder's name being written: a new one's, at the top of its column, or a rename. Enter or
+  // leaving it saves, Escape doesn't, and a name that's refused says why, keeping what was typed.
+  function folderNamingRow(name) {
+    const target = folderNaming;
+    const field = h('input', { className: 'name-input', type: 'text', value: name, 'aria-label': target.id ? 'Folder name' : 'New folder name', placeholder: 'Folder name', maxlength: '80' });
+    const said = h('span', { className: 'name-error', role: 'alert' });
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      const named = field.value.trim();
+      done = true;
+      if (!save || !named || named === name) {
+        folderNaming = null;
+        return render();
+      }
+      try {
+        if (target.id) await api.renameFolder(target.id, named);
+        else await api.createFolder(named, target.place ?? null);
+        folderNaming = null;
+        render();
+      } catch (error) {
+        done = false;
+        said.textContent = cleanError(error);
+        field.focus();
+      }
+    };
+    field.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') finish(true);
+      else if (event.key === 'Escape') finish(false);
+    });
+    field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && finish(true)));
+    setTimeout(() => {
+      field.focus();
+      field.select();
+    });
+    // (A skeleton of the folder's row: its icon, the name where its title goes, a bar for its line.)
+    return h('div', { className: 'naming' }, h('span', { className: 'naming-title' }, svg(FOLDER_ICON, 'naming-icon'), field), said, h('span', { className: 'naming-bar' }));
+  }
+
+  // Moving projects and folders: a long press and a drag, the family's (home-drag.js; the user's
+  // choice, 2026-11-28, as in every app with folders). What can be dropped on is a folder's row or a
+  // column's list (its folder, TOP for the top level); a folder's row opens when held over, the drag
+  // going on into its column.
+  const TOP = 'top';
+  const placeOf = (target) => (target === TOP ? null : target);
+  function dropTarget(node, place, { opens = false } = {}) {
+    node.dataset.drop = place ?? TOP;
+    if (opens) node.dataset.dropOpens = '';
+  }
+  function makeDraggable(node, kind, id) {
+    node.dataset.drag = `${kind}:${id}`;
+  }
+  watchHomeDrag(el, {
+    layer,
+    canDrop: (item, target) => canGo(item, placeOf(target)),
+    async drop(item, target) {
+      await moveItem(item, placeOf(target));
+      render();
+    },
+    open: (target) => showFolder(placeOf(target)),
+    onStart: (item) => {
+      drag = { ...item, from: shownFolder };
+    },
+    onEnd: (dropped) => {
+      const { from } = drag ?? {};
+      drag = null;
+      // Called off: back where it started, with nothing moved.
+      if (!dropped) shownFolder = from ?? null;
+      render();
+    },
+  });
+
+  // A new project in a folder's column (`place`, null for the top level), from its New project:
+  // made empty and opened, as File › New Project makes one, named after the first take asked for
+  // in it.
+  async function newProject(place = null) {
+    const made = await api.createProject({ folderId: place });
+    open({ projectId: made.project, name: made.name });
   }
 
   // A project's name being written over its row. Enter or leaving it saves, Escape doesn't, and a
@@ -281,15 +530,47 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
       field.focus();
       field.select();
     });
-    return h('div', { className: 'naming' }, field, said);
+    const mark = h('span', { className: 'naming-icon', 'aria-hidden': 'true' });
+    mark.innerHTML = iconSvg(project.icon, 15);
+    return h('div', { className: 'naming' }, h('span', { className: 'naming-title' }, mark, field), said, h('span', { className: 'naming-bar' }));
   }
 
-  // A column of rows. With none, it says what's missing ("No projects yet"; the user's choice, 2026-11-28:
-  // it showed placeholder rows, fading out).
-  function column(title, rows) {
-    return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
-      h('div', { className: 'browser-head' }, h('h2', {}, homeTypePicker(api, title)), homeSort.el),
-      h('ul', { className: 'browser-list' }, ...(rows.length ? rows.map((one) => h('li', {}, one)) : [h('li', { className: 'browser-empty' }, 'No projects yet')])));
+  // A folder's column (`place`, null for the top level): its title (the top level's the selection
+  // box of what home shows, home-type.js), its sort, then New folder and New project in a row of
+  // their own under it, at its left (the user's choice), then its list, which takes what's dropped
+  // on it. The top level with nothing in it says so ("No projects yet"; the user's choice,
+  // 2026-11-28: it showed placeholder rows, fading out); an empty folder says how to fill it.
+  function column(place, rows) {
+    const name = place === null ? 'Projects' : folderById(place)?.name ?? '';
+    const tool = (label, markup, onclick) => {
+      const button = h('button', { className: 'icon-button', type: 'button', title: label, 'aria-label': label, onclick });
+      button.innerHTML = markup;
+      return button;
+    };
+    let list;
+    if (rows.length) list = h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)));
+    else if (place !== null) list = h('ul', { className: 'browser-list' }, h('li', { className: 'browser-empty' }, 'This folder is empty. Drag projects here, or start one with New project above.'));
+    else list = h('ul', { className: 'browser-list' }, h('li', { className: 'browser-empty' }, 'No projects yet'));
+    dropTarget(list, place);
+    list.addEventListener('contextmenu', (event) => {
+      if (event.target.closest('.browser-row, .naming')) return;
+      event.preventDefault();
+      openMenu([
+        { id: 'project', label: 'New Project' },
+        { id: 'folder', label: 'New Folder' },
+        { id: 'paste', label: 'Paste', enabled: Boolean(cut && canGo(cut, place)) },
+      ], {
+        project: () => newProject(place),
+        folder: () => startFolderNaming({ id: null, place }),
+        paste: () => paste(place),
+      });
+    });
+    return h('section', { className: `browser-column${rows.length || place !== null ? '' : ' browser-column-unused'}`, 'aria-label': name },
+      h('div', { className: 'browser-head' }, h('h2', { title: place === null ? '' : name }, place === null ? homeTypePicker(api, 'Projects') : h('span', { className: 'browser-column-name' }, name)), homeSort.el),
+      h('div', { className: 'browser-tools' },
+        tool('New folder', NEW_FOLDER_ICON, () => startFolderNaming({ id: null, place })),
+        tool('New project', NEW_PROJECT_ICON, () => newProject(place))),
+      list);
   }
 
   // --- One project --------------------------------------------------------------------------
@@ -718,5 +999,13 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
     render().then(() => view?.focus());
   });
   const ready = render();
-  return { ready, stop: () => document.removeEventListener('keydown', historyKeys) };
+  return {
+    ready,
+    stop: () => {
+      document.removeEventListener('keydown', historyKeys);
+      document.removeEventListener('cut', onCut);
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('keydown', onEscape);
+    },
+  };
 }

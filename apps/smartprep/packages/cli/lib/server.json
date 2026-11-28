@@ -11,7 +11,7 @@
       "listChanged": true
     }
   },
-  "instructions": "This server is SmartPrep: a desktop app that helps the user prepare for an interview, or learn a subject they don't know well, with you. Each topic (an interview, a technology, a subject) is a board of cards, which the user arranges and reads; you write every card, and they ask you questions.\nStarting a topic: ask what it's for before you write anything. For an interview, the role, the company and the job description, and how much the user already knows; for a subject, why they're learning it and where they're starting from. Make it with create_topic, its goal saying what it's for, and its first cards answering the questions that start it, such as \"What will this interview cover?\" and \"What should I read up on first?\".\nEvery card answers one question: its question, then its answer (content, Markdown). Keep to one idea per card, short, written for the user's level, and give each a short title for its face on the board, and a one-line description. The answer links to the cards that already exist wherever they're relevant, with [text](card-id), or [text](card-id#heading) for a heading in that card's answer: read get_topic for the cards there are. A link that goes nowhere is refused. GitHub-flavoured Markdown works, tables and code blocks included.\nCards go straight onto the board: write_cards adds them, or replaces those with the same ids, and nothing waits to be accepted. The app marks what you add or change as New or Updated until the user has read it. Change a card only when the user asks for it, or a question shows it needs it.\nThe user asks follow-up questions by picking words in a card (or on a card's title, about the card, or on the board's empty space, about the topic). get_topic says how many are waiting, and get_questions reads them. Answer a question about words with answer_question: a new card whose question is the user's question (tidy its wording if you like, but it stays theirs, with the words they picked as its context), explaining just that, linking back to the card it came from where useful. The app turns the words they asked about into a link to it. Answer in words with reply_to_question only when a card isn't needed. Each answer says how you dealt with it (outcome, a word or two of your own, such as \"Answered\").\nOnly remove cards (remove_cards) when the user asks. If the user's prompt names a window, call use_window with it first, so that window becomes yours.\nEach topic has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_topic's and list_topics' icon is null) gets one from you, with create_topic's icon or set_icon.",
+  "instructions": "This server is SmartPrep: a desktop app that helps the user prepare for an interview, or learn a subject they don't know well, with you. Each topic (an interview, a technology, a subject) is a board of cards, which the user arranges and reads; you write every card, and they ask you questions.\nStarting a topic: ask what it's for before you write anything. For an interview, the role, the company and the job description, and how much the user already knows; for a subject, why they're learning it and where they're starting from. Make it with create_topic, its goal saying what it's for, and its first cards answering the questions that start it, such as \"What will this interview cover?\" and \"What should I read up on first?\".\nEvery card answers one question: its question, then its answer (content, Markdown). Keep to one idea per card, short, written for the user's level, and give each a short title for its face on the board, and a one-line description. The answer links to the cards that already exist wherever they're relevant, with [text](card-id), or [text](card-id#heading) for a heading in that card's answer: read get_topic for the cards there are. A link that goes nowhere is refused. GitHub-flavoured Markdown works, tables and code blocks included.\nCards go straight onto the board: write_cards adds them, or replaces those with the same ids, and nothing waits to be accepted. The app marks what you add or change as New or Updated until the user has read it. Change a card only when the user asks for it, or a question shows it needs it.\nThe user asks follow-up questions by picking words in a card (or on a card's title, about the card, or on the board's empty space, about the topic). get_topic says how many are waiting, and get_questions reads them. Answer a question about words with answer_question: a new card whose question is the user's question (tidy its wording if you like, but it stays theirs, with the words they picked as its context), explaining just that, linking back to the card it came from where useful. The app turns the words they asked about into a link to it. Answer in words with reply_to_question only when a card isn't needed. Each answer says how you dealt with it (outcome, a word or two of your own, such as \"Answered\").\nOnly remove cards (remove_cards) when the user asks. If the user's prompt names a window, call use_window with it first, so that window becomes yours.\nTopics are organised in folders on the user's home, which nest. list_folders shows them and list_topics says which each topic is in; create_topic can make a topic in one (folder_id). create_folder, rename_folder and move_topic take effect straight away, so only use them when the user asks.\nEach topic has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_topic's and list_topics' icon is null) gets one from you, with create_topic's icon or set_icon.",
   "tools": [
     {
       "name": "use_window",
@@ -40,7 +40,7 @@
     },
     {
       "name": "list_topics",
-      "description": "Every topic, most recently changed first: its id, name, goal, icon (null if it has none of its own), how many cards it has and how many the user hasn't read yet, and how many of the user's questions are waiting for you.",
+      "description": "Every topic, most recently changed first: its id, name, goal, icon (null if it has none of its own), how many cards it has and how many the user hasn't read yet, and how many of the user's questions are waiting for you, and the folder it's in on home (`folder`, its path), if it's in one.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -177,10 +177,125 @@
               "zap",
               "file"
             ]
+          },
+          "folder_id": {
+            "description": "The folder on the user's home to put it in, from list_folders or the user's prompt (default: the top level)",
+            "type": "string"
           }
         },
         "required": [
           "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_folders",
+      "description": "The folders the user organises their topics in on home: each with its id, name, path and how many topics and folders are directly in it. The user makes and arranges them; list_topics says which folder each topic is in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_folder",
+      "description": "Makes a folder to organise topics in, at the top level or inside another, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "parent_folder_id": {
+            "description": "The folder to put it in, from list_folders (default: the top level)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "rename_folder",
+      "description": "Renames a folder, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder_id": {
+            "type": "string",
+            "description": "The folder, from list_folders"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "folder_id",
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "move_topic",
+      "description": "Moves a topic into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "description": "The topic, from list_topics"
+          },
+          "folder_id": {
+            "description": "The folder, from list_folders, or null for the top level",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "topic_id",
+          "folder_id"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },

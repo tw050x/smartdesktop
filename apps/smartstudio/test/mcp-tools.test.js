@@ -23,7 +23,7 @@ const result = (reply) => JSON.parse(reply.content[0].text);
 test('the server lists SmartStudio\'s tools, and says what a take is', async () => {
   const { client } = await connect({});
   const tools = (await client.listTools()).tools;
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['add_note', 'create_project', 'generate', 'generate_status', 'get_project', 'get_selection', 'inspect_take', 'list_projects', 'remake_part', 'rename_project', 'set_icon', 'stop_take', 'use_window']);
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['add_note', 'create_folder', 'create_project', 'generate', 'generate_status', 'get_project', 'get_selection', 'inspect_take', 'list_folders', 'list_projects', 'move_project', 'remake_part', 'rename_folder', 'rename_project', 'set_icon', 'stop_take', 'use_window']);
   assert.match(client.getInstructions(), /each take is music .* or video/);
   // generate reaches the user's generation server.
   assert.equal(tools.find((tool) => tool.name === 'generate').annotations.openWorldHint, true);
@@ -46,6 +46,24 @@ test('each step the chat shows is said in SmartStudio\'s words', () => {
   assert.equal(describeStep('create_project', { name: 'Launch' }), 'Starting the project “Launch”');
   assert.equal(describeStep('remake_part', { start: 42, end: 51.5 }), 'Making 0:42–0:51 again');
   assert.equal(describeStep('inspect_take', { start: 65 }), 'Listening to from 1:05');
+  assert.equal(describeStep('move_project', { folder_id: null }), 'Moving a project to the top level');
+  assert.equal(describeStep('create_folder', { name: 'Singles' }), 'Making the folder “Singles”');
+});
+
+test('folders on home: the AI makes a project in one, and moves one only to a folder or the top level', async () => {
+  const { client } = await connect({
+    create: (fields) => ({ fields }),
+    moveProject: (...args) => ({ args }),
+    listFolders: () => [{ id: 'f-1', name: 'Singles', path: 'Singles', projects: 2, folders: 0 }],
+  });
+  assert.deepEqual(result(await client.callTool({ name: 'create_project', arguments: { name: 'Summer single', folder_id: 'f-1' } })).fields, { name: 'Summer single', folderId: 'f-1' });
+  assert.deepEqual(result(await client.callTool({ name: 'move_project', arguments: { project_id: 'p-1', folder_id: null } })).args, ['p-1', null]);
+  assert.equal((await client.callTool({ name: 'move_project', arguments: { project_id: 'p-1' } })).isError, true);
+  assert.equal(result(await client.callTool({ name: 'list_folders', arguments: {} }))[0].name, 'Singles');
+  const tools = (await client.listTools()).tools;
+  assert.equal(tools.find((tool) => tool.name === 'list_folders').annotations.readOnlyHint, true);
+  assert.match(client.getInstructions(), /move_project take effect straight away/);
+  await client.close();
 });
 
 test('a selection with a clip\'s frames comes back as pictures after it, each said where it\'s from', async () => {

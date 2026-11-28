@@ -382,13 +382,22 @@ body:not(.platform-darwin) .top-bar {
 /* --- Home and a topic (see topics.js) -------------------------------------------------------- */
 .content { min-height: 0; overflow: auto; scroll-padding-block: 8px; } /* tabbing in scrolls a focus outline wholly into view */
 
-/* Home: the user's topics, one column for now (the user's choice; home screens are to be redesigned
-   across the family), its list scrolling on its own. A row is shaded while it's hovered. */
+/* Home: the user's topics, in folders, a column for each folder open (the user's choice,
+   2026-11-28: all folders work the same, as SmartPlan's), each list scrolling on its own. A row is
+   shaded while it's hovered. */
 /* Its columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js: a
-   row of columns of one width, scrolling sideways); one, for now. */
+   row of columns of one width, scrolling sideways, a subfolder's stacked over its folder's). */
 /* A topic's name being written over its row (see namingRow in topics.js). As every text field in the
    family: the accent outline, in place of the border. */
-.naming { display: grid; gap: 4px; padding: 6px; }
+/* A name being typed: a skeleton of the row it makes (the user's choice, 2026-11-28), shaded as a
+   row, its icon and the name where its title goes, then a placeholder bar for its line under it. */
+.naming { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--hover-tint); }
+.naming-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.naming-title svg, .naming-icon { display: grid; flex: none; color: var(--muted); }
+.naming .name-input { flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.naming .name-input:focus { outline: none; }
+.naming .name-input::placeholder { color: var(--muted); font-weight: 400; }
+.naming-bar { display: block; width: 40%; height: 0.7em; margin: 0.3em 0; border-radius: 4px; background: var(--skeleton); font-size: 11.5px; }
 .name-input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; user-select: text; }
 .name-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .name-error { color: var(--removed); font-size: 11.5px; }
@@ -413,6 +422,25 @@ body:not(.platform-darwin) .top-bar {
 .browser-row:hover { background: var(--hover-tint); }
 .browser-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .browser-row strong { font-size: 13px; font-weight: 600; }
+/* Folders on home, as SmartPlan's, SmartSpec's and SmartDoc's (see homeView in topics.js): a
+   column's buttons in a row of their own under its title, at its left; a folder's row, the one open
+   shaded with its name in the accent and an arrow at its right (which slides in while pointed at);
+   a folder's column's name; and what a cut leaves behind. */
+.browser-head .icon-button, .browser-tools .icon-button { flex: none; width: 26px; height: 26px; }
+.browser-tools { display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 34px; margin-top: -4px; padding: 0 10px 8px 12px; }
+.browser-column-unused .sort-picker { visibility: hidden; }
+.browser-row:has(.browser-arrow) { padding-right: 34px; }
+.browser-row[aria-pressed="true"] { background: var(--hover-tint); }
+.browser-row[aria-pressed="true"] strong { color: var(--accent); }
+.folder-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.folder-title .home-doc-icon { color: var(--muted); }
+.browser-arrow { position: absolute; top: 8px; right: 10px; display: grid; color: var(--muted); opacity: 0; transform: translateX(-6px); transition: opacity 0.15s, transform 0.15s; }
+.browser-row:hover .browser-arrow, .browser-row[aria-pressed="true"] .browser-arrow { opacity: 1; transform: none; }
+.browser-row[aria-pressed="true"] .browser-arrow { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .browser-arrow { transition: none; } }
+.browser-column-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.browser-cut { opacity: 0.45; }
+/* (Moving a row: a long press and a drag, the family's own, home-drag.js, with its own styles.) */
 /* A title with its status pills: on one row if they all fit, else all of them beneath it. The pills
    wrap as one item, and only wrap among themselves if they're too wide for a row of their own. */
 .title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; max-width: 100%; }

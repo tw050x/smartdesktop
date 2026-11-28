@@ -7,6 +7,7 @@ import { analyzeStretch } from './analysis.js';
 import { createComfy } from './comfy.js';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { createFamily, familyFolder } from '@smartdesktop/ui/main/family.js';
@@ -510,9 +511,42 @@ const projectsFor = (session, tab) => {
   // A take as the AI reads it: how far along it is while it runs, and not the server's job or file.
   const forAi = ({ job, file, ...take }) => ({ ...take, made: Boolean(file), progress: generator.progress(take.id) });
   return {
-    list: async () => (await store.list()).map(withIcon),
-    async create({ icon, ...project }) {
+    // Each with the folder it's in on home, by its path ("Work › Clients"), if it's in one.
+    list: async () => (await store.list()).map((project) => {
+      const folder = folders.pathOf(folderState, folderState.placement[project.id] ?? null).map((f) => f.name).join(' › ');
+      return { ...withIcon(project), ...(folder && { folder }) };
+    }),
+    // Home's folders, each with its path and what's directly in it.
+    listFolders: () => folderState.folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      path: folders.pathOf(folderState, f.id).map((one) => one.name).join(' › '),
+      projects: Object.values(folderState.placement).filter((at) => at === f.id).length,
+      folders: folderState.folders.filter((one) => one.parentId === f.id).length,
+    })),
+    // The user's folders, changed when they ask (as SmartPlan's, SmartDoc's and SmartSpec's): a new
+    // one (at the top level, or in another), renamed, or a project moved into one (null: the top level).
+    createFolder(name, parentId = null) {
+      const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+      setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId }));
+      return { folder_id: id, path: folders.pathOf(folderState, id).map((one) => one.name).join(' › ') };
+    },
+    renameFolder(id, name) {
+      setFolders(folders.renameFolder(folderState, id, folderName(name)));
+      return { folder_id: id, name: folderName(name) };
+    },
+    async moveProject(projectId, folderId = null) {
+      const project = (await store.list()).find((one) => one.id === projectId);
+      if (!project) throw new Error(`No project ${projectId}. list_projects shows the ones there are.`);
+      placeProject(projectId, folderId);
+      const folder = folders.pathOf(folderState, folderId).map((one) => one.name).join(' › ');
+      return { project_id: projectId, folder: folder || null };
+    },
+    async create({ icon, folderId, ...project }) {
+      // A folder named first, so a project isn't made where it can't go.
+      if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error(`There's no folder ${folderId}.`);
       const made = await store.create(project);
+      if (folderId) placeProject(made.project, folderId);
       // Its icon isn't part of it: it's kept apart, as the AI's.
       if (icon && !itemIcons.get(made.project)) itemIcons.set(made.project, icon, 'ai');
       await show(made.project);
@@ -716,6 +750,34 @@ async function mcpSetup(target) {
 
 store.events.on('changed', (id) => broadcast('projects-changed', id));
 
+// Folders on home (the user's choice, 2026-11-28: all folders work the same, as SmartPlan's,
+// SmartDoc's and SmartSpec's): they only organise the list, a project's place kept in folders.json
+// with the app's data, never in the project (@smartdesktop/ui's main/folders.js). Every tab hears
+// the state as it changes (`folders`).
+const foldersFile = path.join(app.getPath('userData'), 'folders.json');
+let folderState = (() => {
+  try {
+    return folders.readFolders(JSON.parse(fs.readFileSync(foldersFile, 'utf8')));
+  } catch {
+    return folders.NO_FOLDERS;
+  }
+})();
+function setFolders(next) {
+  folderState = next;
+  fs.mkdirSync(path.dirname(foldersFile), { recursive: true });
+  fs.writeFileSync(`${foldersFile}.tmp`, JSON.stringify(folderState, null, 2));
+  fs.renameSync(`${foldersFile}.tmp`, foldersFile);
+  broadcast('folders', folderState);
+  return folderState;
+}
+const folderName = (name) => {
+  const said = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (said.length > 80) throw new Error('A folder\'s name can be up to 80 characters.');
+  return said;
+};
+// A project into a folder (null: the top level), as the user drags it, or the AI makes it there.
+const placeProject = (projectId, folderId) => setFolders(folders.moveDocument(folderState, projectId, folderId ?? null));
+
 // The user deletes a project from home, asked first, as it can't be had back: its takes and their
 // files go with it, and the tabs showing it close (each sees it's gone). The AI has no tool for
 // this, as in the family's other apps.
@@ -736,6 +798,7 @@ async function deleteProject(ctx, projectId) {
     if (take.status === 'queued' || take.status === 'running') await generator.cancel(projectId, take.id).catch(() => {});
   }
   await store.delete(projectId);
+  setFolders(folders.removeDocument(folderState, projectId));
   return true;
 }
 
@@ -748,7 +811,13 @@ handle('get-project', async (_ctx, id) => {
   const project = await store.get(id);
   return { ...project, takes: project.takes.map((take) => ({ ...take, progress: generator.progress(take.id) })) };
 });
-handle('create-project', (_ctx, fields = {}) => store.create(fields));
+// (Home's New project makes one in the folder whose column it's under, `folderId`.)
+handle('create-project', async (_ctx, { folderId = null, ...fields } = {}) => {
+  if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error(`There's no folder ${folderId}.`);
+  const made = await store.create(fields);
+  if (folderId) placeProject(made.project, folderId);
+  return made;
+});
 handle('generate', (_ctx, projectId, fields) => generator.generate(projectId, { ...fields, by: 'user' }));
 handle('stop-take', (_ctx, projectId, takeId) => generator.cancel(projectId, takeId));
 handle('mark-seen', (_ctx, projectId, takeId) => store.markSeen(projectId, takeId));
@@ -768,6 +837,18 @@ handle('get-levels', (_ctx, projectId, takeId) => store.levels(projectId, takeId
 handle('set-levels', (_ctx, projectId, takeId, levels) => store.setLevels(projectId, takeId, levels));
 handle('rename-project', (_ctx, id, name) => store.rename(id, { name }));
 handle('delete-project', (ctx, id) => deleteProject(ctx, id));
+// Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
+// in a folder deleted goes up a level: no project goes with it), and moving projects between them.
+handle('folders', () => folderState);
+handle('create-folder', (_ctx, name, parentId) => {
+  const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+  setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId: parentId ?? null }));
+  return { id };
+});
+handle('rename-folder', (_ctx, id, name) => setFolders(folders.renameFolder(folderState, id, folderName(name))));
+handle('delete-folder', (_ctx, id) => setFolders(folders.deleteFolder(folderState, id)));
+handle('move-folder', (_ctx, id, parentId) => setFolders(folders.moveFolder(folderState, id, parentId ?? null)));
+handle('move-project', (_ctx, id, folderId) => placeProject(id, folderId));
 // The generation server: its address (Settings), and how it is now (asked again with `check`).
 handle('get-server', () => ({ url: serverUrl(), state: serverState }));
 handle('set-server', (_ctx, url) => setServerUrl(url));

@@ -13,6 +13,7 @@ Every card answers one question: its question, then its answer (content, Markdow
 Cards go straight onto the board: write_cards adds them, or replaces those with the same ids, and nothing waits to be accepted. The app marks what you add or change as New or Updated until the user has read it. Change a card only when the user asks for it, or a question shows it needs it.
 The user asks follow-up questions by picking words in a card (or on a card's title, about the card, or on the board's empty space, about the topic). get_topic says how many are waiting, and get_questions reads them. Answer a question about words with answer_question: a new card whose question is the user's question (tidy its wording if you like, but it stays theirs, with the words they picked as its context), explaining just that, linking back to the card it came from where useful. The app turns the words they asked about into a link to it. Answer in words with reply_to_question only when a card isn't needed. Each answer says how you dealt with it (outcome, a word or two of your own, such as "Answered").
 Only remove cards (remove_cards) when the user asks. If the user's prompt names a window, call use_window with it first, so that window becomes yours.
+Topics are organised in folders on the user's home, which nest. list_folders shows them and list_topics says which each topic is in; create_topic can make a topic in one (folder_id). create_folder, rename_folder and move_topic take effect straight away, so only use them when the user asks.
 Each topic has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_topic's and list_topics' icon is null) gets one from you, with create_topic's icon or set_icon.`;
 
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -20,7 +21,7 @@ const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value,
 // Each tool's safety label, for the AI app to show the user and decide when to ask them: the
 // tools that only read, and the ones that change or remove something the user can't get back (the
 // rest change something, without loss). Every tool works only with the app, on this computer.
-const READ_ONLY = new Set(['list_topics', 'get_topic', 'get_cards', 'get_questions']);
+const READ_ONLY = new Set(['list_topics', 'list_folders', 'get_topic', 'get_cards', 'get_questions']);
 const DESTRUCTIVE = new Set(['remove_cards']);
 const annotations = (name) => ({ readOnlyHint: READ_ONLY.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: false });
 
@@ -52,14 +53,32 @@ export function buildServer(call, { version }) {
     window_id: z.string().describe('The window named in the prompt, such as w-7f3a'),
   }, ({ window_id }, topics) => topics.useWindow(window_id));
 
-  tool('list_topics', 'Every topic, most recently changed first: its id, name, goal, icon (null if it has none of its own), how many cards it has and how many the user hasn\'t read yet, and how many of the user\'s questions are waiting for you.', {}, (_args, topics) => topics.list());
+  tool('list_topics', 'Every topic, most recently changed first: its id, name, goal, icon (null if it has none of its own), how many cards it has and how many the user hasn\'t read yet, and how many of the user\'s questions are waiting for you, and the folder it\'s in on home (`folder`, its path), if it\'s in one.', {}, (_args, topics) => topics.list());
 
   tool('create_topic', 'Makes a new topic, a board of cards, and shows it to the user. Ask what it\'s for first (for an interview: the role, the company, the job description). Its first cards answer the questions that start it.', {
     name: z.string().trim().min(1).max(200).describe('What the user will know it by, such as "Platform engineer at Acme"'),
     goal: z.string().trim().max(2000).optional().describe('What it\'s for, in the user\'s terms: the role and company, the job description\'s main points, or why they\'re learning it'),
     cards: z.array(CARD).optional().describe('Its first cards, each answering one starting question'),
     icon: ICON.optional().describe('Its icon, shown on its tab and on home (see set_icon for the list)'),
-  }, ({ name, goal, cards, icon }, topics) => topics.create({ name, goal, cards, icon }));
+    folder_id: z.string().optional().describe('The folder on the user\'s home to put it in, from list_folders or the user\'s prompt (default: the top level)'),
+  }, ({ name, goal, cards, icon, folder_id }, topics) => topics.create({ name, goal, cards, icon, folderId: folder_id }));
+
+  tool('list_folders', 'The folders the user organises their topics in on home: each with its id, name, path and how many topics and folders are directly in it. The user makes and arranges them; list_topics says which folder each topic is in.', {}, (_args, topics) => topics.listFolders());
+
+  tool('create_folder', 'Makes a folder to organise topics in, at the top level or inside another, straight away. Only use it when the user asks.', {
+    name: z.string().trim().min(1).max(80),
+    parent_folder_id: z.string().optional().describe('The folder to put it in, from list_folders (default: the top level)'),
+  }, ({ name, parent_folder_id }, topics) => topics.createFolder(name, parent_folder_id ?? null));
+
+  tool('rename_folder', 'Renames a folder, straight away. Only use it when the user asks.', {
+    folder_id: z.string().describe('The folder, from list_folders'),
+    name: z.string().trim().min(1).max(80),
+  }, ({ folder_id, name }, topics) => topics.renameFolder(folder_id, name));
+
+  tool('move_topic', 'Moves a topic into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.', {
+    topic_id: z.string().describe('The topic, from list_topics'),
+    folder_id: z.string().nullable().describe('The folder, from list_folders, or null for the top level'),
+  }, ({ topic_id, folder_id }, topics) => topics.moveTopic(topic_id, folder_id));
 
   tool('get_topic', 'One topic: its name and goal, its icon, and its cards without their answers: each card\'s id, title, question, description, the links out of it, the headings in its answer, and unread (new or updated while the user hasn\'t read it yet; null once they have). questions says how many of the user\'s questions are waiting for you. Read cards\' answers with get_cards.', {
     topic_id: z.string().optional().describe('The topic (default: the one the window shows)'),

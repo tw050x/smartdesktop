@@ -7,6 +7,10 @@ export function describeStep(name, input = {}) {
   const quoted = (text) => `“${String(text).length > 60 ? `${String(text).slice(0, 57)}…` : text}”`;
   switch (tool) {
     case 'list_ads': return 'Looking through the ads';
+    case 'list_folders': return 'Looking through the folders';
+    case 'create_folder': return input.name ? `Making the folder ${quoted(input.name)}` : 'Making a folder';
+    case 'rename_folder': return input.name ? `Renaming a folder to ${quoted(input.name)}` : 'Renaming a folder';
+    case 'move_ad': return input.folder_id ? 'Moving an ad into a folder' : 'Moving an ad to the top level';
     case 'get_ad': return 'Reading the ad';
     case 'get_proposal': return 'Reading the proposal';
     case 'propose_ad': return input.name ? `Proposing ${quoted(input.name)}` : 'Proposing a change';

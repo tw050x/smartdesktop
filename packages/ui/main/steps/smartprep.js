@@ -8,6 +8,10 @@ export function describeStep(name, input = {}) {
   const cards = (list) => (list?.length === 1 ? `the card ${quoted(list[0].title ?? list[0])}` : `${list?.length ?? 0} cards`);
   switch (tool) {
     case 'list_topics': return 'Looking through the topics';
+    case 'list_folders': return 'Looking through the folders';
+    case 'create_folder': return input.name ? `Making the folder ${quoted(input.name)}` : 'Making a folder';
+    case 'rename_folder': return input.name ? `Renaming a folder to ${quoted(input.name)}` : 'Renaming a folder';
+    case 'move_topic': return input.folder_id ? 'Moving a topic into a folder' : 'Moving a topic to the top level';
     case 'create_topic': return input.name ? `Starting the topic ${quoted(input.name)}` : 'Starting a topic';
     case 'get_topic': return 'Reading the topic';
     case 'get_cards': return input.card_ids?.length === 1 ? 'Reading a card' : 'Reading the cards';

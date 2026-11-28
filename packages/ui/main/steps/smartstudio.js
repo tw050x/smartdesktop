@@ -11,6 +11,10 @@ export function describeStep(name, input = {}) {
   const quoted = (text) => `“${String(text).length > 60 ? `${String(text).slice(0, 57)}…` : text}”`;
   switch (tool) {
     case 'list_projects': return 'Looking through the projects';
+    case 'list_folders': return 'Looking through the folders';
+    case 'create_folder': return input.name ? `Making the folder ${quoted(input.name)}` : 'Making a folder';
+    case 'rename_folder': return input.name ? `Renaming a folder to ${quoted(input.name)}` : 'Renaming a folder';
+    case 'move_project': return input.folder_id ? 'Moving a project into a folder' : 'Moving a project to the top level';
     case 'create_project': return input.name ? `Starting the project ${quoted(input.name)}` : 'Starting a project';
     case 'get_project': return 'Reading the project';
     case 'rename_project': return input.name ? `Renaming the project ${quoted(input.name)}` : 'Changing the project';

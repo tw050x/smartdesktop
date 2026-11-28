@@ -14,6 +14,7 @@ Each finished take shows on a timeline in its tab, where the user selects a stre
 remake_part makes a stretch of a song again, keeping the rest: a new take, the song with that part replaced. With the same prompt and lyrics it's played again the way the song was planned (to fix a glitch, a garbled word, a clumsy fill); with changed ones the song is planned again, so the part can differ more (the rest stays as it was either way). Video can't have a part made again yet: generate a new take instead. add_note marks a stretch with something you found, for the user to see on the timeline.
 generate_status says whether the server is reachable and which kinds it can make now.
 If the user's prompt names a window, call use_window with it first, so that window becomes yours.
+Projects are organised in folders on the user's home, which nest. list_folders shows them and list_projects says which each project is in; create_project can make a project in one (folder_id). create_folder, rename_folder and move_project take effect straight away, so only use them when the user asks.
 Each project has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_project's and list_projects' icon is null) gets one from you, with create_project's icon or set_icon.`;
 
 // A tool's result as JSON; pictures in it (`images`: [{ at, data, mimeType }], base64, such as a
@@ -33,7 +34,7 @@ const json = (value) => {
 // tools that only read, and the ones that change or remove something the user can't get back (the
 // rest change something, without loss). The generation tools reach another machine: the user's
 // generation server.
-const READ_ONLY = new Set(['list_projects', 'get_project', 'generate_status', 'get_selection', 'inspect_take']);
+const READ_ONLY = new Set(['list_projects', 'list_folders', 'get_project', 'generate_status', 'get_selection', 'inspect_take']);
 const DESTRUCTIVE = new Set(['stop_take']);
 const OPEN_WORLD = new Set(['generate', 'generate_status', 'stop_take', 'remake_part']);
 const annotations = (name) => ({ readOnlyHint: READ_ONLY.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: OPEN_WORLD.has(name) });
@@ -58,13 +59,31 @@ export function buildServer(call, { version }) {
     window_id: z.string().describe('The window named in the prompt, such as w-7f3a'),
   }, ({ window_id }, projects) => projects.useWindow(window_id));
 
-  tool('list_projects', 'Every project, most recently changed first: its id, name, description, icon (null if it has none of its own), how many takes it has, which kinds, how many are still being made, and the last one asked for.', {}, (_args, projects) => projects.list());
+  tool('list_projects', 'Every project, most recently changed first: its id, name, description, icon (null if it has none of its own), how many takes it has, which kinds, how many are still being made, the last one asked for, and the folder it\'s in on home (`folder`, its path), if it\'s in one.', {}, (_args, projects) => projects.list());
 
   tool('create_project', 'Makes a new project and shows it to the user, ready for takes.', {
     name: z.string().trim().min(1).max(200).describe('What the user will know it by, such as "Summer single" or "Launch video"'),
     description: z.string().trim().max(2000).optional().describe('What it\'s for, in a sentence or two'),
     icon: ICON.optional().describe('Its icon, shown on its tab and on home (see set_icon for the list)'),
-  }, ({ name, description, icon }, projects) => projects.create({ name, description, icon }));
+    folder_id: z.string().optional().describe('The folder on the user\'s home to put it in, from list_folders or the user\'s prompt (default: the top level)'),
+  }, ({ name, description, icon, folder_id }, projects) => projects.create({ name, description, icon, folderId: folder_id }));
+
+  tool('list_folders', 'The folders the user organises their projects in on home: each with its id, name, path and how many projects and folders are directly in it. The user makes and arranges them; list_projects says which folder each project is in.', {}, (_args, projects) => projects.listFolders());
+
+  tool('create_folder', 'Makes a folder to organise projects in, at the top level or inside another, straight away. Only use it when the user asks.', {
+    name: z.string().trim().min(1).max(80),
+    parent_folder_id: z.string().optional().describe('The folder to put it in, from list_folders (default: the top level)'),
+  }, ({ name, parent_folder_id }, projects) => projects.createFolder(name, parent_folder_id ?? null));
+
+  tool('rename_folder', 'Renames a folder, straight away. Only use it when the user asks.', {
+    folder_id: z.string().describe('The folder, from list_folders'),
+    name: z.string().trim().min(1).max(80),
+  }, ({ folder_id, name }, projects) => projects.renameFolder(folder_id, name));
+
+  tool('move_project', 'Moves a project into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.', {
+    project_id: z.string().describe('The project, from list_projects'),
+    folder_id: z.string().nullable().describe('The folder, from list_folders, or null for the top level'),
+  }, ({ project_id, folder_id }, projects) => projects.moveProject(project_id, folder_id));
 
   tool('get_project', 'One project in full: its name, description and icon, and its takes, oldest first: each one\'s id, kind, prompt, lyrics, seconds, seed, who asked for it (user or ai), status (queued, running, done or failed), error (why it failed), progress while running ({ value, max } of the step running), when, from (for a take remaking part of another: { take, start, end }, else null) and notes (on stretches of it: { id, start, end, text, by }).', {
     project_id: PROJECT_ID,

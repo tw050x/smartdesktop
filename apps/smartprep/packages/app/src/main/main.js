@@ -1,9 +1,11 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
 import { createLayouts } from './layouts.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
@@ -395,9 +397,42 @@ const topicsFor = (session, tab) => {
   }
   const withIcon = (topic) => ({ ...topic, icon: itemIcons.get(topic.id)?.icon ?? null });
   return {
-    list: async () => (await store.list()).map(withIcon),
-    async create({ icon, ...topic }) {
+    // Each with the folder it's in on home, by its path ("Work › Interviews"), if it's in one.
+    list: async () => (await store.list()).map((topic) => {
+      const folder = folders.pathOf(folderState, folderState.placement[topic.id] ?? null).map((f) => f.name).join(' › ');
+      return { ...withIcon(topic), ...(folder && { folder }) };
+    }),
+    // Home's folders, each with its path and what's directly in it.
+    listFolders: () => folderState.folders.map((f) => ({
+      id: f.id,
+      name: f.name,
+      path: folders.pathOf(folderState, f.id).map((one) => one.name).join(' › '),
+      topics: Object.values(folderState.placement).filter((at) => at === f.id).length,
+      folders: folderState.folders.filter((one) => one.parentId === f.id).length,
+    })),
+    // The user's folders, changed when they ask (as SmartPlan's, SmartDoc's and SmartSpec's): a new
+    // one (at the top level, or in another), renamed, or a topic moved into one (null: the top level).
+    createFolder(name, parentId = null) {
+      const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+      setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId }));
+      return { folder_id: id, path: folders.pathOf(folderState, id).map((one) => one.name).join(' › ') };
+    },
+    renameFolder(id, name) {
+      setFolders(folders.renameFolder(folderState, id, folderName(name)));
+      return { folder_id: id, name: folderName(name) };
+    },
+    async moveTopic(topicId, folderId = null) {
+      const topic = (await store.list()).find((one) => one.id === topicId);
+      if (!topic) throw new Error(`No topic ${topicId}. list_topics shows the ones there are.`);
+      placeTopic(topicId, folderId);
+      const folder = folders.pathOf(folderState, folderId).map((one) => one.name).join(' › ');
+      return { topic_id: topicId, folder: folder || null };
+    },
+    async create({ icon, folderId, ...topic }) {
+      // A folder named first, so a topic isn't made where it can't go.
+      if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error(`There's no folder ${folderId}.`);
       const made = await store.create(topic);
+      if (folderId) placeTopic(made.topic, folderId);
       // Its icon isn't part of it: it's kept apart, as the AI's.
       if (icon && !itemIcons.get(made.topic)) itemIcons.set(made.topic, icon, 'ai');
       await show(made.topic);
@@ -600,6 +635,34 @@ async function mcpSetup(target) {
 
 store.events.on('changed', () => broadcast('topics-changed'));
 
+// Folders on home (the user's choice, 2026-11-28: all folders work the same, as SmartPlan's,
+// SmartDoc's and SmartSpec's): they only organise the list, a topic's place kept in folders.json
+// with the app's data, never in the topic (@smartdesktop/ui's main/folders.js). Every tab hears the
+// state as it changes (`folders`).
+const foldersFile = path.join(app.getPath('userData'), 'folders.json');
+let folderState = (() => {
+  try {
+    return folders.readFolders(JSON.parse(fs.readFileSync(foldersFile, 'utf8')));
+  } catch {
+    return folders.NO_FOLDERS;
+  }
+})();
+function setFolders(next) {
+  folderState = next;
+  fs.mkdirSync(path.dirname(foldersFile), { recursive: true });
+  fs.writeFileSync(`${foldersFile}.tmp`, JSON.stringify(folderState, null, 2));
+  fs.renameSync(`${foldersFile}.tmp`, foldersFile);
+  broadcast('folders', folderState);
+  return folderState;
+}
+const folderName = (name) => {
+  const said = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (said.length > 80) throw new Error('A folder\'s name can be up to 80 characters.');
+  return said;
+};
+// A topic into a folder (null: the top level), as the user drags it, or the AI makes it there.
+const placeTopic = (topicId, folderId) => setFolders(folders.moveDocument(folderState, topicId, folderId ?? null));
+
 // The user deletes a topic from home, asked first, as it can't be had back: its cards and
 // questions go with it, and the tabs showing it close (each sees it's gone). The AI has no tool for
 // this, as in SmartDoc and SmartSpec.
@@ -617,6 +680,7 @@ async function deleteTopic(ctx, topicId) {
   });
   if (response !== 1) return false;
   await store.delete(topicId);
+  setFolders(folders.removeDocument(folderState, topicId));
   return true;
 }
 
@@ -631,6 +695,18 @@ handle('add-question', (_ctx, id, question) => store.addQuestion(id, question));
 handle('set-no-further-action', (_ctx, id, questionId, flag) => store.setNoFurtherAction(id, questionId, flag));
 handle('rename-topic', (_ctx, id, name) => store.rename(id, { name }));
 handle('delete-topic', (ctx, id) => deleteTopic(ctx, id));
+// Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
+// in a folder deleted goes up a level: no topic goes with it), and moving topics between them.
+handle('folders', () => folderState);
+handle('create-folder', (_ctx, name, parentId) => {
+  const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+  setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId: parentId ?? null }));
+  return { id };
+});
+handle('rename-folder', (_ctx, id, name) => setFolders(folders.renameFolder(folderState, id, folderName(name))));
+handle('delete-folder', (_ctx, id) => setFolders(folders.deleteFolder(folderState, id)));
+handle('move-folder', (_ctx, id, parentId) => setFolders(folders.moveFolder(folderState, id, parentId ?? null)));
+handle('move-topic', (_ctx, id, folderId) => placeTopic(id, folderId));
 handle('get-layout', (_ctx, id) => layouts.get(id));
 handle('save-layout', (_ctx, id, layout) => layouts.save(id, layout));
 // A right-click menu on home, as SmartDoc's: the chosen item's id, or null if none was chosen.

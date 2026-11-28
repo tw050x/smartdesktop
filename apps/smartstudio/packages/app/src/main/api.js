@@ -66,6 +66,15 @@ export const API = {
     // Home's right-click menu on a project: renaming it, and deleting it (asked first, in the main process).
     renameProject: 'rename-project',
     deleteProject: 'delete-project',
+    // Home's folders ({ folders, placement }, and `onFolders` as they change): making, renaming,
+    // moving and deleting one, and moving a project into one (null: the top level). A project made
+    // from a folder's column goes in it (`createProject`'s `folderId`).
+    folders: 'folders',
+    createFolder: 'create-folder',
+    renameFolder: 'rename-folder',
+    deleteFolder: 'delete-folder',
+    moveFolder: 'move-folder',
+    moveProject: 'move-project',
     showHomeMenu: 'home-menu',
     copyText: 'copy-text',
     // The generation server (ComfyUI, see main/comfy.js): its address, from Settings, and how it is
@@ -120,6 +129,7 @@ export const API = {
     onAiControl: 'ai-control',
     onTakeProgress: 'take-progress',
     onProjectsChanged: 'projects-changed',
+    onFolders: 'folders',
     onServerCheck: 'server-check',
     onMcpStatus: 'mcp-status',
     onShowConnect: 'show-connect',

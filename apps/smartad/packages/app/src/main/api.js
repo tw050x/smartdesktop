@@ -49,6 +49,14 @@ export const API = {
     // Home's right-click menu on an ad: renaming it, and deleting it (asked first, in the main process).
     renameAd: 'rename-ad',
     deleteAd: 'delete-ad',
+    // Home's folders ({ folders, placement }, and `onFolders` as they change): making, renaming,
+    // moving and deleting one, and moving an ad into one (null: the top level).
+    folders: 'folders',
+    createFolder: 'create-folder',
+    renameFolder: 'rename-folder',
+    deleteFolder: 'delete-folder',
+    moveFolder: 'move-folder',
+    moveAd: 'move-ad',
     showHomeMenu: 'home-menu',
     copyText: 'copy-text',
     // The proposals an AI in another app is waiting on (`smartad wait`), and when that changes.
@@ -99,6 +107,7 @@ export const API = {
     onAiControl: 'ai-control',
     onAiWaiting: 'ai-waiting',
     onAdsChanged: 'ads-changed',
+    onFolders: 'folders',
     onNewAd: 'new-ad',
     onMcpStatus: 'mcp-status',
     onShowConnect: 'show-connect',

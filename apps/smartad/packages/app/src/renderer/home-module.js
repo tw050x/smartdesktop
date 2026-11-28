@@ -1,5 +1,5 @@
 // SmartAd's home as a module, for SmartDesktop's Home (@smartdesktop/ui's renderer/home-module.js):
-// the ads' column, drawn in the home's own element, with what Home does beside it: New Ad's card
+// the ads' columns, drawn in the home's own element, with what Home does beside it: New Ad's card
 // (File › New Ad), the icon picker and the chat's lines. Built as `home-module.js` (see
 // vite.config.js); SmartAd's own Home tab (without SmartDesktop) is its index.html, as before.
 import css from './styles.css?inline';

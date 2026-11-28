@@ -54,6 +54,14 @@ export const API = {
     // Home's right-click menu on a topic: renaming it, and deleting it (asked first, in the main process).
     renameTopic: 'rename-topic',
     deleteTopic: 'delete-topic',
+    // Home's folders ({ folders, placement }, and `onFolders` as they change): making, renaming,
+    // moving and deleting one, and moving a topic into one (null: the top level).
+    folders: 'folders',
+    createFolder: 'create-folder',
+    renameFolder: 'rename-folder',
+    deleteFolder: 'delete-folder',
+    moveFolder: 'move-folder',
+    moveTopic: 'move-topic',
     showHomeMenu: 'home-menu',
     copyText: 'copy-text',
     mcpSetup: 'mcp-setup',
@@ -103,6 +111,7 @@ export const API = {
     onShowCard: 'show-card',
     onAiControl: 'ai-control',
     onTopicsChanged: 'topics-changed',
+    onFolders: 'folders',
     onNewTopic: 'new-topic',
     onMcpStatus: 'mcp-status',
     onShowConnect: 'show-connect',

@@ -23,7 +23,7 @@ const result = (reply) => JSON.parse(reply.content[0].text);
 test('the server lists SmartPrep\'s tools, and says every card answers a question', async () => {
   const { client } = await connect({});
   const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
-  assert.deepEqual(names, ['answer_question', 'create_topic', 'get_cards', 'get_questions', 'get_topic', 'list_topics', 'remove_cards', 'rename_topic', 'reply_to_question', 'set_icon', 'show_card', 'use_window', 'write_cards']);
+  assert.deepEqual(names, ['answer_question', 'create_folder', 'create_topic', 'get_cards', 'get_questions', 'get_topic', 'list_folders', 'list_topics', 'move_topic', 'remove_cards', 'rename_folder', 'rename_topic', 'reply_to_question', 'set_icon', 'show_card', 'use_window', 'write_cards']);
   assert.match(client.getInstructions(), /Every card answers one question/);
   assert.match(client.getInstructions(), /ask what it's for/);
   await client.close();
@@ -54,4 +54,5 @@ test('each step the chat shows is said in SmartPrep\'s words', () => {
   assert.equal(describeStep('mcp__smartprep__write_cards', { cards: [{}, {}] }), 'Writing 2 cards');
   assert.equal(describeStep('answer_question', { card: { title: 'Data models' } }), 'Answering your question with “Data models”');
   assert.equal(describeStep('create_topic', { name: 'Acme' }), 'Starting the topic “Acme”');
+  assert.equal(describeStep('move_topic', { topic_id: 't', folder_id: null }), 'Moving a topic to the top level');
 });

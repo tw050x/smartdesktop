@@ -11,7 +11,7 @@
       "listChanged": true
     }
   },
-  "instructions": "This server is SmartAd: a desktop app for designing adverts for the web with the user. You design the ad and make every change to it; the user directs you, and accepts or discards what you propose in the app. They never edit the ad themselves: the app has no editing tools, so anything they want changed, they ask you for.\nAn ad is data the app draws: its layers (background, images, logo, text, the call to action, shapes), each with its content, style and placement rules, and its animation as tracks of keyframes. It's one design laid out at every size it's made for (standard display sizes such as 300×250, 728×90, 160×600, 300×600, 320×50 and 970×250, and social shapes such as 1:1, 4:5 and 9:16), so write placement as rules that hold at every size, not positions for one.\nRead before you change: list_ads shows the user's ads, get_ad reads an ad's draft (the latest unless you name one) and says whether a proposal is waiting on it, and get_proposal reads that proposal.\nOnly the user accepts what you propose: propose_ad creates a proposal holding the whole ad as you propose it, replacing any proposal already waiting (so build on that one, from get_proposal, if there is one), and it becomes a draft once they accept it in the app. A new ad is made by its first proposal, and has no draft until the user accepts it. Say why each part changes in reasons. Tell the user straight away to switch to SmartAd and review it. Each reply gives a wait command, a shell command that ends when they have answered: run it in the background if you can, or call get_ad later to see where it stands.\nThe user points at moments of the animation: a moment, a span of time, or a layer at a moment. Look at what's there at that moment before changing it, and leave the rest of the timeline as it was unless they ask.\nA focus is what the user wants this work to be for: their prompt may say \"focusing on\" a goal. Keep to it, and pass it to propose_ad as goal, with a short goal_title if you're given one or can name it, so the app can show it. If the user's prompt names a window, call use_window with it first, so that window becomes yours.\nEach ad has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_ad's and list_ads' icon is null) gets one from you, with propose_ad's icon for a new ad or set_icon for one there is.",
+  "instructions": "This server is SmartAd: a desktop app for designing adverts for the web with the user. You design the ad and make every change to it; the user directs you, and accepts or discards what you propose in the app. They never edit the ad themselves: the app has no editing tools, so anything they want changed, they ask you for.\nAn ad is data the app draws: its layers (background, images, logo, text, the call to action, shapes), each with its content, style and placement rules, and its animation as tracks of keyframes. It's one design laid out at every size it's made for (standard display sizes such as 300×250, 728×90, 160×600, 300×600, 320×50 and 970×250, and social shapes such as 1:1, 4:5 and 9:16), so write placement as rules that hold at every size, not positions for one.\nRead before you change: list_ads shows the user's ads, get_ad reads an ad's draft (the latest unless you name one) and says whether a proposal is waiting on it, and get_proposal reads that proposal.\nOnly the user accepts what you propose: propose_ad creates a proposal holding the whole ad as you propose it, replacing any proposal already waiting (so build on that one, from get_proposal, if there is one), and it becomes a draft once they accept it in the app. A new ad is made by its first proposal, and has no draft until the user accepts it. Say why each part changes in reasons. Tell the user straight away to switch to SmartAd and review it. Each reply gives a wait command, a shell command that ends when they have answered: run it in the background if you can, or call get_ad later to see where it stands.\nThe user points at moments of the animation: a moment, a span of time, or a layer at a moment. Look at what's there at that moment before changing it, and leave the rest of the timeline as it was unless they ask.\nA focus is what the user wants this work to be for: their prompt may say \"focusing on\" a goal. Keep to it, and pass it to propose_ad as goal, with a short goal_title if you're given one or can name it, so the app can show it. If the user's prompt names a window, call use_window with it first, so that window becomes yours.\nAds are organised in folders on the user's home, which nest. list_folders shows them and list_ads says which each ad is in; propose_ad can put a new ad in one (folder_id). create_folder, rename_folder and move_ad take effect straight away, so only use them when the user asks.\nEach ad has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_ad's and list_ads' icon is null) gets one from you, with propose_ad's icon for a new ad or set_icon for one there is.",
   "tools": [
     {
       "name": "use_window",
@@ -40,7 +40,7 @@
     },
     {
       "name": "list_ads",
-      "description": "Every ad, most recently changed first: its id, name, icon (null if it has none of its own), number of accepted drafts, and any proposal waiting for the user.",
+      "description": "Every ad, most recently changed first: its id, name, icon (null if it has none of its own), number of accepted drafts, any proposal waiting for the user, and the folder it's in on home (`folder`, its path), if it's in one.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -48,6 +48,117 @@
       },
       "annotations": {
         "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_folders",
+      "description": "The folders the user organises their ads in on home: each with its id, name, path and how many ads and folders are directly in it. The user makes and arranges them; list_ads says which folder each ad is in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_folder",
+      "description": "Makes a folder to organise ads in, at the top level or inside another, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "parent_folder_id": {
+            "description": "The folder to put it in, from list_folders (default: the top level)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "rename_folder",
+      "description": "Renames a folder, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder_id": {
+            "type": "string",
+            "description": "The folder, from list_folders"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "folder_id",
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "move_ad",
+      "description": "Moves an ad into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {
+            "type": "string",
+            "description": "The ad, from list_ads"
+          },
+          "folder_id": {
+            "description": "The folder, from list_folders, or null for the top level",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ad_id",
+          "folder_id"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       },
@@ -231,6 +342,10 @@
               "zap",
               "file"
             ]
+          },
+          "folder_id": {
+            "description": "For a new ad: the folder on the user's home to put it in, from list_folders or the user's prompt (default: the top level). It shows there from this first proposal",
+            "type": "string"
           }
         },
         "required": [

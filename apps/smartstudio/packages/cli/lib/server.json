@@ -11,7 +11,7 @@
       "listChanged": true
     }
   },
-  "instructions": "This server is SmartStudio: a desktop app for making music and video with the user, on their own generation server (ComfyUI on a GPU machine). A project is something being made (a song, a clip, a soundtrack), and its takes are what was asked for and what came back: each take is music (a song with lyrics, or an instrumental) or video (a clip, with its sound), made from a prompt.\nThe user asks for takes in the project's tab too, so read get_project before adding to one. generate asks for a take: for music, the prompt describes the style (genre, instruments, mood, voice, tempo), and lyrics are the words, in sections such as [Verse] and [Chorus] (none for an instrumental); for video, the prompt describes the shot (subject, action, camera, light, sound). A take takes from seconds (music) to minutes (video), and waits its turn behind others on the server: get_project shows each take's status (queued, running, done or failed, with why). Say what you asked for and let the user listen or watch; don't ask for the same take again unless they want another.\nEach finished take shows on a timeline in its tab, where the user selects a stretch (to listen again, note something about it, or ask you about it) and writes notes on stretches (\"the vocal cracks here\"). get_selection says what they've selected: the take, the stretch, what was asked for, the notes on it, how it sounds (from its loudness: against the rest of the take, where it goes quiet, clips or jumps, second by second) and, for video, frames from it, which you can look at. inspect_take says the same of any stretch, or a whole take, without the frames. You can't listen, so say what you can tell and what you can't (lyrics, for one, aren't timed: you can't tell which words fall where).\nremake_part makes a stretch of a song again, keeping the rest: a new take, the song with that part replaced. With the same prompt and lyrics it's played again the way the song was planned (to fix a glitch, a garbled word, a clumsy fill); with changed ones the song is planned again, so the part can differ more (the rest stays as it was either way). Video can't have a part made again yet: generate a new take instead. add_note marks a stretch with something you found, for the user to see on the timeline.\ngenerate_status says whether the server is reachable and which kinds it can make now.\nIf the user's prompt names a window, call use_window with it first, so that window becomes yours.\nEach project has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_project's and list_projects' icon is null) gets one from you, with create_project's icon or set_icon.",
+  "instructions": "This server is SmartStudio: a desktop app for making music and video with the user, on their own generation server (ComfyUI on a GPU machine). A project is something being made (a song, a clip, a soundtrack), and its takes are what was asked for and what came back: each take is music (a song with lyrics, or an instrumental) or video (a clip, with its sound), made from a prompt.\nThe user asks for takes in the project's tab too, so read get_project before adding to one. generate asks for a take: for music, the prompt describes the style (genre, instruments, mood, voice, tempo), and lyrics are the words, in sections such as [Verse] and [Chorus] (none for an instrumental); for video, the prompt describes the shot (subject, action, camera, light, sound). A take takes from seconds (music) to minutes (video), and waits its turn behind others on the server: get_project shows each take's status (queued, running, done or failed, with why). Say what you asked for and let the user listen or watch; don't ask for the same take again unless they want another.\nEach finished take shows on a timeline in its tab, where the user selects a stretch (to listen again, note something about it, or ask you about it) and writes notes on stretches (\"the vocal cracks here\"). get_selection says what they've selected: the take, the stretch, what was asked for, the notes on it, how it sounds (from its loudness: against the rest of the take, where it goes quiet, clips or jumps, second by second) and, for video, frames from it, which you can look at. inspect_take says the same of any stretch, or a whole take, without the frames. You can't listen, so say what you can tell and what you can't (lyrics, for one, aren't timed: you can't tell which words fall where).\nremake_part makes a stretch of a song again, keeping the rest: a new take, the song with that part replaced. With the same prompt and lyrics it's played again the way the song was planned (to fix a glitch, a garbled word, a clumsy fill); with changed ones the song is planned again, so the part can differ more (the rest stays as it was either way). Video can't have a part made again yet: generate a new take instead. add_note marks a stretch with something you found, for the user to see on the timeline.\ngenerate_status says whether the server is reachable and which kinds it can make now.\nIf the user's prompt names a window, call use_window with it first, so that window becomes yours.\nProjects are organised in folders on the user's home, which nest. list_folders shows them and list_projects says which each project is in; create_project can make a project in one (folder_id). create_folder, rename_folder and move_project take effect straight away, so only use them when the user asks.\nEach project has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_project's and list_projects' icon is null) gets one from you, with create_project's icon or set_icon.",
   "tools": [
     {
       "name": "use_window",
@@ -40,7 +40,7 @@
     },
     {
       "name": "list_projects",
-      "description": "Every project, most recently changed first: its id, name, description, icon (null if it has none of its own), how many takes it has, which kinds, how many are still being made, and the last one asked for.",
+      "description": "Every project, most recently changed first: its id, name, description, icon (null if it has none of its own), how many takes it has, which kinds, how many are still being made, the last one asked for, and the folder it's in on home (`folder`, its path), if it's in one.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -137,10 +137,125 @@
               "zap",
               "file"
             ]
+          },
+          "folder_id": {
+            "description": "The folder on the user's home to put it in, from list_folders or the user's prompt (default: the top level)",
+            "type": "string"
           }
         },
         "required": [
           "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_folders",
+      "description": "The folders the user organises their projects in on home: each with its id, name, path and how many projects and folders are directly in it. The user makes and arranges them; list_projects says which folder each project is in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_folder",
+      "description": "Makes a folder to organise projects in, at the top level or inside another, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "parent_folder_id": {
+            "description": "The folder to put it in, from list_folders (default: the top level)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "rename_folder",
+      "description": "Renames a folder, straight away. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folder_id": {
+            "type": "string",
+            "description": "The folder, from list_folders"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "folder_id",
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "move_project",
+      "description": "Moves a project into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "description": "The project, from list_projects"
+          },
+          "folder_id": {
+            "description": "The folder, from list_folders, or null for the top level",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "project_id",
+          "folder_id"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
