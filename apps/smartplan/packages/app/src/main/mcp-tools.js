@@ -12,6 +12,7 @@ const INSTRUCTIONS = `This server is SmartPlan: a desktop app of boards for plan
 You write and change the cards; the user reads them and drags them between lists as the work moves on. Ask what a new board is for before making it, then create_board with its lists and first cards (with no lists, it gets To do, Doing and Done). Read get_board before changing a board: it gives every list and card by id, and each card's unread (new or updated while the user hasn't opened it yet; null once they have). Cards the user moved since you last looked were moved by them: don't move them back unless they ask.
 add_cards adds cards to a list, update_card changes only the fields you send, and move_cards moves cards to a list (another, or the same one, to reorder it). Only remove cards or lists (remove_cards, remove_list) when the user asks.
 If the user's prompt names a window, call use_window with it first, so that window becomes yours.
+Boards are organised in folders on the user's home, which nest. list_folders shows them and list_boards says which each board is in; create_board can make a board in one (folder_id). create_folder, rename_folder and move_board take effect straight away, so only use them when the user asks.
 Each board has an icon, shown on its tab and on the user's home screen so they can tell it apart at a glance: one with no icon of its own (get_board's and list_boards' icon is null) gets one from you, with create_board's icon or set_icon.`;
 
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -70,6 +71,21 @@ export function buildServer(call, { version }) {
   }, ({ name, description, lists, icon, folder_id }, boards) => boards.create({ name, description, lists, icon, folderId: folder_id }));
 
   tool('list_folders', 'The folders the user organises their boards in on home: each with its id, name, path and how many boards and folders are directly in it. The user makes and arranges them; list_boards says which folder each board is in.', {}, (_args, boards) => boards.listFolders());
+
+  tool('create_folder', 'Makes a folder to organise boards in, at the top level or inside another, straight away. Only use it when the user asks.', {
+    name: z.string().trim().min(1).max(80),
+    parent_folder_id: z.string().optional().describe('The folder to put it in, from list_folders (default: the top level)'),
+  }, ({ name, parent_folder_id }, boards) => boards.createFolder(name, parent_folder_id ?? null));
+
+  tool('rename_folder', 'Renames a folder, straight away. Only use it when the user asks.', {
+    folder_id: z.string().describe('The folder, from list_folders'),
+    name: z.string().trim().min(1).max(80),
+  }, ({ folder_id, name }, boards) => boards.renameFolder(folder_id, name));
+
+  tool('move_board', 'Moves a board into a folder, or back to the top level, straight away. Only its place on home changes. Only use it when the user asks.', {
+    board_id: z.string().describe('The board, from list_boards'),
+    folder_id: z.string().nullable().describe('The folder, from list_folders, or null for the top level'),
+  }, ({ board_id, folder_id }, boards) => boards.moveBoard(board_id, folder_id));
 
   tool('get_board', 'One board in full: its name, description and icon, and its lists in order, each with its cards in order (id, title, description, labels, due, checklist, unread, createdAt, updatedAt).', {
     board_id: BOARD_ID,

@@ -9,6 +9,9 @@ export function describeStep(name, input = {}) {
   switch (tool) {
     case 'list_boards': return 'Looking through the boards';
     case 'list_folders': return 'Looking through the folders';
+    case 'create_folder': return input.name ? `Making the folder ${quoted(input.name)}` : 'Making a folder';
+    case 'rename_folder': return input.name ? `Renaming a folder to ${quoted(input.name)}` : 'Renaming a folder';
+    case 'move_board': return input.folder_id ? 'Moving a board into a folder' : 'Moving a board to the top level';
     case 'create_board': return input.name ? `Starting the board ${quoted(input.name)}` : 'Starting a board';
     case 'get_board': return 'Reading the board';
     case 'rename_board': return input.name ? `Renaming the board ${quoted(input.name)}` : 'Changing the board';

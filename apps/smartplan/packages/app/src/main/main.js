@@ -404,6 +404,24 @@ const boardsFor = (session, tab) => {
       boards: Object.values(folderState.placement).filter((at) => at === f.id).length,
       folders: folderState.folders.filter((one) => one.parentId === f.id).length,
     })),
+    // The user's folders, changed when they ask (as SmartDoc's and SmartSpec's): a new one (at the top
+    // level, or in another), renamed, or a board moved into one (null: the top level).
+    createFolder(name, parentId = null) {
+      const id = `f-${randomUUID().replace(/-/g, '').slice(0, 8)}`;
+      setFolders(folders.createFolder(folderState, { id, name: folderName(name), parentId }));
+      return { folder_id: id, path: folders.pathOf(folderState, id).map((one) => one.name).join(' › ') };
+    },
+    renameFolder(id, name) {
+      setFolders(folders.renameFolder(folderState, id, folderName(name)));
+      return { folder_id: id, name: folderName(name) };
+    },
+    async moveBoard(boardId, folderId = null) {
+      const board = (await store.list()).find((one) => one.id === boardId);
+      if (!board) throw new Error(`No board ${boardId}. list_boards shows the ones there are.`);
+      placeBoard(boardId, folderId);
+      const folder = folders.pathOf(folderState, folderId).map((one) => one.name).join(' › ');
+      return { board_id: boardId, folder: folder || null };
+    },
     async create({ icon, folderId, ...board }) {
       // A folder named first, so a board isn't made where it can't go.
       if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error(`There's no folder ${folderId}.`);
