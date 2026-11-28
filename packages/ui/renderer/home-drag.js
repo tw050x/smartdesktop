@@ -48,6 +48,64 @@ const STYLE = `
 @media (prefers-reduced-motion: reduce) { .home-drag-ring { animation-duration: 1ms; } .home-drag-copy { transition: none; } }
 `;
 
+// Held near the edge of what scrolls (a column's list, up and down; the row of columns, across),
+// it scrolls, faster the nearer the edge, as a drag on iOS or the Finder does (the user's choice,
+// 2026-11-28: a row out of sight couldn't be reached). Within EDGE px of it (of the part of it in
+// the window), inside or just past; at a speed in px a second, steady from frame to frame.
+const EDGE = { y: 64, x: 96 };
+const OUTSIDE = 24; // px past the edge it still counts (the pointer over a column's title, say)
+const SLOWEST = 220; // px/s just inside the band
+const FASTEST = 1600; // px/s at the very edge
+
+// The nearest from `node` up that scrolls along `axis` ('y' or 'x').
+function scrollerOf(node, axis) {
+  for (let el = node; el; el = el.parentElement ?? el.getRootNode?.().host) {
+    if (!(el instanceof Element)) return null;
+    const style = getComputedStyle(el);
+    const overflow = axis === 'y' ? style.overflowY : style.overflowX;
+    const room = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+    if (room > 1 && (overflow === 'auto' || overflow === 'scroll')) return el;
+  }
+  return null;
+}
+// How fast `el` scrolls along `axis` for the pointer at `at` (px/s): negative back, positive on, 0
+// away from its edges or already at that end.
+function speedFor(el, axis, at) {
+  const box = el.getBoundingClientRect();
+  const [start, end] = axis === 'y'
+    ? [Math.max(box.top, 0), Math.min(box.bottom, innerHeight)]
+    : [Math.max(box.left, 0), Math.min(box.right, innerWidth)];
+  if (at < start - OUTSIDE || at > end + OUTSIDE) return 0;
+  const edge = EDGE[axis];
+  const speed = (gap) => SLOWEST + (FASTEST - SLOWEST) * Math.min(1, Math.max(0, (edge - gap) / edge)) ** 1.6;
+  const pos = axis === 'y' ? el.scrollTop : el.scrollLeft;
+  const most = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+  if (at - start < edge && pos > 0.5) return -speed(Math.max(0, at - start));
+  if (end - at < edge && pos < most - 0.5) return speed(Math.max(0, end - at));
+  return 0;
+}
+// Scrolls `el` by `by` px along `axis`, giving back what it couldn't (a fraction left over).
+function scrollBy(el, axis, by) {
+  const key = axis === 'y' ? 'scrollTop' : 'scrollLeft';
+  const before = el[key];
+  el[key] = before + by;
+  return by - (el[key] - before);
+}
+// How far across the row `node`'s column needs scrolling to be in view whole (0 when it is), and
+// the row: `{ row, by }`.
+function columnOff(node) {
+  const column = node.closest?.('.column-browser > *');
+  const row = column?.parentElement;
+  if (!row || !column.isConnected) return { row: null, by: 0 };
+  const pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+  const view = row.getBoundingClientRect();
+  const box = column.getBoundingClientRect();
+  const left = Math.max(view.left, 0) + pad;
+  const right = Math.min(view.right, innerWidth) - pad;
+  const by = box.left < left ? box.left - left : box.right > right ? Math.min(box.right - right, box.left - left) : 0;
+  return { row, by };
+}
+
 const itemOf = (node) => {
   const marked = node?.closest?.('[data-drag]');
   if (!marked) return null;
@@ -149,7 +207,9 @@ export function watchHomeDrag(root, { layer = document.body, canDrop = () => tru
       clearTimeout(opening?.timer);
       opening = null;
     };
+    let pointer = { x: down.clientX, y: down.clientY };
     const move = (event) => {
+      pointer = { x: event.clientX, y: event.clientY };
       place(event.clientX, event.clientY);
       const found = targetAt(event.clientX, event.clientY);
       if (!found) {
@@ -172,12 +232,58 @@ export function watchHomeDrag(root, { layer = document.body, canDrop = () => tru
         }
       } else stopOpening();
     };
+    // Near an edge of what scrolls, it scrolls, every frame, and what's under the pointer is looked
+    // at again. (A column's list: the one under the pointer, or the list of the column it's over,
+    // its title say; across, the row under it, else the row it was lifted from.) Not until it has
+    // moved: lifted from a row by an edge, it would scroll at once.
+    const liftedRow = scrollerOf(item.el, 'x');
+    const carry = { x: 0, y: 0 };
+    let last = performance.now();
+    let frame = 0;
+    let timer = 0;
+    const tick = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      const now = performance.now();
+      const dt = Math.min(50, now - last) / 1000;
+      last = now;
+      // (Each frame, and a timer beside it for a window that isn't drawing frames.)
+      frame = requestAnimationFrame(tick);
+      timer = setTimeout(tick, 40);
+      // First the column it was lifted from comes into view whole (the user's choice, 2026-11-28),
+      // eased, measured again each frame, so nothing scrolling it meanwhile leaves it part way.
+      if (revealing) {
+        const { row, by } = columnOff(item.el);
+        if (!row || Math.abs(by) < 0.5 || now - lifted > 900) revealing = false;
+        else {
+          const step = still ? by : Math.sign(by) * Math.min(Math.abs(by), Math.max(2, Math.abs(by) * (1 - Math.exp(-dt * 14))));
+          row.scrollLeft += step;
+          move({ clientX: pointer.x, clientY: pointer.y });
+        }
+      }
+      if (Math.hypot(pointer.x - down.clientX, pointer.y - down.clientY) < 12) return;
+      const under = at(pointer.x, pointer.y);
+      const list = under?.closest?.('.column-browser > *')?.querySelector('.browser-list, .home-list');
+      const along = (under && scrollerOf(under, 'y')) ?? (list && scrollerOf(list, 'y'));
+      const across = (under && scrollerOf(under, 'x')) ?? liftedRow;
+      const vy = along ? speedFor(along, 'y', pointer.y) : 0;
+      const vx = across && !revealing ? speedFor(across, 'x', pointer.x) : 0;
+      carry.y = vy ? scrollBy(along, 'y', carry.y + vy * dt) : 0;
+      carry.x = vx ? scrollBy(across, 'x', carry.x + vx * dt) : 0;
+      if (vy || vx) move({ clientX: pointer.x, clientY: pointer.y });
+    };
+    const lifted = performance.now();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let revealing = true;
+    tick();
     // The click that ends the press isn't a click on the row.
     const swallow = (event) => {
       event.preventDefault();
       event.stopPropagation();
     };
     const end = (dropped) => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       stopOpening();
       light(null);
       copy.remove();
