@@ -3,6 +3,7 @@ import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js
 import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 import { renderMarkdown } from './markdown.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 
@@ -44,8 +45,6 @@ const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"
 const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
 const NEW_BOARD_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 9.5v5M12.5 12h5"/></svg>';
 const ARROW_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
-const HOVER_OPENS_MS = 500; // holding something dragged over a folder opens it
-const DRAG_TYPE = 'application/x-smartplan-item';
 const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 // A due date as it reads (today and tomorrow by name), and whether it's passed or near.
@@ -201,8 +200,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   let shownFolder = null; // the last folder open, its column the last, or null for the top level
   let folderNaming = null; // a folder's name being typed: { id } to rename, or { id: null, place } for a new one
   let cut = null; // { kind: 'board' | 'folder', id }, waiting to be pasted
-  let drag = null; // { kind, id, from, itemEl, dropped }
-  let hover = null; // { place, timer }: something dragged, held over a folder
+  let drag = null; // { kind, id, from }: what's being moved (home-drag.js)
   const folderById = (id) => folderState.folders.find((f) => f.id === id);
   const folderOfBoard = (id) => folderState.placement[id] ?? null;
   const foldersIn = (place) => folderState.folders.filter((f) => (f.parentId ?? null) === place).sort((a, b) => a.name.localeCompare(b.name));
@@ -236,7 +234,6 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   async function homeView() {
     onShown({ chatId: 'home', name: null, line: { text: 'Went home', detail: 'The window shows SmartPlan\'s home.' } });
     // (A row being dragged stays in the page while home is drawn again under it, or the drag ends.)
-    holdDragged();
     const [all, state] = await Promise.all([api.listBoards(), api.folders?.() ?? folderState]);
     folderState = state;
     if (shownFolder && !folderById(shownFolder)) shownFolder = null;
@@ -409,75 +406,38 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
     return h('div', { className: 'naming' }, h('span', { className: 'naming-title' }, svg(FOLDER_ICON, 'naming-icon'), field), said, h('span', { className: 'naming-bar' }));
   }
 
-  // Something dragged can be dropped on: a folder's row, or a column's list (its folder, null for
-  // the top level). With `opens`, held over it a moment, the folder opens, and the drag carries on.
+  // Moving boards and folders: a long press and a drag, the family's (home-drag.js; the user's choice,
+  // 2026-11-28, as in every app with folders). What can be dropped on is a folder's row or a column's
+  // list (its folder, TOP for the top level); a folder's row opens when held over, the drag going on
+  // into its column.
+  const TOP = 'top';
+  const placeOf = (target) => (target === TOP ? null : target);
   function dropTarget(node, place, { opens = false } = {}) {
-    const leave = () => {
-      node.classList.remove('drop-here');
-      if (opens && hover?.place === place) stopHover();
-    };
-    node.addEventListener('dragover', (event) => {
-      if (!drag) return;
-      event.stopPropagation();
-      // A folder doesn't open as itself is dragged over it.
-      if (opens && !hover && place !== drag.id) {
-        hover = { place, timer: setTimeout(() => {
-          hover = null;
-          showFolder(place);
-        }, HOVER_OPENS_MS) };
-      }
-      if (!canGo(drag, place)) {
-        event.dataTransfer.dropEffect = 'none';
-        return;
-      }
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-      node.classList.add('drop-here');
-    });
-    // Moving between a target's own parts fires dragleave too; only leaving its bounds counts.
-    node.addEventListener('dragleave', (event) => {
-      const box = node.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) leave();
-    });
-    node.addEventListener('drop', async (event) => {
-      if (!drag) return;
-      event.preventDefault();
-      event.stopPropagation();
-      leave();
-      stopHover();
-      if (!canGo(drag, place)) return;
-      drag.dropped = true;
-      await moveItem(drag, place);
-    });
-  }
-  function stopHover() {
-    clearTimeout(hover?.timer);
-    hover = null;
+    node.dataset.drop = place ?? TOP;
+    if (opens) node.dataset.dropOpens = '';
   }
   function makeDraggable(node, kind, id) {
-    node.draggable = true;
-    node.addEventListener('dragstart', (event) => {
-      event.dataTransfer.setData(DRAG_TYPE, id);
-      event.dataTransfer.effectAllowed = 'move';
-      drag = { kind, id, from: shownFolder, itemEl: node, dropped: false };
-      node.classList.add('browser-dragging');
-    });
-    node.addEventListener('dragend', () => {
-      const { from, dropped } = drag ?? {};
+    node.dataset.drag = `${kind}:${id}`;
+  }
+  watchHomeDrag(el, {
+    layer,
+    canDrop: (item, target) => canGo(item, placeOf(target)),
+    async drop(item, target) {
+      await moveItem(item, placeOf(target));
+      render();
+    },
+    open: (target) => showFolder(placeOf(target)),
+    onStart: (item) => {
+      drag = { ...item, from: shownFolder };
+    },
+    onEnd: (dropped) => {
+      const { from } = drag ?? {};
       drag = null;
-      stopHover();
-      node.remove();
       // Called off: back where it started, with nothing moved.
       if (!dropped) shownFolder = from ?? null;
       render();
-    });
-  }
-  let holder = null;
-  function holdDragged() {
-    if (!drag?.itemEl) return;
-    holder ??= layer.appendChild(h('div', { className: 'browser-drag-holder' }));
-    holder.append(drag.itemEl);
-  }
+    },
+  });
 
   // A board's name being written over its row. Enter or leaving it saves, Escape doesn't, and a name
   // that's refused says why, keeping what was typed.
@@ -522,12 +482,10 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   // A folder's column (`place`, null for the top level): its title (the top level's the selection
   // box of what home shows, home-type.js), its sort, then New folder and New board in a row of
   // their own under it, at its left (the user's choice), then its list, which takes what's dropped
-  // on it. The top level with nothing in it shows placeholder rows instead, fading out, as the
-  // family's homes do; an empty folder says how to fill it.
-  const SKELETON = [[44, 82, 30], [58, 70, 26], [36, 88, 32]];
+  // on it. The top level with nothing in it says so ("No boards yet"; the user's choice, 2026-11-28:
+  // it showed placeholder rows, fading out); an empty folder says how to fill it.
   function column(place, rows) {
     const name = place === null ? 'Boards' : folderById(place)?.name ?? '';
-    const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     const tool = (label, icon, onclick) => {
       const button = h('button', { className: 'icon-button', type: 'button', title: label, 'aria-label': label, onclick });
       button.innerHTML = icon;
@@ -536,7 +494,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
     let list;
     if (rows.length) list = h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)));
     else if (place !== null) list = h('ul', { className: 'browser-list' }, h('li', { className: 'browser-empty' }, 'This folder is empty. Drag boards here, or start one with New board above.'));
-    else list = h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder));
+    else list = h('ul', { className: 'browser-list' }, h('li', { className: 'browser-empty' }, 'No boards yet'));
     dropTarget(list, place);
     list.addEventListener('contextmenu', (event) => {
       if (event.target.closest('.browser-row, .naming')) return;

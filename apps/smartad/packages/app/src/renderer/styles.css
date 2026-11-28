@@ -403,14 +403,8 @@ body:not(.platform-darwin) .top-bar {
 }
 .browser-head { display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 16px; }
 .browser-head h2 { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 26px; margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-/* A column with nothing to show: placeholder rows, each with a real row's padding and line heights. */
-.browser-skeleton .browser-row { gap: 0; background: var(--hover-tint); cursor: default; }
-.browser-skeleton .browser-row + .browser-row { margin-top: 2px; }
-.browser-skeleton .browser-row:nth-child(2) { opacity: 0.6; }
-.browser-skeleton .browser-row:nth-child(3) { opacity: 0.3; }
-.skeleton-bar { display: block; height: 0.75em; margin: 0.28em 0; border-radius: 4px; background: var(--skeleton); }
-.skeleton-bar:first-child { font-size: 14px; }
-.skeleton-bar:not(:first-child) { font-size: 12.5px; }
+/* A column with nothing in it says what's missing ("No ads yet"; it had placeholder rows). */
+.browser-empty { padding: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .browser-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0 8px 8px; list-style: none; }
 .browser-list li + li { margin-top: 2px; }
 .browser-row { position: relative; display: grid; gap: 2px; justify-items: start; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }

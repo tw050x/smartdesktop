@@ -22,6 +22,7 @@ import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js
 import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 import { contractPlain, contractStanding, renderContract } from './contract-view.js';
 import { renderImplementation, sourceLine } from './implementation-view.js';
 import { openDecisionLog } from './decision-log.js';
@@ -113,8 +114,6 @@ const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"
 // A set of schematics with a plus, as New folder's is a folder with one (the user's choice,
 // 2026-11-27: it was a plus).
 const NEW_DOMAIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 13.5v7.5M13.5 17.25h7.5"/></svg>';
-const HOVER_OPENS_MS = 500; // holding something dragged over a folder or the back arrow
-const DRAG_TYPE = 'application/x-smartspec-item';
 const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
 const PENCIL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
@@ -341,7 +340,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       // it keeps its place.
       const testScroll = place === showingPlace ? el.querySelector('.test-page')?.scrollTop ?? 0 : 0;
       focusMenu.hidden = true;
-      holdDragged();
       // Home arriving (at launch, or back from a schematic): its columns rise in, as SmartDoc's do.
       if (!path.length && !homeShowing) view.classList.add('arriving');
       homeShowing = !path.length;
@@ -449,8 +447,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   let folderState = { folders: [], placement: {} };
   let shownFolder = null; // the last folder open, its column the last of the folders', null for the top level
   let cut = null; // { kind: 'domain' | 'folder', id }, waiting to be pasted
-  let drag = null; // { kind: 'domain' | 'folder' | 'schema', id, from, itemEl, dropped }
-  let hover = null; // { key, timer }: something dragged, held over something that opens
+  let drag = null; // { kind: 'domain' | 'folder' | 'schema', id, from }: what's being moved (home-drag.js)
   const folderById = (id) => folderState.folders.find((f) => f.id === id);
   const folderOfGroup = (id) => (id === UNGROUPED ? null : folderState.placement[id] ?? null);
   function pathTo(folderId) {
@@ -636,8 +633,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const groupHere = selectedGroup && (selectedGroup === UNGROUPED ? shownFolder === null : folderOfGroup(selectedGroup) === shownFolder);
     if (groupHere) columns.push({ key: `schematics:${selectedGroup}`, el: column('Schematics', {
         sort: 'schemas',
-        // Placeholder rows, the shape of a schematic's: its name, then its summary.
-        skeleton: [[44, 82], [58, 70], [36, 88]],
+        empty: 'No schematics in this domain yet',
       }, ...schemas.map((each) => {
         const one = row({
           attributes: { 'data-schema': each.id, 'aria-pressed': String(each.id === schema.id) },
@@ -657,8 +653,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       })), tint: true });
     if (groupHere && schema) columns.push({ key: `drafts:${schema.id}`, el: column('Drafts', {
         sort: 'drafts',
-        // A draft's: its number, its note, and when.
-        skeleton: [[22, 62, 20], [24, 48, 20], [20, 54, 20]],
+        empty: 'No drafts yet',
       },
         schema?.proposal && row({
           attributes: { 'data-proposal': schema.proposal.id },
@@ -772,88 +767,45 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     return h('div', { className: 'group-naming' }, title, said, h('span', { className: 'naming-bar' }));
   }
 
-  // Something dragged can be dropped on: a place (a folder, or null for the top level) takes a domain
-  // or a folder, and a domain takes a schema. With `opens`, held over it for a moment, a folder opens
-  // there instead, whatever is dragged, and the drag carries on.
-  function dropTarget(node, { place, domain, opens = false, key = null }) {
-    const takes = () => {
-      if (!drag) return false;
-      if (drag.kind === 'schema') return domain !== undefined;
-      return place !== undefined && canGo(drag, place);
-    };
-    const leave = () => {
-      node.classList.remove('drop-here');
-      if (opens && hover?.key === (key ?? place)) stopHover();
-    };
-    node.addEventListener('dragover', (event) => {
-      if (!drag) return;
-      event.stopPropagation();
-      // A folder doesn't open as itself is dragged over it.
-      if (opens && !hover && place !== drag.id) {
-        hover = { key: key ?? place, timer: setTimeout(() => {
-          hover = null;
-          showFolder(place, { keepSelection: true });
-        }, HOVER_OPENS_MS) };
-      }
-      if (!takes()) {
-        event.dataTransfer.dropEffect = 'none';
-        return;
-      }
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-      node.classList.add('drop-here');
-    });
-    // Moving between a target's own parts fires dragleave too; only leaving its bounds counts.
-    node.addEventListener('dragleave', (event) => {
-      const box = node.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) leave();
-    });
-    node.addEventListener('drop', async (event) => {
-      if (!drag) return;
-      event.preventDefault();
-      event.stopPropagation();
-      leave();
-      stopHover();
-      if (!takes()) return;
-      drag.dropped = true;
-      if (drag.kind === 'schema') {
-        selected = drag.id;
-        await api.moveSchema(drag.id, domain === UNGROUPED ? null : domain);
-      } else await moveItem(drag, place);
-    });
-  }
-  function stopHover() {
-    clearTimeout(hover?.timer);
-    hover = null;
+  // Moving domains, folders and schematics: a long press and a drag, the family's (home-drag.js; the
+  // user's choice, 2026-11-28, as in every app with folders). A place (a folder, or the top level,
+  // TOP) takes a domain or a folder, and a domain takes a schematic; a folder's row opens when held
+  // over, the drag going on into its column.
+  const TOP = 'top';
+  const placeOf = (target) => (target === `place:${TOP}` ? null : target.slice('place:'.length));
+  function dropTarget(node, { place, domain, opens = false }) {
+    node.dataset.drop = domain !== undefined ? `domain:${domain}` : `place:${place ?? TOP}`;
+    if (opens) node.dataset.dropOpens = '';
   }
   function makeDraggable(node, kind, id) {
-    node.draggable = true;
-    node.addEventListener('dragstart', (event) => {
-      event.dataTransfer.setData(DRAG_TYPE, id);
-      event.dataTransfer.effectAllowed = 'move';
-      drag = { kind, id, from: shownFolder, itemEl: node, dropped: false };
-      node.classList.add('browser-dragging');
-    });
-    node.addEventListener('dragend', () => {
-      const { kind: was, id: which, from, dropped } = drag ?? {};
+    node.dataset.drag = `${kind}:${id}`;
+  }
+  watchHomeDrag(el, {
+    layer,
+    canDrop: (item, target) => (item.kind === 'schema' ? target.startsWith('domain:') : target.startsWith('place:') && canGo(item, placeOf(target))),
+    async drop(item, target) {
+      if (item.kind === 'schema') {
+        const domain = target.slice('domain:'.length);
+        selected = item.id;
+        await api.moveSchema(item.id, domain === UNGROUPED ? null : domain);
+      } else await moveItem(item, placeOf(target));
+      render();
+    },
+    open: (target) => target.startsWith('place:') && showFolder(placeOf(target), { keepSelection: true }),
+    onStart: (item) => {
+      drag = { ...item, from: shownFolder };
+    },
+    onEnd: (dropped) => {
+      const { kind: was, id: which, from } = drag ?? {};
       drag = null;
-      stopHover();
-      node.remove();
       // Called off: back where it started, with nothing moved.
       if (!dropped) {
         shownFolder = from ?? null;
         if (was === 'schema') selected = which;
       }
       render();
-    });
-  }
-  // A dragged row stays in the page while home is drawn again under it, or the drag would end.
-  let holder = null;
-  function holdDragged() {
-    if (!drag?.itemEl) return;
-    holder ??= Object.assign(layer.appendChild(document.createElement('div')), { className: 'browser-drag-holder' });
-    holder.append(drag.itemEl);
-  }
+    },
+  });
 
   // A schema's right-click menu: the domains it can move to, each with its folder's path.
   function moveMenu(schema, groups, event) {
@@ -906,18 +858,16 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     return picker.el;
   }
 
-  // A column of rows. With none, it shows placeholder rows instead, fading out, and its sort is
-  // hidden (keeping its room, so the titles stay level), as SmartDoc's home does: `skeleton` is each placeholder's line widths, in percent.
-  function column(title, { sort, skeleton }, ...rows) {
+  // A column of rows. With none, it says what's missing (`empty`, "No drafts yet"; the user's choice,
+  // 2026-11-28: it showed placeholder rows, fading out), and its sort is hidden (keeping its room, so
+  // the titles stay level).
+  function column(title, { sort, empty }, ...rows) {
     const shown = rows.filter(Boolean);
-    const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${shown.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
       h('div', { className: 'browser-head' }, h('h2', {}, title), sortControl(sort)),
       // (An empty row in place of a folder column's buttons, so every column's list starts level.)
       h('div', { className: 'browser-tools', 'aria-hidden': 'true' }),
-      shown.length
-        ? h('ul', { className: 'browser-list' }, ...shown.map((one) => h('li', {}, one)))
-        : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...skeleton.map(placeholder)));
+      h('ul', { className: 'browser-list' }, ...(shown.length ? shown.map((one) => h('li', {}, one)) : [h('li', { className: 'browser-empty' }, empty)])));
   }
 
   // A new schema: what it's for, and a prompt asking the AI to design it, from the File menu.

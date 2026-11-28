@@ -267,17 +267,12 @@ export function createAds({ el, adView, bottomBar, draftNav, api, layer = docume
     return h('div', { className: 'naming' }, field, said);
   }
 
-  // A column of rows. With none, it shows placeholder rows instead, fading out, with no text and no
-  // buttons, as the family's homes do: each placeholder is a row's line widths, in percent (an ad's
-  // name, then its line).
-  const SKELETON = [[44, 82, 30], [58, 70, 26], [36, 88, 32]];
+  // A column of rows. With none, it says what's missing ("No ads yet"; the user's choice, 2026-11-28:
+  // it showed placeholder rows, fading out).
   function column(title, rows) {
-    const placeholder = (widths) => h('div', { className: 'browser-row' }, ...widths.map((width) => h('span', { className: 'skeleton-bar', style: `width: ${width}%` })));
     return h('section', { className: `browser-column${rows.length ? '' : ' browser-column-unused'}`, 'aria-label': title },
       h('div', { className: 'browser-head' }, h('h2', {}, homeTypePicker(api, title)), homeSort.el),
-      rows.length
-        ? h('ul', { className: 'browser-list' }, ...rows.map((one) => h('li', {}, one)))
-        : h('div', { className: 'browser-list browser-skeleton', 'aria-hidden': 'true' }, ...SKELETON.map(placeholder)));
+      h('ul', { className: 'browser-list' }, ...(rows.length ? rows.map((one) => h('li', {}, one)) : [h('li', { className: 'browser-empty' }, 'No ads yet')])));
   }
 
   // A new ad: what it's for, and a prompt asking the AI to design it, from the File menu.

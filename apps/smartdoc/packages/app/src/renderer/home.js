@@ -33,6 +33,7 @@ import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js
 import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 
 const icon = (paths, size = 14) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
@@ -62,8 +63,6 @@ const SORTS = {
     ['oldest', 'Oldest first', (list) => [...list].reverse()],
   ],
 };
-const HOVER_OPENS_MS = 500; // holding a dragged item over a folder
-const ITEM_TYPE = 'application/x-smartdoc-item';
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 // A column: { el, head, title (its h2), tools, list }: its title and sort along the top, then a row
@@ -309,8 +308,7 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
   let shownFolder = null; // the last folder open (each before it on its path has a column too), or null for the top level
   let naming = null; // a name being typed: { folderId } to rename, or { parentId } for a new folder
   let cut = null; // { kind: 'document' | 'folder', id }, waiting to be pasted
-  let drag = null; // { kind, id, from, itemEl, dropped }
-  let hover = null; // { key, timer }: a dragged item held over something that opens
+  let drag = null; // { kind, id, from }: what's being moved (home-drag.js)
 
   const folderOf = (docId) => folderState.placement[docId] ?? null;
   const folderById = (id) => folderState.folders.find((f) => f.id === id);
@@ -539,73 +537,39 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
     return nameRow(target.folderId ? folderById(target.folderId)?.name ?? '' : '', 'Folder name', save, done, { icon: folderIcon });
   }
 
-  // Something a dragged item can be dropped on. `place()` is where that puts it; with `opens`, held
-  // over it for a moment it opens there instead, and the drag carries on.
-  function dropTarget(node, place, { opens = false, key = null } = {}) {
-    const leave = () => {
-      node.classList.remove('home-drop');
-      if (opens && hover?.key === (key ?? place())) stopHover();
-    };
-    node.addEventListener('dragover', (e) => {
-      if (!drag) return;
-      e.stopPropagation();
-      const to = place();
-      // A folder doesn't open as itself is dragged over it.
-      if (opens && !hover && to !== drag.id) {
-        hover = { key: key ?? to, timer: setTimeout(() => {
-          hover = null;
-          showFolder(to, { keepSelection: true });
-        }, HOVER_OPENS_MS) };
-      }
-      if (!canGo(drag, to)) {
-        e.dataTransfer.dropEffect = 'none';
-        return;
-      }
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      node.classList.add('home-drop');
-    });
-    // Moving between a target's own parts fires dragleave too; only leaving its bounds counts.
-    node.addEventListener('dragleave', (e) => {
-      const box = node.getBoundingClientRect();
-      if (e.clientX < box.left || e.clientX >= box.right || e.clientY < box.top || e.clientY >= box.bottom) leave();
-    });
-    node.addEventListener('drop', async (e) => {
-      if (!drag) return;
-      e.preventDefault();
-      e.stopPropagation();
-      leave();
-      stopHover();
-      const to = place();
-      if (!canGo(drag, to)) return;
-      drag.dropped = true;
-      await moveItem(drag, to);
-    });
-  }
-  function stopHover() {
-    clearTimeout(hover?.timer);
-    hover = null;
+  // Moving documents and folders: a long press and a drag, the family's (home-drag.js; the user's
+  // choice, 2026-11-28, as in every app with folders). Each row says what it is, and what it can be
+  // dropped on says where that puts it (`place()`, the top level as TOP); a folder's row opens when
+  // held over, the drag going on into its column.
+  const TOP = 'top';
+  const placeOf = (target) => (target === TOP ? null : target);
+  function dropTarget(node, place, { opens = false } = {}) {
+    if (!foldersOn) return;
+    node.dataset.drop = place() ?? TOP;
+    if (opens) node.dataset.dropOpens = '';
   }
   function makeDraggable(item, kind, id) {
-    if (!foldersOn) return;
-    item.draggable = true;
-    item.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData(ITEM_TYPE, id);
-      e.dataTransfer.effectAllowed = 'move';
-      drag = { kind, id, from: shownFolder, itemEl: item, dropped: false };
-      item.classList.add('home-dragging');
-    });
-    item.addEventListener('dragend', () => {
-      const { from, dropped } = drag ?? {};
-      drag = null;
-      stopHover();
-      item.remove();
-      // Called off: back where it started, with nothing moved.
-      if (!dropped && from !== shownFolder) showFolder(from);
-      else {
-        followList();
-        renderDocuments();
-      }
+    if (foldersOn) item.dataset.drag = `${kind}:${id}`;
+  }
+  if (foldersOn) {
+    watchHomeDrag(homeEl, {
+      layer,
+      canDrop: (item, target) => canGo(item, placeOf(target)),
+      drop: (item, target) => moveItem(item, placeOf(target)),
+      open: (target) => showFolder(placeOf(target), { keepSelection: true }),
+      onStart: (item) => {
+        drag = { ...item, from: shownFolder };
+      },
+      onEnd: (dropped) => {
+        const { from } = drag ?? {};
+        drag = null;
+        // Called off: back where it started, with nothing moved.
+        if (!dropped && from !== shownFolder) showFolder(from);
+        else {
+          followList();
+          renderDocuments();
+        }
+      },
     });
   }
 
@@ -646,8 +610,6 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
 
   // Every folder's column, from the top level to the last open, and then the columns after them.
   function renderDocuments() {
-    // A dragged row stays in the page while the lists change under it, or the drag would end.
-    if (drag?.itemEl) dragHolder().append(drag.itemEl);
     const levels = [null, ...(foldersOn ? pathTo(shownFolder).map((f) => f.id) : [])];
     for (const [id, column] of folderColumns) {
       if (levels.includes(id)) continue;
@@ -734,11 +696,6 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
     const editor = labelEditor([d.id]);
     if (editor) item.append(editor);
     return item;
-  }
-  let holder = null;
-  function dragHolder() {
-    holder ??= Object.assign(layer.appendChild(document.createElement('ul')), { className: 'home-drag-holder' });
-    return holder;
   }
 
   let namingVariation = null; // the variation whose name is being typed
