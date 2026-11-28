@@ -21,9 +21,6 @@ for (const [name, channel] of Object.entries(calls)) api[name] = (...args) => ca
 for (const [name, channel] of Object.entries(events)) api[name] = on(channel);
 
 contextBridge.exposeInMainWorld(id, api);
-// How it arrived: 'swap' for a Home taking another app's Home's place, chosen there (its first
-// column's type), which doesn't rise in as home does (column-browser.js).
-contextBridge.exposeInMainWorld('smartdesktopArrival', argument('arrive') ?? null);
 
 // A file dragged in from outside (the Finder, say): in SmartDesktop's windows, its drop page is laid
 // over the whole window, offering the file to the apps that take it (tabs.js, `file-drag`); anywhere

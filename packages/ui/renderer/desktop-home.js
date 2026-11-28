@@ -47,9 +47,8 @@ export function startDesktopHome(bridge) {
 
   let current = null; // { app, el, mounted, subs }
   let asked = 0;
-  // Shows `app`'s home. `swap`: in place of the one showing, faded in (its columns don't rise in);
-  // `held`: faded in only when SmartDesktop says this Home is shown (it was made to swap in).
-  async function show(app, { swap = false, held = false, gid = null } = {}) {
+  // Shows `app`'s home. `swap`: in place of the one showing, faded in (its columns don't rise in).
+  async function show(app, { swap = false, gid = null } = {}) {
     if (current?.app === app) return;
     const ticket = ++asked;
     let loaded;
@@ -64,12 +63,13 @@ export function startDesktopHome(bridge) {
     }
     const { conn, module } = loaded;
     if (ticket !== asked) return;
-    // An app whose home isn't a module yet is shown the old way, by SmartDesktop.
+    // An app whose home isn't a module (an older copy of it) opens its home the ordinary way, by
+    // SmartDesktop, in this Home's place.
     if (!module) return bridge.fallback(app);
     const el = document.createElement('div');
     el.className = 'home-app';
     el.dataset.app = app;
-    globalThis.smartdesktopArrival = swap || held ? 'swap' : null;
+    globalThis.smartdesktopArrival = swap ? 'swap' : null;
     document.body.append(el);
     const subs = [];
     let mounted;
@@ -94,17 +94,17 @@ export function startDesktopHome(bridge) {
       before.el.remove();
     }
     bridge.showing(app);
-    if (swap && !held) window.dispatchEvent(new Event('smartdesktop-shown'));
+    if (swap) window.dispatchEvent(new Event('smartdesktop-shown'));
   }
 
   // A home that couldn't be drawn leaves the one showing; with none showing, the window's first app's
   // is shown rather than nothing (a home that failed to mount left the window's Home empty).
   const recover = (app) => (error) => {
     console.error(`SmartDesktop's Home couldn't show ${app}'s home:`, error);
-    if (!current && app !== bridge.first) show(bridge.first, { held: bridge.swapped }).catch(() => {});
+    if (!current && app !== bridge.first) show(bridge.first).catch(() => {});
   };
   bridge.onSwitch(({ app }) => show(app, { swap: Boolean(current) }).catch(recover(app)));
-  show(bridge.first, { held: bridge.swapped }).catch(recover(bridge.first));
+  show(bridge.first).catch(recover(bridge.first));
   // The other apps' homes, ready to show at once.
   bridge.apps().then((apps) => apps.filter((app) => app !== bridge.first).forEach((app) => load(app).catch(() => {}))).catch(() => {});
 }

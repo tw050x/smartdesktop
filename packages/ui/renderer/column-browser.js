@@ -221,8 +221,8 @@ export function createColumnBrowser({ el = document.createElement('div'), classN
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-in' });
       el.style.opacity = '';
     };
-    // A home swapped in is loaded ahead, hidden, and may wait a long while to be shown: SmartDesktop
-    // says when it is (tabs.js's switchHome), never before; shown before it first drew, it fades in now.
+    // A home swapped in fades in once SmartDesktop's Home says it's shown (desktop-home.js, once
+    // it has drawn and the one before has gone); said before it first drew, it fades in now.
     if (shownYet) go();
     else window.addEventListener('smartdesktop-shown', go, { once: true });
   }

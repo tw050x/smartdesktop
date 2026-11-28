@@ -136,7 +136,6 @@ export function createTabs({
     // What a home can show (its first column's selection box), and showing another app's home as
     // this window's Home: the window's, so they're answered here, by its host.
     if (channel === 'home-types') {
-      if (homeOf(ctx) === ctx) warmHomes(ctx.host, hosted.app); // (not a spare's own asking)
       return { ok: true, value: homeTypes({ packaged: electronApp.isPackaged, running: family?.others(appId) ?? [], current: hosted.app }) };
     }
     // Its status panel, whose top this window's top bar draws.
@@ -181,7 +180,6 @@ export function createTabs({
   }));
   ipcMain.handle('home-call', homeAnswer(async (ctx, app, channel, args) => {
     if (channel === 'home-types') {
-      if (homeOf(ctx) === ctx) warmHomes(ctx.host, app);
       return homeTypes({ packaged: electronApp.isPackaged, running: family?.others(appId) ?? [], current: app });
     }
     if (channel === 'go-home') return activateTab(ctx);
@@ -337,7 +335,6 @@ export function createTabs({
   };
   const layoutTabs = (host) => {
     for (const tab of host.tabs) tab.view.setBounds(tabBounds(host));
-    for (const spare of host.spares?.values() ?? []) if (spare.view) spare.view.setBounds(tabBounds(host));
   };
 
   // `bounds`, where to put it (a tab dragged out of a window makes one where it's dropped). It opens
@@ -404,13 +401,12 @@ export function createTabs({
     win.on('closed', () => {
       hosts.delete(host);
       // Its tabs' pages go with it (a page in a view outlives the window it was in).
-      for (const spare of [...(host.spares?.values() ?? [])]) Promise.resolve(spare).then((one) => one && dropSpare(one));
       for (const tab of [...host.tabs]) {
         disposeTab(tab);
         if (!tab.contents.isDestroyed()) tab.contents.close();
       }
       host.tabs = [];
-      if (lastFocused?.host === host) focused([...windows.values()].filter((t) => !t.spare).at(-1) ?? null);
+      if (lastFocused?.host === host) focused([...windows.values()].at(-1) ?? null);
       changed();
     });
     if (empty) return { host };
@@ -481,19 +477,17 @@ export function createTabs({
   // its events passed back; this app sends it only what the window's shell sends every tab. Its
   // title, icon and back and forward come from that app (`guest-tab`), and that app closing it
   // (`guest-close`), or going, closes it here.
-  // `arrive: 'swap'`: a Home chosen in place of the window's (switchHome), which shows only once its
-  // page has drawn, the one before staying until then, and doesn't rise in as home does.
-  async function createGuestTab(host, { app: guestApp, name: guestName = guestApp, url, open = null, gid: given = null, kind = null, arrive = null }) {
+  async function createGuestTab(host, { app: guestApp, name: guestName = guestApp, url, open = null, gid: given = null, kind = null }) {
     const tabKind = kind ?? (open ? 'document' : 'home');
     // An app's home with a module of its own is drawn by SmartDesktop's Home: the window's, if it
     // has one, showing it now.
     if (tabKind === 'home' && pages.home && await hasModule(url)) {
       const there = homeOf({ host });
-      if (there?.desktopHome && arrive !== 'swap') {
+      if (there?.desktopHome) {
         there.showHome(guestApp, given);
         return there;
       }
-      return createDesktopHome(host, { app: guestApp, gid: given, arrive });
+      return createDesktopHome(host, { app: guestApp, gid: given });
     }
     const guestApi = await (await fetch(`${url}/api`)).json();
     // A tab its app made already (`given`), or a new one asked of it.
@@ -507,12 +501,10 @@ export function createTabs({
         sandbox: true,
         // The tab's id as its app knows it (a prompt copied from its page names it).
         // (Opened with nothing to show, it's on its app's home.)
-        additionalArguments: [`--${guestApi.id}-window=${gid}`, `--${guestApi.id}-tab=${tabKind}`, ...(arrive ? [`--${guestApi.id}-arrive=${arrive}`] : [])],
+        additionalArguments: [`--${guestApi.id}-window=${gid}`, `--${guestApi.id}-tab=${tabKind}`],
       },
     });
-    // A Home to swap in is see-through until it draws, so the one it's laid over shows through
-    // rather than a blank frame (switchHome).
-    view.setBackgroundColor(arrive === 'swap' ? '#00000000' : colours().background);
+    view.setBackgroundColor(colours().background);
     const page = view.webContents;
     // Until its page has loaded, what its app sends it waits.
     let loaded = false;
@@ -524,8 +516,7 @@ export function createTabs({
       hosted: { app: guestApp, name: guestName, url, gid, api: guestApi, state: null, stop: () => controller.abort() } };
     windows.set(page.id, ctx);
     // One Home a window: another app's Home takes the place of the one there (SmartDesktop's
-    // windows); a document goes after Home. A Home to swap in (`arrive: 'swap'`) is a spare, loaded
-    // ahead and hidden, until switchHome places it.
+    // windows); a document goes after Home.
     const place = () => {
       if (!ctx.home) return host.tabs.push(ctx);
       const before = homeOf({ host });
@@ -543,9 +534,7 @@ export function createTabs({
         before.contents.close();
       });
     };
-    ctx.place = place;
-    ctx.spare = arrive === 'swap' && ctx.home;
-    if (!ctx.spare) place();
+    place();
     view.setVisible(false);
     host.win.contentView.addChildView(view);
     view.setBounds(tabBounds(host));
@@ -561,11 +550,6 @@ export function createTabs({
       return { action: 'deny' };
     });
     ctx.ready = new Promise((resolve) => page.once('did-finish-load', resolve));
-    // A spare is ready to swap in once its page has loaded and drawn its home (a moment for its list
-    // to come); shown, its first column fades in (column-browser.js).
-    ctx.drawn = ctx.ready.then(() => pause(200));
-    // (Resolving once the page has drawn its next frames: what's under it can go then.)
-    ctx.shown = () => page.executeJavaScript("window.dispatchEvent(new Event('smartdesktop-shown')); new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))").catch(() => {});
     ctx.ready.then(() => {
       loaded = true;
       for (const [channel, value] of waiting.splice(0)) page.send(channel, value);
@@ -579,7 +563,6 @@ export function createTabs({
         return sendTabs(ctx.host);
       }
       if (channel === 'guest-close') {
-        if (ctx.spare) return dropSpare(ctx);
         // Its app closing Home (Close Window, ⌘W, there) closes the window, as Home's close does.
         if (ctx.home) return ctx.host.win.close();
         closeTab(ctx);
@@ -601,14 +584,8 @@ export function createTabs({
 
   // Whether an app's guest server serves a home module (renderer/home-module.js), asked once.
   const modules = new Map(); // url → Promise<boolean>
-  const moduleKnown = new Map(); // url → boolean, once answered
   function hasModule(url) {
-    if (!modules.has(url)) {
-      modules.set(url, fetch(`${url}/page/home-module.js`).then((res) => res.ok).catch(() => false).then((has) => {
-        moduleKnown.set(url, has);
-        return has;
-      }));
-    }
+    if (!modules.has(url)) modules.set(url, fetch(`${url}/page/home-module.js`).then((res) => res.ok).catch(() => false));
     return modules.get(url);
   }
 
@@ -618,7 +595,7 @@ export function createTabs({
   // (`homeApp`); `hosted` is that app's connection, so the menu bar, focus and the tab's chat follow
   // it as for a guest. Each app it has drawn is connected (`homes`: a home tab made by that app, as a
   // guest's, its events passed on to the page).
-  function createDesktopHome(host, { app: first, gid = null, arrive = null }) {
+  function createDesktopHome(host, { app: first, gid = null }) {
     const id = `w-${randomUUID().slice(0, 4)}`;
     const view = new WebContentsView({
       webPreferences: {
@@ -626,7 +603,7 @@ export function createTabs({
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        additionalArguments: [`--smartdesktop-home-app=${first}`, ...(arrive ? [`--smartdesktop-home-arrive=${arrive}`] : [])],
+        additionalArguments: [`--smartdesktop-home-app=${first}`],
       },
     });
     view.setBackgroundColor(colours().background);
@@ -658,9 +635,7 @@ export function createTabs({
       before.view.setVisible(false);
       setTimeout(() => windows.has(before.contents.id) && retirePage(before));
     };
-    ctx.place = place;
-    ctx.spare = arrive === 'swap';
-    if (!ctx.spare) place();
+    place();
     view.setVisible(false);
     host.win.contentView.addChildView(view);
     view.setBounds(tabBounds(host));
@@ -670,8 +645,6 @@ export function createTabs({
       return { action: 'deny' };
     });
     ctx.ready = new Promise((resolve) => page.once('did-finish-load', resolve));
-    ctx.drawn = ctx.ready.then(() => pause(200));
-    ctx.shown = () => page.executeJavaScript("window.dispatchEvent(new Event('smartdesktop-shown'))").catch(() => {});
     ctx.ready.then(() => {
       loaded = true;
       for (const [channel, value] of waiting.splice(0)) page.send(channel, value);
@@ -728,7 +701,6 @@ export function createTabs({
     if (ctx.homeApp !== app) return;
     const other = [...ctx.settled.keys()][0] ?? (family?.others(appId) ?? []).find((entry) => entry.serving && entry.app !== app)?.app;
     if (other) return ctx.showHome(other);
-    if (ctx.spare) return dropSpare(ctx);
     closeTab(ctx);
   }
 
@@ -745,49 +717,13 @@ export function createTabs({
       .finally(() => (host.addingHome = false));
   }
 
-  // Another app's home as `host`'s Home, in place of the one there (home's selection box, see
-  // home-types.js): started first if it's installed but not running, which opens its home as it
-  // starts, in the window last used (this one, as the user chose it here).
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  // Every other app's home a window's Home could swap for, kept loaded and hidden (`host.spares`, by
-  // app), so choosing one in home's first column shows it at once, with nothing left to load (the
-  // user's choice, 2026-11-27: it was loaded as it was chosen, and showed late). Made as a home
-  // asks what it can show (home-types), and again after each swap; an app's goes when it does.
-  function warmHomes(host, current) {
-    if (!host?.win || host.win.isDestroyed() || !family) return;
-    host.spares ??= new Map();
-    const wanted = homeTypes({ packaged: electronApp.isPackaged, running: family.others(appId) ?? [], current });
-    for (const { app: other } of wanted) {
-      const entry = family.get(other);
-      if (other === current || host.spares.has(other) || !entry?.serving || !localServer(entry.url)) continue;
-      // (A desktop Home shows module homes itself.)
-      if (homeOf({ host })?.desktopHome) {
-        if (moduleKnown.get(entry.url) === true) continue;
-        if (!moduleKnown.has(entry.url)) {
-          hasModule(entry.url).then((has) => !has && warmHomes(host, current));
-          continue;
-        }
-      }
-      const made = createGuestTab(host, { app: entry.app, name: entry.name, url: entry.url, arrive: 'swap' })
-        .catch(() => null)
-        .then((ctx) => {
-          if (host.spares.get(other) !== made) return ctx && dropSpare(ctx);
-          if (!ctx || host.win.isDestroyed()) {
-            host.spares.delete(other);
-            return ctx && dropSpare(ctx);
-          }
-          host.spares.set(other, ctx);
-          return ctx;
-        });
-      host.spares.set(other, made);
-    }
-  }
   // A guest's connection to its app ended; a desktop Home's, every app's.
   function stopHosted(ctx) {
     if (ctx.desktopHome) for (const conn of ctx.settled.values()) conn.stop();
     else ctx.hosted?.stop();
   }
-  // A Home's page that another's took the place of (switchHome): gone, the tab staying.
+  // A Home's page that SmartDesktop's Home took the place of: gone, the tab staying.
   function retirePage(ctx) {
     windows.delete(ctx.contents.id);
     stopHosted(ctx);
@@ -795,15 +731,9 @@ export function createTabs({
     if (!ctx.host.win.isDestroyed()) ctx.host.win.contentView.removeChildView(ctx.view);
     if (!ctx.contents.isDestroyed()) ctx.contents.close();
   }
-  function dropSpare(ctx) {
-    const { host } = ctx;
-    for (const [app, one] of host.spares ?? []) if (one === ctx) host.spares.delete(app);
-    if (!windows.has(ctx.contents.id)) return;
-    disposeTab(ctx);
-    if (!host.win.isDestroyed()) host.win.contentView.removeChildView(ctx.view);
-    if (!ctx.contents.isDestroyed()) ctx.contents.close();
-  }
-
+  // Another app's home as `host`'s Home, in place of the one there (home's selection box, see
+  // home-types.js): started first if it's installed but not running, which opens its home as it
+  // starts, in the window last used (this one, as the user chose it here).
   async function switchHome(host, id) {
     if (!host?.win || host.win.isDestroyed()) return;
     const homeHere = () => {
@@ -821,52 +751,11 @@ export function createTabs({
       if (homeHere()) return activateTab(homeHere());
     }
     if (!localServer(entry.url)) throw new Error('Not an app of the family');
+    // SmartDesktop's Home shows it in place (its module); else its home opens as the window's Home,
+    // as any guest Home does, taking the place of the one there.
     const current = homeOf({ host });
     if (current?.desktopHome && await hasModule(entry.url)) return current.showHome(id);
-    const kept = await host.spares?.get(id);
-    host.spares?.delete(id);
-    const ctx = kept && windows.has(kept.contents.id) ? kept : await createGuestTab(host, { app: entry.app, name: entry.name, url: entry.url, arrive: 'swap' });
-    await ctx.drawn;
-    if (!windows.has(ctx.contents.id) || host.win.isDestroyed()) throw new Error('That app’s home went');
-    // The same tab, its page swapped (the user's choice, 2026-11-27: a new Home tab replacing the
-    // old one showed both for a moment): the new page takes the Home's id, place and showing, so the
-    // top bar, SmartDesktop's chats and the window see one tab throughout.
-    const old = homeOf({ host });
-    ctx.spare = false;
-    ctx.view.setBounds(tabBounds(host));
-    ctx.contents.send('full-screen', host.win.isFullScreen());
-    if (!old) {
-      ctx.place();
-      activateTab(ctx);
-    } else {
-      ctx.id = old.id;
-      ctx.history = { back: false, forward: false };
-      host.tabs[host.tabs.indexOf(old)] = ctx;
-      changed();
-      sendTabs(host);
-      if (host.active === old) {
-        host.active = ctx;
-        // Laid over the old page, which stays (its background in place, the user's choice) until
-        // the new one has drawn.
-        host.win.contentView.addChildView(ctx.view);
-        ctx.view.setVisible(true);
-        ctx.contents.send('tab-lines', host.lines ?? null);
-        if (lastFocused === old) focused(ctx);
-        if (host.win.isFocused()) ctx.contents.focus();
-        onActivate(ctx);
-        await Promise.race([ctx.shown(), pause(400)]);
-        ctx.view.setBackgroundColor(colours().background);
-        old.view.setVisible(false);
-      } else ctx.shown();
-      retirePage(old);
-      setTimeout(() => warmHomes(host, id), 400);
-      return;
-    }
-    changed();
-    sendTabs(host);
-    ctx.shown();
-    // The home it replaced, and any app started since, kept ready for the next swap.
-    setTimeout(() => warmHomes(host, id), 400);
+    activateTab(await createGuestTab(host, { app: entry.app, name: entry.name, url: entry.url }));
   }
 
   // A tab of another app's (`entry`: its family entry), opened by this app (SmartDesktop's New Tab):
@@ -1272,7 +1161,6 @@ export function createTabs({
   // showing it to close it.
   function closeTab(ctx, { replaced = false } = {}) {
     if (ctx.headless) return;
-    if (ctx.spare) return dropSpare(ctx);
     if (ctx.guest) {
       ctx.contents.send('guest-close', null);
       return removeGuest(ctx);
@@ -1301,7 +1189,7 @@ export function createTabs({
     if (!windows.has(ctx.contents.id)) return;
     windows.delete(ctx.contents.id);
     stopHosted(ctx);
-    if (lastFocused === ctx) focused(ctx.host.active !== ctx ? ctx.host.active : [...windows.values()].filter((t) => !t.spare).at(-1) ?? null);
+    if (lastFocused === ctx) focused(ctx.host.active !== ctx ? ctx.host.active : [...windows.values()].at(-1) ?? null);
     release(ctx);
     desktop().closed(ctx.id);
     changed();

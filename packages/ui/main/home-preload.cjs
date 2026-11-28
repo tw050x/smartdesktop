@@ -17,9 +17,8 @@ contextBridge.exposeInMainWorld('smartdesktopHome', {
   // A dropped file's place on this Mac, for an app's home that opens dropped files (SmartDoc's New
   // document card), as the family's preload gives each app's pages.
   pathForFile: (file) => webUtils.getPathForFile(file),
-  // The app whose home it opens on, and whether it's swapped in for a home that was there.
+  // The app whose home it opens on.
   first: argument('app') ?? null,
-  swapped: argument('arrive') === 'swap',
   // { app, name, gid, calls, events, module } (module null: the app has no home module).
   connect: (app, gid = null) => answer(ipcRenderer.invoke('home-connect', app, gid)),
   call: (app, channel, args) => answer(ipcRenderer.invoke('home-call', app, channel, args)),
