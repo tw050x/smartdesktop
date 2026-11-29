@@ -7,11 +7,21 @@
 // an old copy to the Bin; and opens the app. As @smartdesktop/ui's install-desktop.js does for an
 // app that finds SmartDesktop gone.
 //
-// `--headless` installs with no window, saying each step (for checking it). For testing, the
-// environment can move things: INSTALL_APP_RELEASES and INSTALL_DESKTOP_RELEASES
+// Older copies of the family's apps (the user's choice, 2026-11-29): those released before the family's
+// repo (before 0.26.0, or updating from an app's own old repo, tw050x/smartdoc…) can't update to the
+// family's releases, so the installer finds them (`findCopies`) and offers each a choice: replaced
+// by the new version or removed (to the Bin); none is kept (the user's choice: an installer run to
+// its end leaves no old copy). The app being installed and SmartDesktop are
+// always replaced, as the new app needs the new SmartDesktop. An old copy that's open is quit first.
+// Their data is in the user's Library, not the app, so it carries over.
+//
+// `--headless` installs with no window, saying each step (for checking it), old copies replaced.
+// For testing, the environment can move things: INSTALL_APP_RELEASES and INSTALL_DESKTOP_RELEASES
 // (`owner/repo:tag prefix`), INSTALL_DIR, INSTALL_TEAM (an unsigned build has no team of its own),
-// INSTALL_OPEN=0 (don't open the app after) and INSTALL_DESKTOP=1 (SmartDesktop
-// too, even if it's installed).
+// INSTALL_OPEN=0 (don't open the app after), INSTALL_DESKTOP=1 (SmartDesktop too, even if it's
+// installed), INSTALL_LOOK_IN (folders, `:` between, to look for old copies in instead of the
+// Applications folders and Launch Services) and INSTALL_OLD (replace or remove: what
+// --headless does with old copies of the other apps).
 import AppKit
 import CryptoKit
 import Foundation
@@ -47,6 +57,68 @@ struct Release: Decodable {
   let assets: [Asset]
 }
 
+// The family's apps, by id and name (each bundle id com.tw050x.<id>).
+let FAMILY: [(id: String, name: String)] = [
+  ("smartdoc", "SmartDoc"), ("smartspec", "SmartSpec"), ("smartplan", "SmartPlan"), ("smartprep", "SmartPrep"),
+  ("smartad", "SmartAd"), ("smartstudio", "SmartStudio"), ("smartdesktop", "SmartDesktop"),
+]
+
+// The first version released from the family's repo: anything older updates from somewhere else.
+let FIRST_FAMILY_VERSION = [0, 26, 0]
+
+// A copy of one of the family's apps from before its releases moved, found on this Mac.
+struct OldCopy: Identifiable {
+  enum Choice: Hashable { case replace, remove }
+  var id: String { url.path }
+  let app: String
+  let name: String
+  let version: String
+  let url: URL
+  var choice: Choice = .replace
+  // From before the family's releases (findCopies also gives current ones, for the Introduction).
+  var old = true
+  // The app being installed and SmartDesktop are always replaced.
+  var fixed = false
+  var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.tw050x.\(app)").filter { $0.bundleURL?.standardizedFileURL.path == url.standardizedFileURL.path }.isEmpty }
+}
+
+// Whether an installed app (its bundle) is from before the family's releases: older than 0.26.0, or
+// updating from a repo other than tw050x/smartdesktop (its app-update.yml, electron-updater's).
+func isOld(_ bundle: URL) -> (old: Bool, version: String) {
+  let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
+  let version = info["CFBundleShortVersionString"] as? String ?? "?"
+  let parts = (version.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 } + [0, 0, 0]).prefix(3)
+  let older = parts.lexicographicallyPrecedes(FIRST_FAMILY_VERSION)
+  var elsewhere = false
+  if let feed = try? String(contentsOf: bundle.appendingPathComponent("Contents/Resources/app-update.yml"), encoding: .utf8) {
+    let value = { (key: String) in feed.split(separator: "\n").first { $0.hasPrefix("\(key):") }.map { $0.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces) } }
+    if let owner = value("owner"), let repo = value("repo") { elsewhere = "\(owner)/\(repo)" != "tw050x/smartdesktop" }
+  }
+  return (older || elsewhere, version)
+}
+
+// Every copy of the family's apps on this Mac, old or not: in the Applications folders, and wherever Launch
+// Services knows of one (not in the Bin or on a disk image). INSTALL_LOOK_IN replaces both, for testing.
+func findCopies() -> [OldCopy] {
+  let manager = FileManager.default
+  let home = manager.homeDirectoryForCurrentUser
+  let given = ProcessInfo.processInfo.environment["INSTALL_LOOK_IN"]?.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
+  var found: [OldCopy] = []
+  var seen = Set<String>()
+  for (id, name) in FAMILY {
+    var places = (given ?? [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]).map { $0.appendingPathComponent("\(name).app") }
+    if given == nil { places += NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.tw050x.\(id)") }
+    for place in places {
+      let path = place.standardizedFileURL.resolvingSymlinksInPath().path
+      if seen.contains(path) || path.contains("/.Trash/") || path.hasPrefix("/Volumes/") || !manager.fileExists(atPath: path) { continue }
+      seen.insert(path)
+      let (old, version) = isOld(URL(fileURLWithPath: path))
+      found.append(OldCopy(app: id, name: name, version: version, url: URL(fileURLWithPath: path), old: old))
+    }
+  }
+  return found
+}
+
 // The installing: what's happening, as the window shows it.
 // One app being installed, as the Installation step lists it.
 struct Item: Identifiable {
@@ -65,6 +137,11 @@ final class Installation: ObservableObject {
   @Published var running = false
   @Published var finished = false
   @Published var items: [Item] = []
+  // Older copies found, each with what's to be done with it.
+  @Published var oldCopies: [OldCopy] = []
+  // Every copy of the family's apps found on this Mac, for the Introduction.
+  var installed: [OldCopy] = []
+  @Published var removed: [String] = [] // the names of those removed, for the Summary
   // Where it goes: /Applications, for everyone on this Mac, or ~/Applications, just for this user.
   @Published var forEveryone = FileManager.default.isWritableFile(atPath: "/Applications")
   var installedApp: URL?
@@ -78,7 +155,46 @@ final class Installation: ObservableObject {
     let info = Bundle.main.infoDictionary ?? [:]
     app = environment["INSTALL_APP"] ?? (info["SmartDesktopApp"] as? String) ?? "smartdoc"
     name = environment["INSTALL_APP_NAME"] ?? (info["SmartDesktopAppName"] as? String) ?? "SmartDoc"
-    items = [Item(id: app, name: name)] + (desktopInstalled && environment["INSTALL_DESKTOP"] != "1" ? [] : [Item(id: "smartdesktop", name: "SmartDesktop")])
+    let headlessChoice: OldCopy.Choice = environment["INSTALL_OLD"] == "remove" ? .remove : .replace
+    installed = findCopies()
+    oldCopies = installed.filter(\.old).map { copy in
+      var copy = copy
+      copy.fixed = copy.app == app || copy.app == "smartdesktop"
+      if !copy.fixed { copy.choice = headlessChoice }
+      return copy
+    }
+    plan()
+  }
+
+  // What's installed, from the choices made: the app, the old copies being replaced, and SmartDesktop
+  // unless a current copy is installed. (Before installing only: a row once installed stays.)
+  func plan() {
+    if running || finished { return }
+    var ids = [app]
+    for copy in oldCopies where copy.choice == .replace && copy.app != "smartdesktop" && !ids.contains(copy.app) { ids.append(copy.app) }
+    if !desktopInstalled || environment["INSTALL_DESKTOP"] == "1" { ids.append("smartdesktop") }
+    items = ids.map { id in
+      items.first { $0.id == id } ?? Item(id: id, name: FAMILY.first { $0.id == id }?.name ?? (id == app ? name : id))
+    }
+  }
+
+  func choose(_ choice: OldCopy.Choice, for copy: OldCopy) {
+    guard let index = oldCopies.firstIndex(where: { $0.id == copy.id }), !oldCopies[index].fixed else { return }
+    oldCopies[index].choice = choice
+    plan()
+  }
+
+  // Quits an old copy if it's open, then puts it in the Bin.
+  func takeAway(_ copy: OldCopy) async throws {
+    let open = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tw050x.\(copy.app)").filter { $0.bundleURL?.standardizedFileURL.path == copy.url.standardizedFileURL.path }
+    if !open.isEmpty {
+      show("Quitting the old \(copy.name)")
+      open.forEach { $0.terminate() }
+      for _ in 0..<100 where open.contains(where: { !$0.isTerminated }) { try await Task.sleep(nanoseconds: 100_000_000) }
+      if open.contains(where: { !$0.isTerminated }) { throw InstallFailure("The old \(copy.name) didn’t quit: quit it, then try again") }
+    }
+    if FileManager.default.fileExists(atPath: copy.url.path) { try FileManager.default.trashItem(at: copy.url, resultingItemURL: nil) }
+    say("Moved the old \(copy.name) (\(copy.version)) at \(copy.url.path) to the Bin")
   }
 
   var canInstallForEveryone: Bool { FileManager.default.isWritableFile(atPath: "/Applications") }
@@ -95,9 +211,10 @@ final class Installation: ObservableObject {
     return forEveryone && canInstallForEveryone ? URL(fileURLWithPath: "/Applications") : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
   }
 
+  // A current SmartDesktop is installed (an old one is replaced).
   var desktopInstalled: Bool {
     let places = ["/Applications/SmartDesktop.app", FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/SmartDesktop.app").path, installDir.appendingPathComponent("SmartDesktop.app").path]
-    return places.contains { FileManager.default.fileExists(atPath: $0) }
+    return places.contains { FileManager.default.fileExists(atPath: $0) && !isOld(URL(fileURLWithPath: $0)).old }
   }
 
   // Installs each item in turn (those already installed left as they are), each one's progress on
@@ -116,6 +233,11 @@ final class Installation: ObservableObject {
         items[index].state = .installed
         items[index].fraction = nil
         if item.id == app { installedApp = path }
+      }
+      // The old copies to remove, once everything's in (an old SmartDesktop beside a current one too).
+      for copy in oldCopies where (copy.choice == .remove || (copy.choice == .replace && !items.contains { $0.id == copy.app })) && FileManager.default.fileExists(atPath: copy.url.path) {
+        try await takeAway(copy)
+        removed.append(copy.name)
       }
       if !items.contains(where: { $0.id == "smartdesktop" }) { say("SmartDesktop is installed already") }
       finished = true
@@ -208,6 +330,8 @@ final class Installation: ObservableObject {
     let theirs = try teamOf(bundle)
     guard theirs == team else { throw InstallFailure("\(appName) is signed by \(theirs), not \(team), so it wasn’t installed") }
 
+    // Its old copies go now the new one's ready, wherever they are.
+    for copy in oldCopies where copy.app == appId && copy.choice == .replace { try await takeAway(copy) }
     show("Installing \(appName)")
     let dir = installDir
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -276,8 +400,8 @@ final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unchecked S
 // A wizard, as a Mac installer is (the user's choice): its steps listed down the left, the current
 // one marked; each step's page on the right; Go Back and Continue along the bottom.
 enum Step: Int, CaseIterable {
-  case introduction, destination, installation, summary
-  var title: String { ["Introduction", "Destination", "Installation", "Summary"][rawValue] }
+  case introduction, older, destination, installation, summary
+  var title: String { ["Introduction", "Older Versions", "Destination", "Installation", "Summary"][rawValue] }
 }
 
 struct InstallerView: View {
@@ -289,7 +413,7 @@ struct InstallerView: View {
       HStack(alignment: .top, spacing: 0) {
         // The steps.
         VStack(alignment: .leading, spacing: 10) {
-          ForEach(Step.allCases, id: \.self) { one in
+          ForEach(steps, id: \.self) { one in
             HStack(spacing: 8) {
               Circle()
                 .fill(one == step ? Color.accentColor : one.rawValue < step.rawValue ? Color.secondary : Color.secondary.opacity(0.3))
@@ -306,7 +430,7 @@ struct InstallerView: View {
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.5))
         Divider()
-        // The step's page.
+        // The step's page, with no scrolling (the user's choice): each is short enough to fit.
         VStack(alignment: .leading, spacing: 14) {
           page
           Spacer(minLength: 0)
@@ -317,27 +441,50 @@ struct InstallerView: View {
       Divider()
       buttons.padding(.horizontal, 20).padding(.vertical, 14)
     }
-    .frame(width: 640, height: 420)
+    .frame(width: 640, height: 460)
+  }
+
+  // The steps there are: Older Versions only when there are old copies.
+  var steps: [Step] { Step.allCases.filter { $0 != .older || !installation.oldCopies.isEmpty } }
+
+  func stepped(_ by: Int) -> Step {
+    let index = steps.firstIndex(of: step) ?? 0
+    return steps[max(0, min(steps.count - 1, index + by))]
   }
 
   @ViewBuilder var page: some View {
     switch step {
+    case .older:
+      Text("Older versions").font(.title2).fontWeight(.semibold)
+      Text("These can’t update themselves any more, so each is replaced with the new version or removed. Your documents and settings are kept.")
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(installation.oldCopies) { copy in older(copy) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
     case .introduction:
       Text("Welcome to \(installation.name)").font(.title2).fontWeight(.semibold)
       Text("\(installation.name) opens in SmartDesktop, which holds the windows and the AI chat for all your apps.")
         .fixedSize(horizontal: false, vertical: true)
-      Text("This installs:").padding(.top, 4)
-      VStack(alignment: .leading, spacing: 6) {
-        ForEach(installation.items) { item in
-          Label(item.name, systemImage: "app.badge").labelStyle(.titleAndIcon)
+      Text("Applications already installed").fontWeight(.medium).padding(.top, 4)
+      if installation.installed.isEmpty {
+        Text("None of the apps are on this Mac yet.").foregroundStyle(.secondary)
+      } else {
+        VStack(alignment: .leading, spacing: 6) {
+          ForEach(installation.installed) { copy in
+            // An old one's mark at the right, a dotted line leading to it (the user's choice).
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+              Label("\(copy.name) \(copy.version)", systemImage: "app.badge").labelStyle(.titleAndIcon).fixedSize()
+              if copy.old {
+                Dots().frame(height: 1).alignmentGuide(.firstTextBaseline) { _ in 0.5 } // (its line on the baseline)
+                Text("Older version").font(.caption).foregroundStyle(.orange).fixedSize()
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
         }
       }
-      if installation.items.count == 1 {
-        Text("SmartDesktop is installed already, so only \(installation.name) is added.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      }
-      Text("Each is downloaded from its latest release and checked to be genuine before it’s installed. After that they keep themselves up to date.")
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
     case .destination:
       Text("Where to install").font(.title2).fontWeight(.semibold)
       Picker("", selection: $installation.forEveryone) {
@@ -362,6 +509,31 @@ struct InstallerView: View {
       Text("\(installation.name) is installed").font(.title2).fontWeight(.semibold)
       Text("Open it to start. It opens in SmartDesktop, with your AI chat beside it.")
         .fixedSize(horizontal: false, vertical: true)
+      let others = installation.items.filter { $0.id != installation.app }.map(\.name)
+      if !others.isEmpty {
+        Text("Also installed: \(others.joined(separator: ", ")).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      if !installation.removed.isEmpty {
+        Text("Moved to the Bin: the old \(installation.removed.joined(separator: ", ")).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  // An old copy's row: its name and version, and what's to be done with it.
+  func older(_ copy: OldCopy) -> some View {
+    // (One line each, so seven fit with no scrolling.)
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Text("\(copy.name) \(copy.version)").fontWeight(.medium).fixedSize()
+      if copy.running { Text("Open: it’s quit first").font(.caption).foregroundStyle(.secondary) }
+      Spacer(minLength: 8)
+      // (The app being installed and SmartDesktop: Replace, in the same menu, which can't be changed.)
+      Picker("", selection: Binding(get: { copy.choice }, set: { installation.choose($0, for: copy) })) {
+        Text("Replace").tag(OldCopy.Choice.replace)
+        Text("Remove").tag(OldCopy.Choice.remove)
+      }
+      .labelsHidden()
+      .fixedSize()
+      .disabled(copy.fixed || installation.running || installation.finished)
     }
   }
 
@@ -398,7 +570,7 @@ struct InstallerView: View {
       } else {
         Button("Cancel") { NSApp.terminate(nil) }.keyboardShortcut(.cancelAction).disabled(installation.running)
         Spacer()
-        Button("Go Back") { step = Step(rawValue: step.rawValue - 1) ?? .introduction }
+        Button("Go Back") { step = stepped(-1) }
           .disabled(step == .introduction || installation.running || installation.finished)
         Button(continueLabel) { advance() }
           .keyboardShortcut(.defaultAction)
@@ -417,13 +589,26 @@ struct InstallerView: View {
 
   func advance() {
     switch step {
-    case .introduction: step = .destination
+    case .introduction, .older: step = stepped(1)
     case .destination:
       step = .installation
       Task { await installation.install() }
     case .installation:
       if installation.finished { step = .summary } else { Task { await installation.install() } }
     case .summary: break
+    }
+  }
+}
+
+// A dotted line across the room it's given, in the text's colour, faint (white in dark mode).
+struct Dots: View {
+  var body: some View {
+    GeometryReader { box in
+      Path { line in
+        line.move(to: CGPoint(x: 0, y: 0.5))
+        line.addLine(to: CGPoint(x: box.size.width, y: 0.5))
+      }
+      .stroke(Color.primary.opacity(0.45), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [1, 4]))
     }
   }
 }
