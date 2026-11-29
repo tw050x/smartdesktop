@@ -1,40 +1,6 @@
 // The window's markup, put in an empty body before starting the interface (see app-shell.js).
-export const APP_MARKUP = `
-<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
-     (tabs.html); only the website's demo draws it here. -->
-<header class="top-bar tab-strip" id="tab-strip" hidden></header>
-<!-- The schematic's toolbar, across the top of the content: its mode and, in Design, the focus: what
-     the AI's work is for (see schemas.js), its drafts, and the view. Shown with a schematic open. -->
-<header class="top-bar toolbar">
-  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
-       (server-status.js) keeps it up to date. -->
-  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
-    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
-  </button>
-  <nav class="breadcrumb" id="breadcrumb" aria-label="Schematic"></nav>
-  <!-- The drafts of the schematic showing, centred in the toolbar (see schemas.js). -->
-  <div class="draft-nav" id="draft-nav" role="group" aria-label="Drafts" hidden></div>
-  <div class="top-bar-end">
-    <!-- Focus | Overview, for a schematic in Design (see schemas.js). -->
-    <div class="view-switch" id="view-switch" role="group" aria-label="View" hidden>
-      <button type="button" data-view="focus">Focus</button>
-      <button type="button" data-view="overview">Overview</button>
-    </div>
-  </div>
-</header>
-
-<!-- The modes to switch between, opened from the toolbar (see mode-switcher.js). -->
-<div class="tool-card" id="mode-card" role="menu" aria-label="Modes" hidden></div>
-<!-- Everything in the schematic, to focus on, opened from the toolbar (see schemas.js). -->
-<div class="tool-card focus-menu" id="focus-menu" role="menu" aria-label="Focus" hidden></div>
-
-<!-- A schematic's tab before its schematic opens (an AI's, say): it never shows home. -->
-<div class="tab-waiting" id="tab-waiting"><p>Opening a schematic…</p></div>
-<main class="content" id="content"></main>
-<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in schemas.js). -->
-<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
-
-
+// The status panel (server-status.js), also drawn over SmartDesktop's Home by the home module.
+export const STATUS_MARKUP = `
 <!-- SmartDesktop and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
@@ -117,6 +83,45 @@ export const APP_MARKUP = `
 </aside>
 
 <div class="mcp-resizer" id="mcp-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the panel" aria-controls="mcp-card"></div>
+`;
+
+export const APP_MARKUP = `
+<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
+     (tabs.html); only the website's demo draws it here. -->
+<header class="top-bar tab-strip" id="tab-strip" hidden></header>
+<!-- The schematic's toolbar, across the top of the content: its mode and, in Design, the focus: what
+     the AI's work is for (see schemas.js), its drafts, and the view. Shown with a schematic open. -->
+<header class="top-bar toolbar">
+  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
+       (server-status.js) keeps it up to date. -->
+  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
+    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
+  </button>
+  <nav class="breadcrumb" id="breadcrumb" aria-label="Schematic"></nav>
+  <!-- The drafts of the schematic showing, centred in the toolbar (see schemas.js). -->
+  <div class="draft-nav" id="draft-nav" role="group" aria-label="Drafts" hidden></div>
+  <div class="top-bar-end">
+    <!-- Focus | Overview, for a schematic in Design (see schemas.js). -->
+    <div class="view-switch" id="view-switch" role="group" aria-label="View" hidden>
+      <button type="button" data-view="focus">Focus</button>
+      <button type="button" data-view="overview">Overview</button>
+    </div>
+  </div>
+</header>
+
+<!-- The modes to switch between, opened from the toolbar (see mode-switcher.js). -->
+<div class="tool-card" id="mode-card" role="menu" aria-label="Modes" hidden></div>
+<!-- Everything in the schematic, to focus on, opened from the toolbar (see schemas.js). -->
+<div class="tool-card focus-menu" id="focus-menu" role="menu" aria-label="Focus" hidden></div>
+
+<!-- A schematic's tab before its schematic opens (an AI's, say): it never shows home. -->
+<div class="tab-waiting" id="tab-waiting"><p>Opening a schematic…</p></div>
+<main class="content" id="content"></main>
+<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in schemas.js). -->
+<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
+
+
+${STATUS_MARKUP}
 
 <!-- Settings, opened from the SmartSpec menu (see settings.js). -->
 <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title" tabindex="-1">

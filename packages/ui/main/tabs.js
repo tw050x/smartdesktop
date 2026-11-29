@@ -183,6 +183,8 @@ export function createTabs({
       return homeTypes({ packaged: electronApp.isPackaged, running: family?.others(appId) ?? [], current: app });
     }
     if (channel === 'go-home') return activateTab(ctx);
+    // Its status panel, whose top this window's top bar draws (as a guest's: see guest-call).
+    if (channel === 'status-panel') return setStatusPanel(ctx, args?.[0]);
     const conn = await ctx.homes.get(app);
     if (!conn) throw new Error('That app isn’t open');
     const result = decode(await post(`${conn.url}/tabs/${conn.gid}/call`, { channel, args: encode(args) }).catch(() => ({ ok: false, error: `${conn.name} can’t be reached` })));

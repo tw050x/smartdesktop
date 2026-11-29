@@ -12,8 +12,15 @@ export function startDesktopHome(bridge) {
   // Every scrolling area of the homes rubber banded at its ends, as the chat's (rubber-band.js).
   rubberBandAll();
   const listeners = new Map(); // `<app>/<channel>` → Set of callbacks
-  bridge.onEvent(({ app, channel, value }) => {
+  const emit = (app, channel, value) => {
     for (const callback of listeners.get(`${app}/${channel}`) ?? []) callback(value);
+  };
+  bridge.onEvent(({ app, channel, value }) => emit(app, channel, value));
+  // The window's own, to the home showing (its tab lines kept, for a home shown later).
+  let lines = null;
+  bridge.onShell?.(({ channel, value }) => {
+    if (channel === 'tab-lines') lines = value;
+    if (current) emit(current.app, channel, value);
   });
 
   // Each app's connection and module, once asked for (module null: an app with no home module).
@@ -94,6 +101,7 @@ export function startDesktopHome(bridge) {
       before.el.remove();
     }
     bridge.showing(app);
+    emit(app, 'tab-lines', lines);
     if (swap) window.dispatchEvent(new Event('smartdesktop-shown'));
   }
 

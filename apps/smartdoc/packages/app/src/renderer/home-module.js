@@ -5,6 +5,7 @@
 // SmartDesktop) is its index.html, as before. (Dropping a PDF on home to open it needs the file's
 // place on this Mac, which only a page of SmartDoc's own has.)
 import css from './styles.css?inline';
+import { STATUS_MARKUP } from './app-markup.js';
 import { homeModule } from '@smartdesktop/ui/renderer/home-module.js';
 import { createIconPicker } from '@smartdesktop/ui/renderer/icon-picker.js';
 import { createHome } from './home.js';
@@ -25,6 +26,7 @@ const VARIATION_CARD = `
 
 export const { mount } = homeModule({
   css,
+  status: { markup: STATUS_MARKUP, name: 'SmartDoc', kind: 'smartdoc', askFor: 'review your document' },
   start(body, api, { layer }) {
     // (The page's own home sits in its empty state, laid over where a document's pages would be.)
     const empty = Object.assign(document.createElement('div'), { className: 'empty-state' });

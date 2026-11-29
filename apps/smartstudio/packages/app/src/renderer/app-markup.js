@@ -1,27 +1,6 @@
 // The window's markup, put in an empty body before starting the interface (see app-shell.js).
-export const APP_MARKUP = `
-<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
-     (tabs.html); only the website's demo draws it here. -->
-<header class="top-bar tab-strip" id="tab-strip" hidden></header>
-<!-- A project's toolbar, across the top of its project: what the project is for, at its start (see
-     studio.js). Shown with a project open. -->
-<header class="top-bar toolbar">
-  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
-       (server-status.js) keeps it up to date. -->
-  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
-    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
-  </button>
-  <div class="project-goal" id="project-goal"></div>
-</header>
-
-<!-- A project's tab before its project opens (an AI's, say): it never shows home. -->
-<div class="tab-waiting" id="tab-waiting"><p>Opening a project…</p></div>
-<!-- Home, or a project (see studio.js). -->
-<main class="content" id="content"></main>
-<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in studio.js). -->
-<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
-
-
+// The status panel (server-status.js), also drawn over SmartDesktop's Home by the home module.
+export const STATUS_MARKUP = `
 <!-- SmartDesktop and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
@@ -104,6 +83,32 @@ export const APP_MARKUP = `
 </aside>
 
 <div class="mcp-resizer" id="mcp-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the panel" aria-controls="mcp-card"></div>
+`;
+
+export const APP_MARKUP = `
+<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
+     (tabs.html); only the website's demo draws it here. -->
+<header class="top-bar tab-strip" id="tab-strip" hidden></header>
+<!-- A project's toolbar, across the top of its project: what the project is for, at its start (see
+     studio.js). Shown with a project open. -->
+<header class="top-bar toolbar">
+  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
+       (server-status.js) keeps it up to date. -->
+  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
+    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
+  </button>
+  <div class="project-goal" id="project-goal"></div>
+</header>
+
+<!-- A project's tab before its project opens (an AI's, say): it never shows home. -->
+<div class="tab-waiting" id="tab-waiting"><p>Opening a project…</p></div>
+<!-- Home, or a project (see studio.js). -->
+<main class="content" id="content"></main>
+<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in studio.js). -->
+<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
+
+
+${STATUS_MARKUP}
 
 <!-- Settings, opened from the SmartStudio menu (see settings.js). -->
 <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title" tabindex="-1">

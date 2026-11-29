@@ -1,38 +1,6 @@
 // The window's markup, put in an empty body before starting the interface (see app-shell.js).
-export const APP_MARKUP = `
-<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
-     (tabs.html); only the website's demo draws it here. -->
-<header class="top-bar tab-strip" id="tab-strip" hidden></header>
-<!-- An ad's toolbar, across the top of the content: its drafts (see draft-picker.js), and at its end
-     the ad's sizes, filled by the ad's own view (ad-view.js). Shown with an ad open. -->
-<header class="top-bar toolbar">
-  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
-       (server-status.js) keeps it up to date. -->
-  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
-    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
-  </button>
-  <!-- The drafts of the ad showing (see draft-picker.js). -->
-  <div class="draft-nav" id="draft-nav" role="group" aria-label="Drafts" hidden></div>
-  <div class="top-bar-end">
-    <!-- The sizes the ad is laid out at, to choose which shows (ad-view.js fills it). -->
-    <div class="ad-sizes" id="ad-sizes" role="group" aria-label="Sizes"></div>
-  </div>
-</header>
-
-<!-- An ad's tab before its ad opens (an AI's, say): it never shows home. -->
-<div class="tab-waiting" id="tab-waiting"><p>Opening an ad…</p></div>
-<!-- Home (see ads.js). -->
-<main class="content" id="content"></main>
-<!-- An ad: the stage it's drawn on, filling the middle, and under it the strip for its timeline
-     (see ad-view.js). -->
-<main class="ad-view" id="ad-view" hidden>
-  <div class="ad-stage" id="ad-stage"></div>
-  <div class="ad-timeline" id="ad-timeline"></div>
-</main>
-<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in ads.js). -->
-<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
-
-
+// The status panel (server-status.js), also drawn over SmartDesktop's Home by the home module.
+export const STATUS_MARKUP = `
 <!-- SmartDesktop and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
@@ -115,6 +83,43 @@ export const APP_MARKUP = `
 </aside>
 
 <div class="mcp-resizer" id="mcp-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the panel" aria-controls="mcp-card"></div>
+`;
+
+export const APP_MARKUP = `
+<!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
+     (tabs.html); only the website's demo draws it here. -->
+<header class="top-bar tab-strip" id="tab-strip" hidden></header>
+<!-- An ad's toolbar, across the top of the content: its drafts (see draft-picker.js), and at its end
+     the ad's sizes, filled by the ad's own view (ad-view.js). Shown with an ad open. -->
+<header class="top-bar toolbar">
+  <!-- The app's status, which the window's top bar shows: kept here, hidden, as the status panel
+       (server-status.js) keeps it up to date. -->
+  <button class="server-pill" id="server-pill" hidden type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcp-card">
+    <span class="server-dot" aria-hidden="true"></span><span class="server-pill-labels"><span id="server-pill-label">Starting…</span><span id="server-pill-ai" hidden></span></span>
+  </button>
+  <!-- The drafts of the ad showing (see draft-picker.js). -->
+  <div class="draft-nav" id="draft-nav" role="group" aria-label="Drafts" hidden></div>
+  <div class="top-bar-end">
+    <!-- The sizes the ad is laid out at, to choose which shows (ad-view.js fills it). -->
+    <div class="ad-sizes" id="ad-sizes" role="group" aria-label="Sizes"></div>
+  </div>
+</header>
+
+<!-- An ad's tab before its ad opens (an AI's, say): it never shows home. -->
+<div class="tab-waiting" id="tab-waiting"><p>Opening an ad…</p></div>
+<!-- Home (see ads.js). -->
+<main class="content" id="content"></main>
+<!-- An ad: the stage it's drawn on, filling the middle, and under it the strip for its timeline
+     (see ad-view.js). -->
+<main class="ad-view" id="ad-view" hidden>
+  <div class="ad-stage" id="ad-stage"></div>
+  <div class="ad-timeline" id="ad-timeline"></div>
+</main>
+<!-- The actions bar: what there is to decide about this view, with its buttons, or a sentence on what's going on (see showBar in ads.js). -->
+<footer class="review-bar" id="review-bar" aria-label="About this view" hidden></footer>
+
+
+${STATUS_MARKUP}
 
 <!-- Settings, opened from the SmartAd menu (see settings.js). -->
 <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title" tabindex="-1">

@@ -14,19 +14,27 @@ const DELAY = 450;
 const WARM = 400; // how long after one closes the next opens at once
 const GAP = 6;
 
-export function installTooltips(root = document, { present = null } = {}) {
+//
+// `root`: where it listens (the page, or a home module's shadow root in SmartDesktop's Home);
+// `layer`: where the card goes (in the shadow root too, so the app's own styles draw it). `stop()`
+// lets go of what it set up.
+export function installTooltips(root = document, { present = null, layer = document.body } = {}) {
   const tip = document.createElement('div');
   tip.className = 'tooltip';
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
-  document.body.append(tip);
+  layer.append(tip);
+  const listening = new AbortController();
+  const { signal } = listening;
+  // (What's under the pointer, inside a shadow root too: a page's listener hears its host.)
+  const origin = (event) => event.composedPath?.()[0] ?? event.target;
   let target = null;
   let timer = null;
   let closedAt = 0;
 
   // The element with something to say under the pointer, and what it says.
   function tipOf(node) {
-    for (let el = node instanceof Element ? node : node?.parentElement; el && el !== document.body; el = el.parentElement) {
+    for (let el = node instanceof Element ? node : node?.parentElement; el && el !== document.body && el !== layer; el = el.parentElement) {
       // Somewhere that shows something else on hover instead (the top bar's tabs: tab-strip.js).
       if (el.hasAttribute('data-no-tip')) return null;
       if (el.hasAttribute('title')) {
@@ -76,7 +84,7 @@ export function installTooltips(root = document, { present = null } = {}) {
   }
 
   root.addEventListener('pointerover', (event) => {
-    const next = tipOf(event.target);
+    const next = tipOf(origin(event));
     if (next?.el === target?.el) {
       if (next && next.text !== target.text) {
         target = next;
@@ -89,20 +97,27 @@ export function installTooltips(root = document, { present = null } = {}) {
     if (!next) return;
     target = next;
     timer = setTimeout(show, warm ? 0 : DELAY);
-  });
+  }, { signal });
   // Out of the window altogether.
   root.addEventListener('pointerout', (event) => {
     if (!event.relatedTarget) hide();
-  });
+  }, { signal });
   // Pressing, typing, scrolling or the window losing focus puts it away.
-  for (const type of ['pointerdown', 'keydown', 'wheel']) root.addEventListener(type, hide, { capture: true, passive: true });
-  addEventListener('blur', hide);
-  addEventListener('scroll', hide, true);
+  for (const type of ['pointerdown', 'keydown', 'wheel']) root.addEventListener(type, hide, { capture: true, passive: true, signal });
+  addEventListener('blur', hide, { signal });
+  addEventListener('scroll', hide, { capture: true, signal });
+  // (A scroll in a shadow root doesn't reach the window.)
+  if (root !== document) root.addEventListener('scroll', hide, { capture: true, passive: true, signal });
   // The top bar's, drawn here (see above); `hide` puts away whichever shows.
   return {
     showAt: (text, box, { plain = false } = {}) => showAt(text, box, { strip: !plain }),
     hide: () => {
       tip.hidden = true;
+    },
+    stop: () => {
+      hide();
+      listening.abort();
+      tip.remove();
     },
   };
 }

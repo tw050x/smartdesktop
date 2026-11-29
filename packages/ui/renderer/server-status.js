@@ -23,7 +23,17 @@ const STATES = { starting: 'Starting…', running: 'Running', off: 'Not running'
 
 // `name` is the app's ("SmartSpec"), `kind` the id its server answers /whoami with ("smartspec"),
 // and `askFor` what to ask Claude for once it's connected ("design something in SmartSpec").
-export function createServerStatus({ api, name, kind, askFor }) {
+//
+// `root`: where its markup is (the page, or a home module's shadow root in SmartDesktop's Home);
+// `body`: what its classes go on (mcp-open…, the page's body, or the home's own element); `vars`:
+// what its width goes on. `stop()` lets go of what it set up on the page.
+export function createServerStatus({ api, name, kind, askFor, root = document, body = document.body, vars = document.documentElement }) {
+  const byId = (id) => root.getElementById(id);
+  const focused = () => root.activeElement ?? null;
+  // (What was pressed, inside a shadow root too.)
+  const pressed = (event) => event.composedPath?.()[0] ?? event.target;
+  const listening = new AbortController();
+  const { signal } = listening;
   // The pill's tooltip, saying what it's about.
   const TITLES = { starting: `${name} is starting`, setup: `${name}’s server is running, but SmartDesktop, which runs the AI chat, isn’t installed`, off: `${name}’s server isn’t running` };
 
@@ -51,18 +61,18 @@ export function createServerStatus({ api, name, kind, askFor }) {
     unreadable: { text: `Claude Desktop’s settings file isn’t in a form ${name} can safely change. Add ${name} yourself, below.` },
   };
 
-  const pill = document.getElementById('server-pill');
-  const label = document.getElementById('server-pill-label');
-  const mask = document.getElementById('mcp-mask');
-  const card = document.getElementById('mcp-card');
-  const stateEl = document.getElementById('server-state');
-  const urlEl = document.getElementById('server-url');
-  const off = document.getElementById('server-off');
-  const offText = document.getElementById('server-off-text');
-  const retry = document.getElementById('server-retry');
-  const aiLabel = document.getElementById('server-pill-ai');
-  const release = document.getElementById('ai-release');
-  const releaseText = document.getElementById('ai-release-text');
+  const pill = byId('server-pill');
+  const label = byId('server-pill-label');
+  const mask = byId('mcp-mask');
+  const card = byId('mcp-card');
+  const stateEl = byId('server-state');
+  const urlEl = byId('server-url');
+  const off = byId('server-off');
+  const offText = byId('server-off-text');
+  const retry = byId('server-retry');
+  const aiLabel = byId('server-pill-ai');
+  const release = byId('ai-release');
+  const releaseText = byId('ai-release-text');
   let status = { state: 'starting' };
   let aiName = null;
   let desktop = 'off'; // where SmartDesktop stands: 'connected', 'starting', 'off' or 'missing'
@@ -94,9 +104,9 @@ export function createServerStatus({ api, name, kind, askFor }) {
     for (const code of card.querySelectorAll('[data-setup]')) code.textContent = await api.mcpSetup(code.dataset.setup);
   }
 
-  const desktopState = document.getElementById('claude-desktop-state');
-  const addButton = document.getElementById('add-to-claude-desktop');
-  const extensionNote = document.getElementById('claude-extension-note');
+  const desktopState = byId('claude-desktop-state');
+  const addButton = byId('add-to-claude-desktop');
+  const extensionNote = byId('claude-extension-note');
   function showClaudeDesktop(desktop) {
     const shown = CLAUDE_DESKTOP[desktop.state];
     desktopState.textContent = shown.text;
@@ -119,8 +129,8 @@ export function createServerStatus({ api, name, kind, askFor }) {
   // The chat: SmartDesktop, an app of its own, which runs the AI chat for every app and sets up the
   // AI. Where it stands, and the one thing to do next: open the chat (which starts it),
   // or get it.
-  const chatAppState = document.getElementById('desktop-state');
-  const chatAppAction = document.getElementById('desktop-action');
+  const chatAppState = byId('desktop-state');
+  const chatAppAction = byId('desktop-action');
   const DESKTOP = {
     connected: { text: 'Connected. Open the chat with Window › Show the Chat (⇧⌘C), or from SmartDesktop’s icon in the Dock.' },
     starting: { text: 'Starting…' },
@@ -148,7 +158,7 @@ export function createServerStatus({ api, name, kind, askFor }) {
   let told = null;
   let telling = 0;
   function tell({ resizing = false } = {}) {
-    const open = isOpen() && !document.body.classList.contains('mcp-closing');
+    const open = isOpen() && !body.classList.contains('mcp-closing');
     told = { open, width: Math.round(card.getBoundingClientRect().width), resizing };
     if (!resizing) {
       cancelAnimationFrame(telling);
@@ -165,8 +175,8 @@ export function createServerStatus({ api, name, kind, askFor }) {
   card.tabIndex = -1;
   function setOpen(open) {
     if (open) refreshClaudeDesktop();
-    const wasIn = card.contains(document.activeElement);
-    document.body.classList.toggle('mcp-open', open);
+    const wasIn = card.contains(focused());
+    body.classList.toggle('mcp-open', open);
     card.inert = !open;
     pill.setAttribute('aria-expanded', String(open));
     tell();
@@ -174,36 +184,36 @@ export function createServerStatus({ api, name, kind, askFor }) {
     if (open) card.focus({ preventScroll: true });
     else if (wasIn) pill.focus();
   }
-  const isOpen = () => document.body.classList.contains('mcp-open');
+  const isOpen = () => body.classList.contains('mcp-open');
 
   // While the panel is open, Tab goes round its controls only, until Escape or Close closes it.
   const FOCUSABLE = 'button, select, textarea, input, a[href], [tabindex]:not([tabindex="-1"])';
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || !isOpen()) return;
+    if (e.key !== 'Tab' || !isOpen() || !card.isConnected) return;
     const stops = [...card.querySelectorAll(FOCUSABLE)].filter((el) => !el.disabled && el.checkVisibility({ visibilityProperty: true }));
     if (!stops.length) return;
-    const at = stops.indexOf(document.activeElement);
+    const at = stops.indexOf(focused());
     const next = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
     e.preventDefault();
     stops[next].focus();
-  });
+  }, { signal });
 
   pill.addEventListener('click', () => setOpen(!isOpen()));
 
-  const handle = document.getElementById('mcp-resizer');
-  const setWidth = (w) => document.documentElement.style.setProperty('--mcp-width', `${Math.round(w)}px`);
+  const handle = byId('mcp-resizer');
+  const setWidth = (w) => vars.style.setProperty('--mcp-width', `${Math.round(w)}px`);
   handle.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     const startX = e.clientX;
     const startWidth = card.getBoundingClientRect().width;
-    document.body.classList.add('mcp-resizing');
+    body.classList.add('mcp-resizing');
     let closing = false;
     let width = startWidth;
     const onMove = (m) => {
       const raw = startWidth - (m.clientX - startX); // its edge is on the left, the panel on the right
       closing = raw < PANEL_MIN;
-      document.body.classList.toggle('mcp-closing', closing);
+      body.classList.toggle('mcp-closing', closing);
       width = Math.min(panelMax(), Math.max(0, raw));
       setWidth(width);
       tell({ resizing: !closing });
@@ -217,13 +227,13 @@ export function createServerStatus({ api, name, kind, askFor }) {
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
       handle.removeEventListener('lostpointercapture', onUp);
-      document.body.classList.remove('mcp-resizing');
+      body.classList.remove('mcp-resizing');
       if (closing) {
         // It slides out from where it was let go, then opens again at its width before this drag.
         setOpen(false);
         setTimeout(() => setWidth(startWidth), 200);
       }
-      document.body.classList.remove('mcp-closing');
+      body.classList.remove('mcp-closing');
       if (!closing) tell();
     };
     handle.addEventListener('pointermove', onMove);
@@ -237,12 +247,12 @@ export function createServerStatus({ api, name, kind, askFor }) {
       setOpen(false);
       pill.focus();
     }
-  });
+  }, { signal });
 
   // The AI app to set up: its button opens a menu of the apps; choosing one shows its setup steps.
-  const appButton = document.getElementById('app-picker-button');
-  const appLabel = document.getElementById('app-picker-label');
-  const appMenu = document.getElementById('app-picker-menu');
+  const appButton = byId('app-picker-button');
+  const appLabel = byId('app-picker-label');
+  const appMenu = byId('app-picker-menu');
   const appOptions = [...appMenu.querySelectorAll('[data-app]')];
   const setAppMenuOpen = (open) => {
     appMenu.hidden = !open;
@@ -260,7 +270,7 @@ export function createServerStatus({ api, name, kind, askFor }) {
     option.addEventListener('click', () => {
       for (const o of appOptions) {
         o.setAttribute('aria-checked', String(o === option));
-        document.getElementById(`setup-${o.dataset.app}`).hidden = o !== option;
+        byId(`setup-${o.dataset.app}`).hidden = o !== option;
       }
       appLabel.textContent = option.textContent;
       setAppMenuOpen(false);
@@ -268,8 +278,8 @@ export function createServerStatus({ api, name, kind, askFor }) {
     });
   }
   document.addEventListener('pointerdown', (e) => {
-    if (!appMenu.hidden && !appMenu.contains(e.target) && !appButton.contains(e.target)) setAppMenuOpen(false);
-  });
+    if (!appMenu.hidden && !appMenu.contains(pressed(e)) && !appButton.contains(pressed(e))) setAppMenuOpen(false);
+  }, { signal });
   arrowKeysIn(appMenu);
   appMenu.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -319,13 +329,19 @@ export function createServerStatus({ api, name, kind, askFor }) {
   // The status pill in the top bar (tab-strip.js) opens and closes it.
   api.onToggleStatus?.(() => setOpen(!isOpen()));
   // The panel's width follows the window's (at most a share of it).
-  window.addEventListener('resize', () => isOpen() && tell());
-  document.getElementById('ai-release-button').addEventListener('click', () => api.releaseAiControl());
+  window.addEventListener('resize', () => isOpen() && tell(), { signal });
+  byId('ai-release-button').addEventListener('click', () => api.releaseAiControl());
   render();
   showSetups();
   tell(); // (closed: a page loaded again had none open)
 
   return {
+    stop: () => {
+      listening.abort();
+      cancelAnimationFrame(telling);
+      // (Taken away open, a home swapped for another's, say: the top bar's part of it closes too.)
+      if (told?.open) api.statusPanel?.({ open: false, width: 0, resizing: false }).catch(() => {});
+    },
     // The AI working in this window, or null: said in the server panel (with a way to release the
     // window). The pill itself only ever shows the server's status; it no longer takes turns with
     // "Controlled by …", which the user found unneeded now the AI works in the chat.

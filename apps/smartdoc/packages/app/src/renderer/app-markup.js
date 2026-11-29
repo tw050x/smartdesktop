@@ -1,5 +1,92 @@
 // The window's markup, shared by the app (index.html) and the website's demo (demo.html), which
 // both put it in an empty body before starting the interface (see app-shell.js).
+// The status panel (server-status.js), also drawn over SmartDesktop's Home by the home module.
+export const STATUS_MARKUP = `
+<!-- MCP server details: a full-height panel that slides in over the left of the window, above a mask that dulls the rest. -->
+<div class="mcp-mask" id="mcp-mask"></div>
+<aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
+  <div class="panel">
+    <div class="ai-release" id="ai-release" hidden>
+      <p id="ai-release-text"></p>
+      <button type="button" class="secondary-button" id="ai-release-button">Release this window</button>
+    </div>
+    <!-- The chat: SmartDesktop, which runs the AI chat for SmartDoc and SmartSpec and sets up the AI
+         (see server-status.js and main/desktop.js). -->
+    <section class="ai-setup">
+      <h3>Chat</h3>
+      <p class="panel-hint">The AI chat is SmartDesktop’s, an app of its own that runs your own AI for SmartDoc and SmartSpec, in one conversation, in a window floating over theirs. You set up the AI there, from its Set Up AI… (in its app menu, or its Dock icon’s menu).</p>
+      <div class="ai-list">
+        <div class="ai-row">
+          <div class="ai-row-text"><strong>SmartDesktop</strong><span id="desktop-state"></span></div>
+          <button type="button" class="secondary-button" id="desktop-action" hidden></button>
+        </div>
+      </div>
+    </section>
+    <h3 id="mcp-card-title">MCP server</h3>
+    <p class="panel-hint server-intro">How the AI reads your documents and makes its changes in SmartDoc: a server built into the app that only this Mac can reach. It’s also how you can connect another AI app yourself.</p>
+    <dl class="server-details">
+      <dt>Status</dt><dd id="server-state"></dd>
+      <dt>Address</dt><dd id="server-url"></dd>
+      <dt>Access</dt><dd>This computer only, with the app’s token</dd>
+    </dl>
+    <!-- Why the server isn't running, in plain words, and a way to try again (see server-status.js). -->
+    <div class="server-off" id="server-off" hidden>
+      <p class="panel-note" id="server-off-text"></p>
+      <button type="button" class="secondary-button" id="server-retry">Try again</button>
+    </div>
+
+    <!-- For anyone who'd rather connect an AI app of their own to SmartDoc's server by hand. -->
+    <details class="manual-setup">
+      <summary>Connect another AI app yourself</summary>
+    <section class="mcp-setup" id="mcp-setup">
+      <!-- The AI app to set up: a button naming it, opening a menu of the apps (see server-status.js). -->
+      <div class="app-picker">
+        <button class="app-picker-button" id="app-picker-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-picker-menu">
+          <span id="app-picker-label">Claude Desktop</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="app-picker-menu" id="app-picker-menu" role="menu" hidden>
+          <button type="button" role="menuitemradio" data-app="claude-desktop" aria-checked="true">Claude Desktop</button>
+          <button type="button" role="menuitemradio" data-app="claude-code" aria-checked="false">Claude Code</button>
+          <button type="button" role="menuitemradio" data-app="other" aria-checked="false">Other agents</button>
+        </div>
+      </div>
+      <!-- Claude Desktop: SmartDoc adds itself to its settings file, or the user does (see server-status.js). -->
+      <div class="tab-panel" id="setup-claude-desktop">
+        <p class="setup-state" id="claude-desktop-state"></p>
+        <button class="primary-button" id="add-to-claude-desktop" type="button" hidden>Add to Claude Desktop</button>
+        <p class="panel-note" id="claude-extension-note" hidden>SmartDoc is also installed in Claude Desktop as an extension, from an earlier version. Remove it in Claude Desktop’s Settings → Extensions, so its tools don’t show twice.</p>
+        <details class="setup-manual">
+          <summary>Or add it yourself</summary>
+          <ol class="setup-steps">
+            <li>In Claude Desktop, open Settings → Developer → Edit Config.</li>
+            <li>Add SmartDoc to the file (if it has <code>mcpServers</code> already, add the <code>smartdoc</code> entry inside it):<div class="code-block"><pre><code data-setup="config"></code></pre><button class="icon-button code-copy" type="button" data-target="config" aria-label="Copy config" title="Copy config"></button></div></li>
+            <li>Quit Claude Desktop and open it again.</li>
+          </ol>
+        </details>
+      </div>
+      <div class="tab-panel" id="setup-claude-code" hidden>
+        <ol class="setup-steps">
+          <li>Copy the setup command:<div class="code-block"><pre><code data-setup="claude-code"></code></pre><button class="icon-button code-copy" type="button" data-target="claude-code" aria-label="Copy command" title="Copy command"></button></div></li>
+          <li>Paste it into a terminal and press Return. Or paste it into a Claude Code chat and ask Claude to add the server.</li>
+          <li>Start a new Claude Code session. Type <code>/mcp</code> to check it’s connected. Claude opens this app whenever it needs it.</li>
+        </ol>
+      </div>
+      <div class="tab-panel" id="setup-other" hidden>
+        <ol class="setup-steps">
+          <li>Add SmartDoc as an MCP server. Most agents take a config entry like this:<div class="code-block"><pre><code data-setup="config"></code></pre><button class="icon-button code-copy" type="button" data-target="config" aria-label="Copy config" title="Copy config"></button></div></li>
+          <li>Restart your agent and ask it to review your document. It opens this app whenever it needs it.</li>
+        </ol>
+      </div>
+      <p class="setup-note">Keep SmartDoc in your Applications folder: these point at it there. If you move it, set up your agents again.</p>
+    </section>
+    </details>
+  </div>
+</aside>
+
+<div class="mcp-resizer" id="mcp-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the MCP server panel" aria-controls="mcp-card"></div>
+`;
+
 export const APP_MARKUP = `
 <!-- The window's top bar (tab-strip.js): in the app it's the window's own page, above this one
      (tabs.html); only the website's demo draws it here. -->
@@ -116,89 +203,7 @@ export const APP_MARKUP = `
   <footer class="review-bar" id="review-bar" aria-label="Review"></footer>
 </main>
 
-<!-- MCP server details: a full-height panel that slides in over the left of the window, above a mask that dulls the rest. -->
-<div class="mcp-mask" id="mcp-mask"></div>
-<aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
-  <div class="panel">
-    <div class="ai-release" id="ai-release" hidden>
-      <p id="ai-release-text"></p>
-      <button type="button" class="secondary-button" id="ai-release-button">Release this window</button>
-    </div>
-    <!-- The chat: SmartDesktop, which runs the AI chat for SmartDoc and SmartSpec and sets up the AI
-         (see server-status.js and main/desktop.js). -->
-    <section class="ai-setup">
-      <h3>Chat</h3>
-      <p class="panel-hint">The AI chat is SmartDesktop’s, an app of its own that runs your own AI for SmartDoc and SmartSpec, in one conversation, in a window floating over theirs. You set up the AI there, from its Set Up AI… (in its app menu, or its Dock icon’s menu).</p>
-      <div class="ai-list">
-        <div class="ai-row">
-          <div class="ai-row-text"><strong>SmartDesktop</strong><span id="desktop-state"></span></div>
-          <button type="button" class="secondary-button" id="desktop-action" hidden></button>
-        </div>
-      </div>
-    </section>
-    <h3 id="mcp-card-title">MCP server</h3>
-    <p class="panel-hint server-intro">How the AI reads your documents and makes its changes in SmartDoc: a server built into the app that only this Mac can reach. It’s also how you can connect another AI app yourself.</p>
-    <dl class="server-details">
-      <dt>Status</dt><dd id="server-state"></dd>
-      <dt>Address</dt><dd id="server-url"></dd>
-      <dt>Access</dt><dd>This computer only, with the app’s token</dd>
-    </dl>
-    <!-- Why the server isn't running, in plain words, and a way to try again (see server-status.js). -->
-    <div class="server-off" id="server-off" hidden>
-      <p class="panel-note" id="server-off-text"></p>
-      <button type="button" class="secondary-button" id="server-retry">Try again</button>
-    </div>
-
-    <!-- For anyone who'd rather connect an AI app of their own to SmartDoc's server by hand. -->
-    <details class="manual-setup">
-      <summary>Connect another AI app yourself</summary>
-    <section class="mcp-setup" id="mcp-setup">
-      <!-- The AI app to set up: a button naming it, opening a menu of the apps (see server-status.js). -->
-      <div class="app-picker">
-        <button class="app-picker-button" id="app-picker-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="app-picker-menu">
-          <span id="app-picker-label">Claude Desktop</span>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div class="app-picker-menu" id="app-picker-menu" role="menu" hidden>
-          <button type="button" role="menuitemradio" data-app="claude-desktop" aria-checked="true">Claude Desktop</button>
-          <button type="button" role="menuitemradio" data-app="claude-code" aria-checked="false">Claude Code</button>
-          <button type="button" role="menuitemradio" data-app="other" aria-checked="false">Other agents</button>
-        </div>
-      </div>
-      <!-- Claude Desktop: SmartDoc adds itself to its settings file, or the user does (see server-status.js). -->
-      <div class="tab-panel" id="setup-claude-desktop">
-        <p class="setup-state" id="claude-desktop-state"></p>
-        <button class="primary-button" id="add-to-claude-desktop" type="button" hidden>Add to Claude Desktop</button>
-        <p class="panel-note" id="claude-extension-note" hidden>SmartDoc is also installed in Claude Desktop as an extension, from an earlier version. Remove it in Claude Desktop’s Settings → Extensions, so its tools don’t show twice.</p>
-        <details class="setup-manual">
-          <summary>Or add it yourself</summary>
-          <ol class="setup-steps">
-            <li>In Claude Desktop, open Settings → Developer → Edit Config.</li>
-            <li>Add SmartDoc to the file (if it has <code>mcpServers</code> already, add the <code>smartdoc</code> entry inside it):<div class="code-block"><pre><code data-setup="config"></code></pre><button class="icon-button code-copy" type="button" data-target="config" aria-label="Copy config" title="Copy config"></button></div></li>
-            <li>Quit Claude Desktop and open it again.</li>
-          </ol>
-        </details>
-      </div>
-      <div class="tab-panel" id="setup-claude-code" hidden>
-        <ol class="setup-steps">
-          <li>Copy the setup command:<div class="code-block"><pre><code data-setup="claude-code"></code></pre><button class="icon-button code-copy" type="button" data-target="claude-code" aria-label="Copy command" title="Copy command"></button></div></li>
-          <li>Paste it into a terminal and press Return. Or paste it into a Claude Code chat and ask Claude to add the server.</li>
-          <li>Start a new Claude Code session. Type <code>/mcp</code> to check it’s connected. Claude opens this app whenever it needs it.</li>
-        </ol>
-      </div>
-      <div class="tab-panel" id="setup-other" hidden>
-        <ol class="setup-steps">
-          <li>Add SmartDoc as an MCP server. Most agents take a config entry like this:<div class="code-block"><pre><code data-setup="config"></code></pre><button class="icon-button code-copy" type="button" data-target="config" aria-label="Copy config" title="Copy config"></button></div></li>
-          <li>Restart your agent and ask it to review your document. It opens this app whenever it needs it.</li>
-        </ol>
-      </div>
-      <p class="setup-note">Keep SmartDoc in your Applications folder: these point at it there. If you move it, set up your agents again.</p>
-    </section>
-    </details>
-  </div>
-</aside>
-
-<div class="mcp-resizer" id="mcp-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the MCP server panel" aria-controls="mcp-card"></div>
+${STATUS_MARKUP}
 
 <!-- A new variation: what it's for, and the prompt asking the AI to make it (see variation-card.js). -->
 <dialog class="variation-dialog" id="variation-dialog" aria-labelledby="variation-title">

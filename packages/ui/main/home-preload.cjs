@@ -32,6 +32,12 @@ contextBridge.exposeInMainWorld('smartdesktopHome', {
   // app made for it, if it made one.
   onSwitch: (callback) => ipcRenderer.on('home-switch', (_event, value) => callback(value)),
   onGone: (callback) => ipcRenderer.on('home-gone', (_event, app) => callback(app)),
+  // What the window sends the tab showing (tabs.js's SHELL_CHANNELS), for the home showing: the
+  // top bar's tooltips and the lower halves of its pills, drawn over it, and its status pill's
+  // clicks, opening its status panel. ({ channel, value })
+  onShell: (callback) => {
+    for (const channel of ['tab-lines', 'strip-tip', 'toggle-status']) ipcRenderer.on(channel, (_event, value) => callback({ channel, value }));
+  },
 });
 
 // A file dragged in from outside (the Finder, say): in SmartDesktop's windows, its drop page is laid
