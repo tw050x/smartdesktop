@@ -2,12 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createResources } from '@smartdesktop/ui/main/resources.js';
 
 // Projects live in the app's data folder, one folder each:
 //
 //   projects/<project id>/project.json        { id, name, description, createdAt, updatedAt, takes }
 //   projects/<project id>/media/<take id>.<ext>   what each finished take made
 //   projects/<project id>/media/<take id>.level.json   how loud it is over time (see setLevels)
+//   projects/<project id>/resources/           the user's files given to steer what's made
+//                                              (@smartdesktop/ui's main/resources.js)
 //
 // A project is something being made (a song, a clip, an advert's soundtrack), and its takes are
 // what was asked for and what came back, oldest first. A take is
@@ -130,6 +133,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     return path.join(root, 'projects', id);
   };
   const projectFile = (id) => path.join(folderOf(id), 'project.json');
+  const resourcesOf = (id) => createResources(path.join(folderOf(id), 'resources'));
 
   // Written beside the file then moved over it, so a crash never leaves half a file.
   async function writeJson(file, value) {
@@ -228,7 +232,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     async get(id) {
       const project = await requireProject(id);
       // (Takes made before notes and remade parts were kept have neither.)
-      return { ...summary(project), takes: project.takes.map((take) => ({ from: null, planSeed: take.seed, notes: [], ...take })) };
+      return { ...summary(project), resources: await resourcesOf(id).list(), takes: project.takes.map((take) => ({ from: null, planSeed: take.seed, notes: [], ...take })) };
     },
 
     rename(id, { name, description }) {
@@ -244,6 +248,20 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
       await rm(folderOf(id), { recursive: true, force: true });
       events.emit('changed', id);
     }),
+
+    // --- Resources ---
+
+    // The user's files, copied into the project (`paths`, places on this Mac; `accepts`, the types
+    // it takes): gives { added, refused }.
+    addResources(id, paths, { accepts } = {}) {
+      return changing(id, () => resourcesOf(id).add(paths, { accepts }));
+    },
+    removeResource(id, resourceId) {
+      return changing(id, () => resourcesOf(id).remove(resourceId));
+    },
+    resourcePath(id, file) {
+      return resourcesOf(id).pathOf(file);
+    },
 
     // --- Takes ---
 

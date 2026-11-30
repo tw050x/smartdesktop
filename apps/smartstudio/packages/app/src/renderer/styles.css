@@ -598,6 +598,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pill[hidden] { display: none; }
 .take-lyrics pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--subtle-bg); color: var(--text-2); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; user-select: text; }
 .take-player { display: block; width: 100%; }
+.studio-heading[hidden] { display: none; }
+.studio-resources { display: grid; gap: 10px; }
+.studio-resources:empty { display: none; }
+.resource-picture { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; object-fit: contain; }
 audio.take-player { height: 36px; }
 .take-video { max-height: 460px; border-radius: 8px; background: #000; }
 .take-error { margin: 0; color: var(--removed); font-size: 12px; user-select: text; }

@@ -177,17 +177,19 @@ async function remakePart(projectId, takeId, { start, end, prompt, lyrics, seed 
 }
 
 // A take's file, for its player in the page: studio-media://take/<project id>/<file>, from the
-// project's media folder only (store.mediaPath takes nothing else). Registered before the app is
+// project's media folder only (store.mediaPath takes nothing else); and a resource's,
+// studio-media://resource/<project id>/<file>, from its resources folder only. Registered before the app is
 // ready, as a scheme the page's players can stream (and seek in) from.
+const MEDIA_KINDS = { take: (projectId, file) => store.mediaPath(projectId, file), resource: (projectId, file) => store.resourcePath(projectId, file) };
 protocol.registerSchemesAsPrivileged([{ scheme: 'studio-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }]);
 function serveMedia() {
   protocol.handle('studio-media', async (request) => {
     try {
       const { host, pathname } = new URL(request.url);
       const [projectId, file] = pathname.split('/').filter(Boolean).map(decodeURIComponent);
-      if (host !== 'take' || !projectId || !file) return new Response('Not found', { status: 404 });
+      if (!Object.hasOwn(MEDIA_KINDS, host) || !projectId || !file) return new Response('Not found', { status: 404 });
       // The page fetches it too (from file://), to measure it and take a clip's frames.
-      const res = await net.fetch(pathToFileURL(store.mediaPath(projectId, file)).toString(), { headers: request.headers });
+      const res = await net.fetch(pathToFileURL(MEDIA_KINDS[host](projectId, file)).toString(), { headers: request.headers });
       const headers = new Headers(res.headers);
       headers.set('access-control-allow-origin', '*');
       return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
@@ -802,6 +804,11 @@ async function deleteProject(ctx, projectId) {
   return true;
 }
 
+// The files SmartStudio takes, registered with the family (the user's choice, 2026-11-30): a sound,
+// a clip or a picture dropped on a SmartDesktop window can be given to SmartStudio, as a resource of
+// a new project (`receive-files`).
+const ACCEPTS = [{ label: 'Audio, video and pictures', mime: ['audio/*', 'video/*', 'image/*'] }];
+
 // The projects, as the tabs show them (see studio.js): home's list, a project in full, a new one
 // (File › New Project, or a first prompt), and a take asked for in the project's tab, stopped,
 // seen or shown in Finder. Each take's progress comes as it changes (`take-progress`); its file
@@ -822,6 +829,25 @@ handle('generate', (_ctx, projectId, fields) => generator.generate(projectId, { 
 handle('stop-take', (_ctx, projectId, takeId) => generator.cancel(projectId, takeId));
 handle('mark-seen', (_ctx, projectId, takeId) => store.markSeen(projectId, takeId));
 handle('show-take-file', async (_ctx, projectId, file) => shell.showItemInFolder(store.mediaPath(projectId, file)));
+// Files dropped on a SmartDesktop window and given to SmartStudio there (@smartdesktop/ui's tabs.js,
+// `receive-files`): a new project of them, as resources to steer what's made (the user's choice,
+// 2026-11-30: never takes), named after the first, opened in a tab of its own. None it can use, no
+// project.
+handle('receive-files', async (ctx, paths) => {
+  const files = (Array.isArray(paths) ? paths : []).map(String);
+  if (!files.length) return 0;
+  const name = path.basename(files[0], path.extname(files[0])).slice(0, 200) || 'Untitled project';
+  const { project } = await store.create({ name });
+  const { added } = await store.addResources(project, files, { accepts: ACCEPTS.flatMap((one) => one.mime) });
+  if (!added.length) {
+    await store.delete(project);
+    throw new Error('SmartStudio can’t use those files.');
+  }
+  if (ctx) openInTab(ctx, { projectId: project, name });
+  return added.length;
+});
+handle('remove-resource', (_ctx, projectId, resourceId) => store.removeResource(projectId, resourceId));
+handle('show-resource-file', async (_ctx, projectId, file) => shell.showItemInFolder(store.resourcePath(projectId, file)));
 // Stretches of takes (see remakePart): what the tab has selected (null for nothing), notes on
 // stretches, a part of a song made again, and how loud a take is over time, measured in the page.
 handle('set-selection', (ctx, selection) => {
@@ -915,7 +941,8 @@ app.whenReady().then(async () => {
     files: path.join(dirname, '../../build/renderer'),
     run,
     // (A project's id is letters, digits and dashes: nothing else, from a URL, reaches its folder.)
-    media: ([kind, projectId, file]) => (kind === 'take' && /^[\w-]+$/.test(projectId ?? '') && file ? store.mediaPath(projectId, file) : null),
+    media: ([kind, projectId, file]) => (Object.hasOwn(MEDIA_KINDS, kind) && /^[\w-]+$/.test(projectId ?? '') && file ? MEDIA_KINDS[kind](projectId, file) : null),
+    accepts: ACCEPTS,
   }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
   // Its MCP server first: SmartDesktop is told it as the app says hello (for the chat's AI's tools).
   await startMcp();

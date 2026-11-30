@@ -17,7 +17,7 @@ export const HOME_TYPES = [
   { app: 'smartplan', name: 'SmartPlan', type: 'Boards' },
   { app: 'smartprep', name: 'SmartPrep', type: 'Topics' },
   { app: 'smartad', name: 'SmartAd', type: 'Ads' },
-  { app: 'smartstudio', name: 'SmartStudio', type: 'Projects' },
+  { app: 'smartstudio', name: 'SmartStudio', type: 'Projects', accepts: [{ label: 'Audio, video and pictures', mime: ['audio/*', 'video/*', 'image/*'] }] },
 ];
 
 const bundleOf = (id) => `com.tw050x.${id}`;

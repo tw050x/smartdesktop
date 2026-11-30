@@ -85,7 +85,7 @@ export function buildServer(call, { version }) {
     folder_id: z.string().nullable().describe('The folder, from list_folders, or null for the top level'),
   }, ({ project_id, folder_id }, projects) => projects.moveProject(project_id, folder_id));
 
-  tool('get_project', 'One project in full: its name, description and icon, and its takes, oldest first: each one\'s id, kind, prompt, lyrics, seconds, seed, who asked for it (user or ai), status (queued, running, done or failed), error (why it failed), progress while running ({ value, max } of the step running), when, from (for a take remaking part of another: { take, start, end }, else null) and notes (on stretches of it: { id, start, end, text, by }).', {
+  tool('get_project', 'One project in full: its name, description and icon, its resources (files the user gave the project to steer what\'s made, such as a song to sound like or a picture to start a clip from: { id, name, type, size, addedAt }; generate doesn\'t use them yet, so say so if the user expects it to), and its takes, oldest first: each one\'s id, kind, prompt, lyrics, seconds, seed, who asked for it (user or ai), status (queued, running, done or failed), error (why it failed), progress while running ({ value, max } of the step running), when, from (for a take remaking part of another: { take, start, end }, else null) and notes (on stretches of it: { id, start, end, text, by }).', {
     project_id: PROJECT_ID,
   }, ({ project_id }, projects) => projects.get(project_id));
 

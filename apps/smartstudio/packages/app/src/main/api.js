@@ -53,6 +53,14 @@ export const API = {
     stopTake: 'stop-take',
     markSeen: 'mark-seen',
     showTakeFile: 'show-take-file',
+    // The user's files in a project, to steer what's made (resources: the project's `resources`):
+    // files dropped on a SmartDesktop window, given to SmartStudio there (`receiveFiles`, places on
+    // this Mac: a new project of them, opened in a tab), taken out, or shown in Finder. Each plays
+    // from studio-media://resource/<project id>/<file>, or the guest server's
+    // media/resource/<project id>/<file>.
+    receiveFiles: 'receive-files',
+    removeResource: 'remove-resource',
+    showResourceFile: 'show-resource-file',
     // Stretches of takes, on their timelines: what this tab has selected (`setSelection`: { projectId,
     // takeId, start, end, frames }, or null), for the AI; notes on stretches ({ start, end, text });
     // a part of a song made again ({ start, end, prompt, lyrics, seed }), the rest kept; and how loud

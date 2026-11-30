@@ -88,6 +88,16 @@ function takeSource(projectId, file) {
   return `${base}/media/${take}`;
 }
 
+// Where a resource's file plays from: as a take's, studio-media://resource/… or the guest server's
+// media/resource/….
+function resourceSource(projectId, file) {
+  const resource = `resource/${encodeURIComponent(projectId)}/${encodeURIComponent(file)}`;
+  if (!/^https?:$/.test(location.protocol)) return `studio-media://${resource}`;
+  return `${location.href.split('/page/')[0]}/media/${resource}`;
+}
+const IMAGE_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>';
+const bytes = (size) => (size >= 1024 ** 3 ? `${(size / 1024 ** 3).toFixed(1)} GB` : size >= 1024 ** 2 ? `${(size / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`);
+
 // `layer`: whose class says a project is open (the page's body; the home's own element in
 // SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()`
 // its keys let go.
@@ -604,7 +614,36 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
       h('div', { className: 'studio-row' }, note, h('span', { className: 'studio-spacer' }), go));
     const takes = h('div', { className: 'studio-takes', 'aria-label': 'Takes' });
     const empty = h('p', { className: 'studio-empty' }, 'Nothing made yet. Describe what you want above and press Generate. Your AI can make takes here too.');
-    const root = h('div', { className: 'studio' }, composer, h('h2', { className: 'studio-heading' }, 'Takes'), empty, takes);
+    // The user's files given to the project, to steer what's made (resources: dropped on a
+    // SmartDesktop window), each with its player; shown only once there are any.
+    const resourceList = h('div', { className: 'studio-resources', 'aria-label': 'Resources' });
+    const resourceHeading = h('h2', { className: 'studio-heading', hidden: true }, 'Resources');
+    let resourcesShown = null;
+    const root = h('div', { className: 'studio' }, composer, resourceHeading, resourceList, h('h2', { className: 'studio-heading' }, 'Takes'), empty, takes);
+
+    function resourceView(resource) {
+      const [what] = resource.type.split('/');
+      const kindIcon = what === 'image' ? svg(IMAGE_ICON, 'take-kind') : icon(what === 'video' ? 'film' : 'music', 15, 'take-kind');
+      const source = resourceSource(projectId, resource.file);
+      const player = what === 'image'
+        ? h('img', { className: 'resource-picture', src: source, alt: resource.name })
+        : h(what, { className: 'take-player', src: source, controls: '', preload: 'metadata' });
+      return h('article', { className: 'take resource', 'data-resource': resource.id },
+        h('div', { className: 'take-head' },
+          kindIcon,
+          h('div', { className: 'take-title' },
+            h('p', { className: 'take-prompt', title: resource.name }, resource.name),
+            h('p', { className: 'take-meta' }, [bytes(resource.size), `added ${when(resource.addedAt)}`].join(' · ')))),
+        player,
+        h('div', { className: 'take-actions' }, h('button', { className: 'secondary-button', type: 'button', onclick: () => api.showResourceFile(projectId, resource.file) }, 'Show in Finder')));
+    }
+    function showResources(list = []) {
+      const key = JSON.stringify(list.map((one) => one.id));
+      if (key === resourcesShown) return;
+      resourcesShown = key;
+      resourceHeading.hidden = !list.length;
+      resourceList.replaceChildren(...list.map(resourceView));
+    }
 
     prompt.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -885,6 +924,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
     }
 
     function update(project) {
+      showResources(project.resources);
       const newest = [...project.takes].reverse();
       empty.hidden = newest.length > 0;
       const keep = new Set();
