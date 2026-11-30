@@ -7,7 +7,9 @@
 // decided by the even places, not by the columns' edges, which only line up with them as best they
 // can. Dropped on an app's place, that's the user choosing that app: the window's Home swaps to it
 // and the app is given the file. No app taking it, the whole window says so in red, with what can
-// be dropped. The pointer leaving the window, nothing happens.
+// be dropped. The pointer leaving the window, nothing happens. An app installed but not running
+// is offered too (the user's choice, 2026-11-29): dropped on, it's started, the page saying so until
+// the app has the file (tabs.js hides it then).
 //
 // `bridge`: the page's `smartdesktopDrop` (main/drop-preload.cjs).
 const STYLE = `
@@ -39,8 +41,11 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: transparent;
 .drop.refused { background: light-dark(rgba(255, 235, 235, 0.88), rgba(48, 16, 16, 0.86)); }
 .drop.refused::before { content: ''; position: fixed; inset: 12px; border: 2px dashed var(--removed); border-radius: 16px; pointer-events: none; }
 .drop.refused .drop-title { color: var(--removed); }
+.drop-starting { display: grid; place-content: center; justify-items: center; gap: 14px; height: 100%; }
+.drop-spinner { width: 22px; height: 22px; border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: drop-spin 0.8s linear infinite; }
+@keyframes drop-spin { to { transform: rotate(360deg); } }
 .drop-accepted { margin: 0; padding: 0; list-style: none; color: var(--muted); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .drop, .drop-target { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .drop, .drop-target { transition: none; } .drop-spinner { animation-duration: 2.4s; } }
 `;
 
 const describe = (types) => {
@@ -88,10 +93,13 @@ export function startFileDrop(bridge) {
         target.dataset.app = one.app;
         target.append(make('span', 'drop-type', one.type), make('span', 'drop-name', one.name));
         if (one.label) target.append(make('span', 'drop-label', one.label));
-        target.append(make('span', 'drop-hint', apps.length > 1 ? 'Drop it here' : `Drop it to open it in ${one.name}`));
+        const hint = one.running
+          ? (apps.length > 1 ? 'Drop it here' : `Drop it to open it in ${one.name}`)
+          : (apps.length > 1 ? `Drop it here to start ${one.name}` : `Drop it to start ${one.name} and open it there`);
+        target.append(make('span', 'drop-hint', hint));
         inner.append(target);
       }
-      choices = apps.map((one) => one.app);
+      choices = apps;
     } else {
       inner = make('div', 'drop-inner');
       inner.append(make('h1', 'drop-title', `No app here opens ${describe(types)}`));
@@ -111,6 +119,17 @@ export function startFileDrop(bridge) {
     }, 150);
   }
   bridge.onState(draw);
+
+  // The app dropped on is being started: said, with a spinner, until the page goes.
+  function starting(name) {
+    done = true;
+    clearInterval(watching);
+    root.classList.remove('refused');
+    const inner = make('div', 'drop-starting');
+    inner.append(make('div', 'drop-spinner'), make('h1', 'drop-title', `Starting ${name}…`));
+    root.replaceChildren(inner);
+    choices = [];
+  }
 
   // The app whose place the pointer is in: the window split evenly across, whatever the columns'
   // edges (they move).
@@ -138,8 +157,11 @@ export function startFileDrop(bridge) {
     event.preventDefault();
     const place = placeAt(event);
     light(-1);
-    end(place < 0);
+    if (place < 0 || choices[place].running) end(place < 0);
     // (As an array of files: a FileList doesn't cross to the preload.)
-    if (place >= 0) bridge.drop(choices[place], [...event.dataTransfer.files]);
+    if (place < 0) return;
+    const chosen = choices[place];
+    if (!chosen.running) starting(chosen.name);
+    bridge.drop(chosen.app, [...event.dataTransfer.files]);
   });
 }

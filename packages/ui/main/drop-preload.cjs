@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('smartdesktopDrop', {
   platform: process.platform,
-  // { types, apps: [{ app, name, type, label }], accepted: [{ name, labels }] }
+  // { types, apps: [{ app, name, type, label, running }], accepted: [{ name, labels }] }
   onState: (callback) => ipcRenderer.on('drop-state', (_event, state) => callback(state)),
   drop: (app, files) => ipcRenderer.send('file-drop', app, [...files].map((file) => webUtils.getPathForFile(file)).filter(Boolean)),
   cancel: () => ipcRenderer.send('file-drop-cancel'),

@@ -9,8 +9,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// `accepts`: the files an app takes until it has said so itself (family.js's `known`), for a file
+// dropped while it has never run here.
 export const HOME_TYPES = [
-  { app: 'smartdoc', name: 'SmartDoc', type: 'Documents' },
+  { app: 'smartdoc', name: 'SmartDoc', type: 'Documents', accepts: [{ label: 'PDFs', mime: ['application/pdf'] }] },
   { app: 'smartspec', name: 'SmartSpec', type: 'Domains' },
   { app: 'smartplan', name: 'SmartPlan', type: 'Boards' },
   { app: 'smartprep', name: 'SmartPrep', type: 'Topics' },

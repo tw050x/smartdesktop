@@ -19,3 +19,17 @@ test('apps running find each other, and one that has gone counts for nothing', (
   family.withdraw('smartplan');
   assert.equal(family.get('smartplan'), null);
 });
+
+test('what each app takes is remembered after it quits', () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'family-'));
+  const family = createFamily(folder);
+  assert.deepEqual(family.known(), {});
+  const accepts = [{ label: 'PDFs', mime: ['application/pdf'] }];
+  family.announce({ app: 'smartdoc', name: 'SmartDoc', url: 'http://127.0.0.1:1/t', serving: true, accepts });
+  family.withdraw('smartdoc');
+  assert.equal(family.get('smartdoc'), null);
+  assert.deepEqual(family.known().smartdoc, { app: 'smartdoc', name: 'SmartDoc', accepts });
+  // Said again (its experimental import switched off, say), the latest counts.
+  family.announce({ app: 'smartdoc', name: 'SmartDoc', url: 'http://127.0.0.1:1/t', serving: true, accepts: [] });
+  assert.deepEqual(family.known().smartdoc.accepts, []);
+});

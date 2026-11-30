@@ -210,20 +210,36 @@ export function createTabs({
   // first if need be), showing, and the app is given the file's place on this Mac (`receive-files`,
   // a call in its API, on its home's connection).
   const matches = (accepts, type) => (accepts ?? []).some((entry) => (entry.mime ?? []).some((one) => one === type || (one.endsWith('/*') && type.startsWith(one.slice(0, -1)))));
+  // The apps a file can go to: those running, and those installed that aren't (the user's choice,
+  // 2026-11-29: started as it's dropped), each with what it takes as it last said (family.js's
+  // `known`), else as HOME_TYPES says. In the family's order, each `running` or not.
+  function candidates() {
+    const running = (family?.others(appId) ?? []).filter((entry) => entry.serving && localServer(entry.url));
+    const said = family?.known() ?? {};
+    const installed = homeTypes({ packaged: electronApp.isPackaged, running, current: null });
+    const order = HOME_TYPES.map((one) => one.app);
+    const all = [
+      ...running.map((entry) => ({ app: entry.app, name: entry.name, accepts: entry.accepts ?? [], running: true })),
+      ...installed.filter((one) => !running.some((entry) => entry.app === one.app))
+        .map((one) => ({ app: one.app, name: one.name, accepts: said[one.app]?.accepts ?? one.accepts ?? [], running: false })),
+    ];
+    return all.sort((a, b) => (order.indexOf(a.app) + 1 || 99) - (order.indexOf(b.app) + 1 || 99));
+  }
   function takers(types) {
     const known = new Map(HOME_TYPES.map((one) => [one.app, one]));
     const files = types.length ? types : [''];
-    return (family?.others(appId) ?? [])
-      .filter((entry) => entry.serving && localServer(entry.url) && files.every((type) => type && matches(entry.accepts, type)))
+    return candidates()
+      .filter((entry) => files.every((type) => type && matches(entry.accepts, type)))
       .map((entry) => ({
         app: entry.app,
         name: entry.name,
         type: known.get(entry.app)?.type ?? entry.name,
         label: entry.accepts.find((one) => files.every((type) => matches([one], type)))?.label ?? null,
+        running: entry.running,
       }));
   }
   // Every app's registered files, for the page to say what can be dropped.
-  const accepted = () => (family?.others(appId) ?? []).filter((entry) => entry.serving && entry.accepts?.length).map((entry) => ({ name: entry.name, labels: entry.accepts.map((one) => one.label) }));
+  const accepted = () => candidates().filter((entry) => entry.accepts.length).map((entry) => ({ name: entry.name, labels: entry.accepts.map((one) => one.label) }));
   const hostOfSender = (sender) => windows.get(sender.id)?.host ?? [...hosts].find((host) => host.win && !host.win.isDestroyed() && host.win.webContents.id === sender.id) ?? null;
   function dropPage(host) {
     if (host.dropView) return host.dropView;
@@ -267,12 +283,16 @@ export function createTabs({
     ipcMain.on('file-drop-cancel', (event) => hideDrop(dropHost(event)));
     ipcMain.on('file-drop', async (event, app, paths) => {
       const host = dropHost(event);
-      hideDrop(host);
-      if (!host || host.win.isDestroyed() || !Array.isArray(paths) || !paths.length) return;
+      // (An app not running yet: the page says it's starting until the file is there.)
+      const starting = !family?.get(String(app))?.serving;
+      if (!starting) hideDrop(host);
+      if (!host || host.win.isDestroyed() || !Array.isArray(paths) || !paths.length) return hideDrop(host);
       try {
         await deliverFiles(host, String(app), paths.map(String));
       } catch (error) {
         dialog.showMessageBox(host.win, { type: 'warning', message: 'The file couldn’t be opened there', detail: error.message, buttons: ['OK'] }).catch(() => {});
+      } finally {
+        hideDrop(host);
       }
     });
   }
@@ -747,7 +767,8 @@ export function createTabs({
     if (!entry?.serving) {
       const known = homeTypes({ packaged: electronApp.isPackaged, running: [], current: null }).some((one) => one.app === id);
       if (!known || !await launch(id, { packaged: electronApp.isPackaged })) throw new Error('That app isn’t installed');
-      for (let i = 0; i < 80 && !(entry = family.get(id))?.serving; i++) await pause(250);
+      // (Up to 40 s: a development build is built first, and a file dropped waits on it.)
+      for (let i = 0; i < 160 && !(entry = family.get(id))?.serving; i++) await pause(250);
       if (!entry?.serving) throw new Error('That app didn’t start');
       for (let i = 0; i < 20 && !homeHere(); i++) await pause(150);
       if (homeHere()) return activateTab(homeHere());
