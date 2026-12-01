@@ -1068,7 +1068,7 @@ app.whenReady().then(async () => {
   app.setAboutPanelOptions({ credits: 'SmartSpec is in beta, so it may change significantly from one version to the next.' });
   // Its pages served to other apps' windows (SmartDesktop's), each a guest tab of its own here, its
   // calls run by the same handlers; and other apps' tabs shown in its windows.
-  await tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
+  await tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run, quit: () => updates.quitToUpdate() }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
   // Its MCP server first: SmartDesktop is told it as the app says hello (for the chat's AI's tools).
   await startMcp();
   // Its tabs are SmartDesktop's, which it starts if it isn't running; gone from this Mac, it offers to

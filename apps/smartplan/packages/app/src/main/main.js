@@ -763,7 +763,7 @@ handle('set-appearance', (_ctx, appearance) => setAppearance(appearance));
 // SmartPlan's pages shown in another app's window (@smartdesktop/ui's main/guests.js): served from
 // here, each a tab of its own here (tabs.createGuest), its calls run by the same handlers as a tab's
 // own; it shows other apps' tabs too. Announced to the family while it runs (family.js).
-const startGuests = () => tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run });
+const startGuests = () => tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run, quit: () => updates.quitToUpdate() });
 
 // --- App lifecycle -----------------------------------------------------------------------
 

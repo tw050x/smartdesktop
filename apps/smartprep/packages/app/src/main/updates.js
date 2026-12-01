@@ -70,6 +70,14 @@ export function createUpdates({ report }) {
       this.restarting = true;
       autoUpdater.quitAndInstall();
     },
+    // SmartDesktop, updating the family's apps together, asks the app to quit (its guest server's
+    // quit) and puts the new copy in place itself: an AI waiting hears it's restarting, and this
+    // app's own updater installs nothing on this quit.
+    quitToUpdate() {
+      this.restarting = true;
+      if (app.isPackaged) autoUpdater.autoInstallOnAppQuit = false;
+      app.quit();
+    },
     restarting: false,
   };
 }

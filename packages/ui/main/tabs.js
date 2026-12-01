@@ -1008,7 +1008,8 @@ export function createTabs({
     accepting = Array.isArray(next) ? next : [];
     announce();
   }
-  async function serveGuests({ files = null, run = null, media = null, accepts = [] } = {}) {
+  // `quit`: how the app quits for SmartDesktop to update it (its updates.js's `quitToUpdate`).
+  async function serveGuests({ files = null, run = null, media = null, accepts = [], quit = null } = {}) {
     const serving = Boolean(files && run && api);
     accepting = accepts;
     const server = await startGuestServer({
@@ -1026,6 +1027,7 @@ export function createTabs({
       media: serving ? media : null,
       host: (request) => hostGuest(request),
       over: (point, front) => dropOver(point, front),
+      quit,
     });
     guestUrl = server.url;
     guestServer = server;

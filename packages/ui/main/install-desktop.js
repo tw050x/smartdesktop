@@ -63,7 +63,7 @@ export async function teamOf(appPath) {
 }
 
 // The .app this process runs from (the app installing), for its team.
-const ownApp = () => {
+export const ownApp = () => {
   const at = process.execPath.indexOf('.app/');
   return at < 0 ? null : process.execPath.slice(0, at + 4);
 };
@@ -80,6 +80,50 @@ async function installDir() {
   }
 }
 
+// The team downloads must be signed by: `team` if given (false skips the check, for a development
+// build, which isn't signed), else this app's own.
+export async function wantedTeam(team) {
+  if (team !== undefined) return team;
+  const own = ownApp();
+  return own ? teamOf(own) : null;
+}
+
+// Downloads one of the family's apps (`id`, called `name`: smartdoc, SmartDoc) from `release`, into
+// `work`, checks it against the release's SHA256SUMS.txt and that it's signed by `team` (see
+// wantedTeam), and gives the unpacked .app's path. `progress({ step, received, total })` as it goes.
+export async function fetchApp({ release, id, name, team, work, progress = () => {}, fetcher = fetch, arch = process.arch }) {
+  const { zip, sums } = pickAssets(release.assets, arch, id);
+  const expected = sumFor(await (await fetcher(sums.url)).text(), zip.name);
+  if (!expected) throw new Error(`SHA256SUMS.txt doesn't list ${zip.name}`);
+  progress({ step: `Downloading ${name}`, received: 0, total: zip.size });
+  const res = await fetcher(zip.url);
+  if (!res.ok || !res.body) throw new Error(`The download failed (${res.status})`);
+  const file = path.join(work, zip.name);
+  const hash = createHash('sha256');
+  let received = 0;
+  const counted = Readable.fromWeb(res.body).on('data', (part) => {
+    hash.update(part);
+    received += part.length;
+    progress({ step: `Downloading ${name}`, received, total: zip.size });
+  });
+  await pipeline(counted, createWriteStream(file));
+  if (hash.digest('hex') !== expected) throw new Error(`${name}’s download doesn’t match its checksum, so it wasn’t installed`);
+
+  progress({ step: `Checking ${name}` });
+  const unpacked = path.join(work, `unpacked-${id}`);
+  await run('/usr/bin/ditto', ['-x', '-k', file, unpacked]);
+  await rm(file, { force: true });
+  const app = path.join(unpacked, `${name}.app`);
+  if (!existsSync(app)) throw new Error(`The download has no ${name}.app`);
+  const wanted = await wantedTeam(team);
+  if (wanted !== false) {
+    if (!wanted) throw new Error(`This app isn’t signed, so there’s no team to check ${name} against`);
+    const theirs = await teamOf(app);
+    if (theirs !== wanted) throw new Error(`${name} is signed by ${theirs ?? 'no one'}, not ${wanted}, so it wasn’t installed`);
+  }
+  return app;
+}
+
 // Downloads, checks and installs the latest SmartDesktop. `progress({ step, received, total })` as it
 // goes; `team`, the team it must be signed by (this app's, by default; a development build, which
 // isn't signed, needs it given or skips the check with `team: false`); `trash(path)` for an old copy
@@ -87,40 +131,10 @@ async function installDir() {
 export async function installDesktop({ progress = () => {}, team, trash, source = releaseSource(), fetcher = fetch } = {}) {
   progress({ step: 'Finding the latest SmartDesktop' });
   const release = await latestRelease(source, fetcher);
-  const { zip, sums } = pickAssets(release.assets);
-  const expected = sumFor(await (await fetcher(sums.url)).text(), zip.name);
-  if (!expected) throw new Error(`SHA256SUMS.txt doesn't list ${zip.name}`);
 
   const work = await mkdtemp(path.join(os.tmpdir(), 'smartdesktop-install-'));
   try {
-    progress({ step: 'Downloading SmartDesktop', received: 0, total: zip.size });
-    const res = await fetcher(zip.url);
-    if (!res.ok || !res.body) throw new Error(`The download failed (${res.status})`);
-    const file = path.join(work, zip.name);
-    const hash = createHash('sha256');
-    let received = 0;
-    const counted = Readable.fromWeb(res.body).on('data', (part) => {
-      hash.update(part);
-      received += part.length;
-      progress({ step: 'Downloading SmartDesktop', received, total: zip.size });
-    });
-    await pipeline(counted, createWriteStream(file));
-    if (hash.digest('hex') !== expected) throw new Error('The download doesn’t match its checksum, so it wasn’t installed');
-
-    progress({ step: 'Checking SmartDesktop' });
-    const unpacked = path.join(work, 'unpacked');
-    await run('/usr/bin/ditto', ['-x', '-k', file, unpacked]);
-    const app = path.join(unpacked, APP);
-    if (!existsSync(app)) throw new Error(`The download has no ${APP}`);
-    const wanted = team === undefined ? await (async () => {
-      const own = ownApp();
-      return own ? teamOf(own) : null;
-    })() : team;
-    if (wanted !== false) {
-      if (!wanted) throw new Error('This app isn’t signed, so there’s no team to check SmartDesktop against');
-      const theirs = await teamOf(app);
-      if (theirs !== wanted) throw new Error(`SmartDesktop is signed by ${theirs ?? 'no one'}, not ${wanted}, so it wasn’t installed`);
-    }
+    const app = await fetchApp({ release, id: 'smartdesktop', name: 'SmartDesktop', team, work, progress, fetcher });
 
     progress({ step: 'Installing SmartDesktop' });
     const dir = await installDir();

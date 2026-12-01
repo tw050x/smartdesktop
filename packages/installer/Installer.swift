@@ -7,6 +7,11 @@
 // an old copy to the Bin; and opens the app. As @smartdesktop/ui's install-desktop.js does for an
 // app that finds SmartDesktop gone.
 //
+// Every app of the family installed is brought up to date with it (the user's choice, 2026-12-01:
+// whatever's installed is the same release), whichever app's installer it is: a copy older than the
+// latest release is replaced in its own folder (one that's open quit first, and opened again after),
+// one that's current skipped ("Up to date"); the Introduction says which will be updated.
+//
 // Older copies of the family's apps (the user's choice, 2026-11-29): those released before the family's
 // repo (before 0.26.0, or updating from an app's own old repo, tw050x/smartdoc…) can't update to the
 // family's releases, so the installer finds them (`findCopies`) and offers each a choice: replaced
@@ -82,13 +87,20 @@ struct OldCopy: Identifiable {
   var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.tw050x.\(app)").filter { $0.bundleURL?.standardizedFileURL.path == url.standardizedFileURL.path }.isEmpty }
 }
 
+// A version's numbers ("0.27.1" → [0, 27, 1]), for comparing.
+func versionParts(_ version: String) -> [Int] {
+  Array((version.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 } + [0, 0, 0]).prefix(3))
+}
+
+// Whether version `a` is older than `b`.
+func isOlder(_ a: String, than b: String) -> Bool { versionParts(a).lexicographicallyPrecedes(versionParts(b)) }
+
 // Whether an installed app (its bundle) is from before the family's releases: older than 0.26.0, or
 // updating from a repo other than tw050x/smartdesktop (its app-update.yml, electron-updater's).
 func isOld(_ bundle: URL) -> (old: Bool, version: String) {
   let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
   let version = info["CFBundleShortVersionString"] as? String ?? "?"
-  let parts = (version.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 } + [0, 0, 0]).prefix(3)
-  let older = parts.lexicographicallyPrecedes(FIRST_FAMILY_VERSION)
+  let older = versionParts(version).lexicographicallyPrecedes(FIRST_FAMILY_VERSION)
   var elsewhere = false
   if let feed = try? String(contentsOf: bundle.appendingPathComponent("Contents/Resources/app-update.yml"), encoding: .utf8) {
     let value = { (key: String) in feed.split(separator: "\n").first { $0.hasPrefix("\(key):") }.map { $0.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces) } }
@@ -142,6 +154,12 @@ final class Installation: ObservableObject {
   // Every copy of the family's apps found on this Mac, for the Introduction.
   var installed: [OldCopy] = []
   @Published var removed: [String] = [] // the names of those removed, for the Summary
+  // The latest release's version, once known (the Introduction says which apps it updates).
+  @Published var latest: String?
+  var releases: [String: Release] = [:] // by source, fetched once
+  // Apps that were open when they were updated, opened again at the end (not the app being installed:
+  // the Summary opens that).
+  var reopen: [URL] = []
   // Where it goes: /Applications, for everyone on this Mac, or ~/Applications, just for this user.
   @Published var forEveryone = FileManager.default.isWritableFile(atPath: "/Applications")
   var installedApp: URL?
@@ -164,15 +182,18 @@ final class Installation: ObservableObject {
       return copy
     }
     plan()
+    Task { latest = try? await release(Source.from("INSTALL_APP_RELEASES", fallback: "v")).version }
   }
 
-  // What's installed, from the choices made: the app, the old copies being replaced, and SmartDesktop
-  // unless a current copy is installed. (Before installing only: a row once installed stays.)
+  // What's installed, from the choices made: the app, the old copies being replaced, the family's
+  // other apps installed (brought up to date, or skipped if they are), and SmartDesktop. (Before
+  // installing only: a row once installed stays.)
   func plan() {
     if running || finished { return }
     var ids = [app]
     for copy in oldCopies where copy.choice == .replace && copy.app != "smartdesktop" && !ids.contains(copy.app) { ids.append(copy.app) }
-    if !desktopInstalled || environment["INSTALL_DESKTOP"] == "1" { ids.append("smartdesktop") }
+    for copy in installed where !copy.old && copy.app != "smartdesktop" && !ids.contains(copy.app) { ids.append(copy.app) }
+    ids.append("smartdesktop")
     items = ids.map { id in
       items.first { $0.id == id } ?? Item(id: id, name: FAMILY.first { $0.id == id }?.name ?? (id == app ? name : id))
     }
@@ -211,14 +232,28 @@ final class Installation: ObservableObject {
     return forEveryone && canInstallForEveryone ? URL(fileURLWithPath: "/Applications") : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
   }
 
-  // A current SmartDesktop is installed (an old one is replaced).
-  var desktopInstalled: Bool {
-    let places = ["/Applications/SmartDesktop.app", FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/SmartDesktop.app").path, installDir.appendingPathComponent("SmartDesktop.app").path]
-    return places.contains { FileManager.default.fileExists(atPath: $0) && !isOld(URL(fileURLWithPath: $0)).old }
+  // The latest release of `source`, fetched once.
+  func release(_ source: Source) async throws -> (version: String, release: Release) {
+    let key = "\(source.repo):\(source.prefix)"
+    if let known = releases[key] { return (String(known.tag_name.dropFirst(source.prefix.count)), known) }
+    var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(source.repo)/releases?per_page=50")!)
+    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+    let (listing, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw InstallFailure("GitHub didn’t list the releases") }
+    let found = try JSONDecoder().decode([Release].self, from: listing)
+      .filter { !$0.draft && !$0.prerelease && $0.tag_name.hasPrefix(source.prefix) }
+      .sorted { $0.published_at > $1.published_at }
+    guard let newest = found.first else { throw InstallFailure("There’s no release yet") }
+    releases[key] = newest
+    return (String(newest.tag_name.dropFirst(source.prefix.count)), newest)
   }
 
-  // Installs each item in turn (those already installed left as they are), each one's progress on
-  // its row. Opening the app is the Summary's (openApp), or the end of --headless.
+  // The current (not old) copy of an app installed, if there is one.
+  func currentCopy(of id: String) -> OldCopy? { installed.first { !$0.old && $0.app == id } }
+
+  // Installs each item in turn (those already installed left as they are, and those up to date
+  // skipped), each one's progress on its row; then opens again the apps that were open. Opening the
+  // app is the Summary's (openApp), or the end of --headless.
   func install() async {
     running = true
     problem = nil
@@ -229,7 +264,16 @@ final class Installation: ObservableObject {
         current = index
         let item = items[index]
         let source = item.id == "smartdesktop" ? Source.from("INSTALL_DESKTOP_RELEASES", fallback: "v") : Source.from("INSTALL_APP_RELEASES", fallback: "v")
-        let path = try await installLatest(source, appId: item.id, appName: item.name, team: team)
+        let (version, release) = try await self.release(source)
+        // One installed and up to date is left as it is; one older is replaced where it is.
+        let copy = currentCopy(of: item.id)
+        if let copy, !isOlder(copy.version, than: version), environment["INSTALL_DESKTOP"] != "1" || item.id != "smartdesktop" {
+          items[index].state = .skipped("Up to date")
+          say("\(item.name) \(copy.version) is up to date")
+          if item.id == app { installedApp = copy.url }
+          continue
+        }
+        let path = try await installLatest(release, appId: item.id, appName: item.name, team: team, into: copy?.url.deletingLastPathComponent())
         items[index].state = .installed
         items[index].fraction = nil
         if item.id == app { installedApp = path }
@@ -239,7 +283,15 @@ final class Installation: ObservableObject {
         try await takeAway(copy)
         removed.append(copy.name)
       }
-      if !items.contains(where: { $0.id == "smartdesktop" }) { say("SmartDesktop is installed already") }
+      if environment["INSTALL_OPEN"] != "0" {
+        for url in reopen {
+          let configuration = NSWorkspace.OpenConfiguration()
+          configuration.activates = false
+          _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+          say("Opened \(url.deletingPathExtension().lastPathComponent) again")
+        }
+      }
+      reopen = []
       finished = true
     } catch {
       problem = error.localizedDescription
@@ -294,18 +346,22 @@ final class Installation: ObservableObject {
     return String(line.dropFirst("TeamIdentifier=".count))
   }
 
-  // Finds, downloads, checks and installs an app (`appId`, called `appName`) from the latest release
-  // of `source`: its zip for this Mac, <appId>-<version>-mac-<arch>.zip.
-  func installLatest(_ source: Source, appId: String, appName: String, team: String) async throws -> URL {
+  // Quits the app open from `url`, if it is, and waits for it to go: true if it was open.
+  func quitIfOpen(_ url: URL, name: String, id: String) async throws -> Bool {
+    let open = NSRunningApplication.runningApplications(withBundleIdentifier: "com.tw050x.\(id)").filter { $0.bundleURL?.standardizedFileURL.path == url.standardizedFileURL.path }
+    if open.isEmpty { return false }
+    show("Quitting \(name)")
+    open.forEach { $0.terminate() }
+    for _ in 0..<200 where open.contains(where: { !$0.isTerminated }) { try await Task.sleep(nanoseconds: 100_000_000) }
+    if open.contains(where: { !$0.isTerminated }) { throw InstallFailure("\(name) didn’t quit: quit it, then try again") }
+    return true
+  }
+
+  // Downloads, checks and installs an app (`appId`, called `appName`) from `release`: its zip for this
+  // Mac, <appId>-<version>-mac-<arch>.zip; into `into` (where its current copy is), else the
+  // destination chosen. A copy there that's open is quit first, and opened again at the end.
+  func installLatest(_ release: Release, appId: String, appName: String, team: String, into: URL? = nil) async throws -> URL {
     show("Finding the latest \(appName)")
-    var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(source.repo)/releases?per_page=50")!)
-    request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-    let (listing, response) = try await URLSession.shared.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw InstallFailure("GitHub didn’t list \(appName)’s releases") }
-    let releases = try JSONDecoder().decode([Release].self, from: listing)
-      .filter { !$0.draft && !$0.prerelease && $0.tag_name.hasPrefix(source.prefix) }
-      .sorted { $0.published_at > $1.published_at }
-    guard let release = releases.first else { throw InstallFailure("There’s no \(appName) release yet") }
     guard let zip = release.assets.first(where: { $0.name.hasPrefix("\(appId)-") && $0.name.hasSuffix("-mac-\(arch).zip") }) else { throw InstallFailure("\(appName)’s release has nothing for this Mac") }
     guard let sums = release.assets.first(where: { $0.name == "SHA256SUMS.txt" }) else { throw InstallFailure("\(appName)’s release has no SHA256SUMS.txt to check it against") }
     let (sumsData, _) = try await URLSession.shared.data(from: sums.browser_download_url)
@@ -332,10 +388,11 @@ final class Installation: ObservableObject {
 
     // Its old copies go now the new one's ready, wherever they are.
     for copy in oldCopies where copy.app == appId && copy.choice == .replace { try await takeAway(copy) }
-    show("Installing \(appName)")
-    let dir = installDir
+    let dir = into ?? installDir
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let target = dir.appendingPathComponent("\(appName).app")
+    if try await quitIfOpen(target, name: appName, id: appId), appId != app { reopen.append(target) }
+    show("Installing \(appName)")
     if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.trashItem(at: target, resultingItemURL: nil) }
     try FileManager.default.moveItem(at: bundle, to: target)
     return target
@@ -479,6 +536,9 @@ struct InstallerView: View {
               if copy.old {
                 Dots().frame(height: 1).alignmentGuide(.firstTextBaseline) { _ in 0.5 } // (its line on the baseline)
                 Text("Older version").font(.caption).foregroundStyle(.orange).fixedSize()
+              } else if let latest = installation.latest, isOlder(copy.version, than: latest) {
+                Dots().frame(height: 1).alignmentGuide(.firstTextBaseline) { _ in 0.5 }
+                Text("Updates to \(latest)").font(.caption).foregroundStyle(.blue).fixedSize()
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -509,9 +569,9 @@ struct InstallerView: View {
       Text("\(installation.name) is installed").font(.title2).fontWeight(.semibold)
       Text("Open it to start. It opens in SmartDesktop, with your AI chat beside it.")
         .fixedSize(horizontal: false, vertical: true)
-      let others = installation.items.filter { $0.id != installation.app }.map(\.name)
+      let others = installation.items.filter { $0.id != installation.app && $0.state == .installed }.map(\.name)
       if !others.isEmpty {
-        Text("Also installed: \(others.joined(separator: ", ")).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("Also installed or brought up to date: \(others.joined(separator: ", ")).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
       if !installation.removed.isEmpty {
         Text("Moved to the Bin: the old \(installation.removed.joined(separator: ", ")).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -199,3 +199,21 @@ test('bytes cross a guest tab’s connection as bytes, both ways', async () => {
     guests.stop();
   }
 });
+
+test('SmartDesktop can ask an app to quit for an update, only one that says how', async () => {
+  let quits = 0;
+  const willing = await startGuestServer({ open() {}, close() {}, call() {}, quit: () => { quits += 1; } });
+  const unable = await startGuestServer({ open() {}, close() {}, call() {} });
+  try {
+    const ask = (server) => fetch(`${server.url}/quit`, { method: 'POST' }).then((r) => r.json());
+    assert.deepEqual(await ask(willing), { ok: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(quits, 1);
+    assert.equal((await ask(unable)).ok, false);
+    assert.equal((await fetch(`${willing.url.replace(/\/[^/]+$/, '/wrong-token')}/quit`, { method: 'POST' })).status, 403);
+    assert.equal(quits, 1);
+  } finally {
+    willing.stop();
+    unable.stop();
+  }
+});

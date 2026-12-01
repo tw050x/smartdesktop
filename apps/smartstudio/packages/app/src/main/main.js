@@ -943,6 +943,7 @@ app.whenReady().then(async () => {
     // (A project's id is letters, digits and dashes: nothing else, from a URL, reaches its folder.)
     media: ([kind, projectId, file]) => (Object.hasOwn(MEDIA_KINDS, kind) && /^[\w-]+$/.test(projectId ?? '') && file ? MEDIA_KINDS[kind](projectId, file) : null),
     accepts: ACCEPTS,
+    quit: () => updates.quitToUpdate(),
   }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
   // Its MCP server first: SmartDesktop is told it as the app says hello (for the chat's AI's tools).
   await startMcp();

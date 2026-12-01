@@ -33,6 +33,9 @@
 //                                         was; or `gid`, a guest tab that app made itself, with
 //                                         its `kind` and whether to bring it forward, `focus`) →
 //                                         { ok } or { ok: false, error }
+//   POST /<token>/quit                    SmartDesktop asks the app to quit so it can update it (with
+//                                         `quit`; the family's apps updated together, see
+//                                         family-update.js) → { ok }, then it quits
 //   POST /<token>/over                    another app's tab is dragged over `point` (on the screen,
 //                                         or null once it's gone; `front`, when that app's own window
 //                                         there last had the focus): { front, over } (whether a
@@ -58,7 +61,7 @@ import { decode, encode } from './wire.js';
 const TYPES = { '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.pdf': 'application/pdf', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm' };
 const MOST_BODY = 8 * 1024 * 1024; // a call's arguments, at most
 
-export function startGuestServer({ files = null, api = null, open, close, call, focused = () => {}, menuClick = () => {}, menu = null, media = null, opening = () => null, returned = null, answered = () => {}, host = null, over = null, port = 0 }) {
+export function startGuestServer({ files = null, api = null, open, close, call, focused = () => {}, menuClick = () => {}, menu = null, media = null, opening = () => null, returned = null, answered = () => {}, host = null, over = null, quit = null, port = 0 }) {
   const token = randomBytes(24).toString('hex');
   const tabs = new Map(); // id → { tab, stream, waiting: [] }
   const root = files && path.resolve(files);
@@ -122,6 +125,13 @@ export function startGuestServer({ files = null, api = null, open, close, call, 
         const { id: item } = JSON.parse((await body(req)) || '{}');
         await menuClick(String(item));
         return json(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && kind === 'quit' && !id) {
+        if (!quit) return json(res, 200, { ok: false, error: 'This app can’t be asked to quit' });
+        json(res, 200, { ok: true });
+        // (Once the answer has gone: quitting stops this server.)
+        setImmediate(() => quit());
+        return;
       }
       if (req.method === 'POST' && kind === 'menu' && !id) {
         if (!menu) return json(res, 200, { ok: false, error: 'This app shows no other app’s menus' });

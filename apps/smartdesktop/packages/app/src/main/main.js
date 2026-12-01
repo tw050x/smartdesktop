@@ -16,6 +16,7 @@ import { startHub } from './hub.js';
 import { answerMcp } from './desktop-mcp.js';
 import { startAppWindows } from './app-windows.js';
 import { toTemplate } from '@smartdesktop/ui/main/menu-wire.js';
+import { createFamily, familyFolder } from '@smartdesktop/ui/main/family.js';
 import { HOME_TYPES, homeTypes, launch } from '@smartdesktop/ui/main/home-types.js';
 import { windowNumber, windowsOnThisSpace } from './spaces.js';
 import { createDragPicture } from './drag-picture.js';
@@ -1055,14 +1056,21 @@ handle('get-updates', () => updates.status);
 // quitting first, or the chat's window stopped the restart (the user found it did nothing).
 handle('install-update', () => installUpdate());
 function installUpdate() {
-  if (updates.status.state !== 'ready') return;
-  quitting = true;
-  hub?.close();
   updates.install();
 }
 
 // --- Updates ---------------------------------------------------------------------------------
+// SmartDesktop's own, and the family's apps' with it (updates.js, family-update.js).
+const updateFamily = createFamily(familyFolder(app));
 const updates = createUpdates({
+  family: {
+    entries: () => updateFamily.others('smartdesktop'),
+    trash: (place) => shell.trashItem(place),
+    beforeRestart: () => {
+      quitting = true;
+      hub?.close();
+    },
+  },
   // A check the user asked for shows how it goes in the chat window in front only (each window has
   // the toast); a version downloading or ready shows in all of them.
   report: (status) => {
