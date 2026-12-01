@@ -1,29 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Three items joined by their links, as on a schematic's overview: SmartDoc's icon shape, cards,
-       shadows and three colours, but cards that link to each other rather than a page, each with a
-       different mark (bar, square, circle) as items are of different kinds. Two cards across the top
-       and one below, so it balances side to side; lowered a little, and the strongest mark (the blue
-       bar) below, as the two above outweigh the one below.
-       The source of icon.icns and icon.png (see scripts/make-icons.mjs). -->
+  <!-- smartspec's icon, written by scripts/make-family-icons.mjs: change it there. -->
   <defs>
-    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.22"/></filter>
-    <filter id="paper" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.18"/></filter>
-    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f7f9"/><stop offset="1" stop-color="#dcdce3"/></linearGradient>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.25"/></filter>
+    <filter id="obj" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.28"/></filter>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26b5c9"/><stop offset="1" stop-color="#0e7c96"/></linearGradient>
   </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#light)" filter="url(#lift)"/>
-  <g transform="translate(0 16)">
-  <g fill="none" stroke="#9a9aa8" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M448 304 H576"/>
-    <path d="M312 412 V680 Q312 720 352 720 H376"/>
-    <path d="M712 412 V680 Q712 720 672 720 H648"/>
-  </g>
-  <g filter="url(#paper)" fill="#fff">
-    <rect x="176" y="196" width="272" height="216" rx="48"/>
-    <rect x="576" y="196" width="272" height="216" rx="48"/>
-    <rect x="376" y="612" width="272" height="216" rx="48"/>
-  </g>
-  <circle cx="312" cy="304" r="54" fill="#c7c7cf"/>
-  <rect x="660" y="252" width="104" height="104" rx="22" fill="#b45309"/>
-  <rect x="424" y="688" width="176" height="64" rx="32" fill="#2f6fde"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#lift)"/>
+  <g filter="url(#obj)">
+
+    <g transform="translate(30 6)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g><g transform="translate(25 5)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g><g transform="translate(20 4)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g><g transform="translate(15 3)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g><g transform="translate(10 2)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g><g transform="translate(5 1)"><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/></g><g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#0e7c96" opacity="0.3"/></g></g>
+    <g transform="matrix(0.84 -0.16 0 1 81.92 81.92)"><rect x="292" y="252" width="440" height="520" rx="40" fill="#fffaf0"/>
+    <g fill="none" stroke="#0e7c96" stroke-width="22" stroke-linejoin="round">
+      <rect x="352" y="362" width="120" height="90" rx="18"/>
+      <rect x="552" y="362" width="120" height="90" rx="18"/>
+      <rect x="452" y="572" width="120" height="90" rx="18"/>
+      <path d="M472 407 H552"/>
+      <path d="M412 452 V617 H452"/>
+    </g></g>
   </g>
 </svg>
