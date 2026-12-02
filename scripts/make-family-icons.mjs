@@ -4,14 +4,21 @@
 // symbol in the tile's darker colour; one shadow, one gradient. Then run each app's
 // `node scripts/make-icons.mjs` for its icon.png and icon.icns. A new app's icon is a new entry in
 // `symbols`: its tile's two colours and what's drawn on the card.
-import { writeFileSync } from 'node:fs';
+//
+// It also writes each app's development icon, `icon-dev.svg` and `icon-dev.png` (the user's
+// choice, 2026-12-02: a development build should be told apart at a glance): the same icon with
+// black and yellow tape across its lower corner and a traffic cone in front. A development build
+// puts it in the Dock (`app.dock.setIcon` when not packaged); it's never packaged.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const apps = fileURLToPath(new URL('../apps/', import.meta.url));
 const CREAM = '#fffaf0';
 
-const icon = (name, top, bottom, art) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+const icon = (name, top, bottom, art, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!-- ${name}'s icon, written by scripts/make-family-icons.mjs: change it there. -->
   <defs>
     <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.25"/></filter>
@@ -21,7 +28,7 @@ const icon = (name, top, bottom, art) => `<svg xmlns="http://www.w3.org/2000/svg
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#lift)"/>
   <g filter="url(#obj)">
 ${art(bottom)}
-  </g>
+  </g>${extra}
 </svg>
 `;
 
@@ -87,10 +94,52 @@ const symbols = {
     <path d="M640 330 Q646 366 676 372 Q646 378 640 414 Q634 378 604 372 Q634 366 640 330 Z" fill="${d}"/>`],
 };
 
+// The development build's marks: tape across the tile's lower right corner (clipped to the tile),
+// and a traffic cone standing at its lower left.
+const YELLOW = '#ffcc00';
+const INK = '#1d1d1f';
+const tape = `
+  <defs>
+    <clipPath id="tile-edge"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <pattern id="hazard" width="72" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="72" height="72" fill="${YELLOW}"/><rect width="36" height="72" fill="${INK}"/>
+    </pattern>
+    <filter id="tape-shadow" x="-10%" y="-40%" width="120%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="0.3"/></filter>
+  </defs>
+  <g clip-path="url(#tile-edge)">
+    <g transform="rotate(-32 700 760)" filter="url(#tape-shadow)">
+      <rect x="160" y="712" width="1100" height="96" fill="url(#hazard)"/>
+      <rect x="160" y="712" width="1100" height="96" fill="none" stroke="${INK}" stroke-opacity="0.35" stroke-width="4"/>
+    </g>
+  </g>`;
+const cone = `
+  <g filter="url(#obj)">
+    <rect x="126" y="842" width="252" height="52" rx="14" fill="#c2410c"/>
+    <path d="M232 556 Q252 540 272 556 L346 852 H158 Z" fill="#ff7a1a"/>
+    <path d="M210 646 H294 L310 710 H194 Z" fill="#fff"/>
+    <path d="M184 754 H320 L334 808 H170 Z" fill="#fff"/>
+    <path d="M252 548 Q240 548 232 556 L158 852 H196 L254 556 Z" fill="#fff" opacity="0.18"/>
+  </g>`;
+
+const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+function drawPng(svg, png) {
+  const work = mkdtempSync(path.join(os.tmpdir(), 'family-icons-'));
+  try {
+    const page = path.join(work, 'icon.html');
+    writeFileSync(page, `<!doctype html><style>html,body{margin:0;background:transparent}img{display:block}</style><img src="file://${svg}" width="1024" height="1024">`);
+    execFileSync(chrome, ['--headless=new', '--hide-scrollbars', '--default-background-color=00000000', '--window-size=1024,1024', `--screenshot=${png}`, `file://${page}`], { stdio: 'ignore' });
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 for (const [name, [top, bottom, art]] of Object.entries(symbols)) {
-  const file = path.join(apps, name, 'packages/app/resources/icon.svg');
-  writeFileSync(file, icon(name, top, bottom, (d) => `
+  const dir = path.join(apps, name, 'packages/app/resources');
+  const drawn = (d) => `
     ${thickness(turned(card), d)}
-    ${turn(`${card(CREAM)}${art(d)}`)}`));
-  console.log(`Wrote ${path.relative(process.cwd(), file)}`);
+    ${turn(`${card(CREAM)}${art(d)}`)}`;
+  writeFileSync(path.join(dir, 'icon.svg'), icon(name, top, bottom, drawn));
+  writeFileSync(path.join(dir, 'icon-dev.svg'), icon(`${name} (development)`, top, bottom, drawn, `${tape}${cone}`));
+  drawPng(path.join(dir, 'icon-dev.svg'), path.join(dir, 'icon-dev.png'));
+  console.log(`Wrote ${path.relative(process.cwd(), dir)}/icon.svg, icon-dev.svg and icon-dev.png`);
 }

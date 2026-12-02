@@ -1203,8 +1203,9 @@ function setAppMenu() {
 app.whenReady().then(async () => {
   // The trackpad's scroll phases, for the pages' rubber banding (scroll-phase.js).
   startScrollPhases();
-  // A development build is Electron's own executable: its Dock icon is SmartDesktop's all the same.
-  if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon.png'));
+  // A development build is Electron's own executable: its Dock icon is SmartDesktop's, marked as a
+  // development build (tape and a cone: make-family-icons.mjs).
+  if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));
   setAppMenu();
   app.setAboutPanelOptions({ credits: 'SmartDesktop is in beta, so it may change significantly from one version to the next.' });
   // The app windows: the other apps' tabs (see app-windows.js).
