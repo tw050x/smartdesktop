@@ -11,7 +11,9 @@
   },
   "files": [
     "main",
-    "renderer"
+    "renderer",
+    "native",
+    "scripts"
   ],
   "peerDependencies": {
     "electron": "*"

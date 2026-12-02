@@ -32,7 +32,7 @@ window.addEventListener('dragenter', (event) => {
   ipcRenderer.send('file-drag', [...event.dataTransfer.items].filter((item) => item.kind === 'file').map((item) => item.type));
 }, true);
 
-// The trackpad's scroll phases from macOS, in SmartDesktop's windows (its scroll-phase.js): passed to
+// The trackpad's scroll phases from macOS, in the app's own windows and SmartDesktop's (scroll-phase.js): passed to
 // the page's rubber banding (@smartdesktop/ui's renderer/rubber-band.js) as an event on the window
 // named for the state, `smartdesktop-scroll-fingers`, `-coasting` or `-idle`.
 ipcRenderer.on('scroll-phase', (_event, phase) => {

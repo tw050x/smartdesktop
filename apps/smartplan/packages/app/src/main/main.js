@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
@@ -770,6 +771,9 @@ const startGuests = () => tabs.serveGuests({ files: path.join(dirname, '../../bu
 app.whenReady().then(async () => {
   // A development build's Dock icon: the app's, marked as a development build (make-family-icons.mjs).
   if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));
+  // The trackpad's scroll phases, for the pages' rubber banding in the app's own windows, as in
+  // SmartDesktop's (@smartdesktop/ui's scroll-phase.js).
+  startScrollPhases(path.join(dirname, '../../build/native/scroll-phase.node'));
   // The app is in beta, and its About panel says so (as Settings does).
   app.setAboutPanelOptions({ credits: 'SmartPlan is in beta, so it may change significantly from one version to the next.' });
   // Served first: with SmartDesktop running, its first tab is one there, made through the server.

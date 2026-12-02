@@ -1,14 +1,14 @@
-// The trackpad's scroll phases, from macOS, for the pages in SmartDesktop's windows (the user's
-// choice, 2026-11-28): a page sees only a stream of scrolls, and can't tell the user's fingers from
+// The trackpad's scroll phases, from macOS, for the pages in the family's windows (the user's
+// choice, 2026-11-28, SmartDesktop's first; every app's own windows since 2026-12-02): a page sees only a stream of scrolls, and can't tell the user's fingers from
 // the trackpad coasting on after they lift, so its rubber banding guessed, and stuck or juddered
 // (@smartdesktop/ui's renderer/rubber-band.js). macOS says, on each scroll event: `phase`, the
 // fingers (began, or may begin: on the trackpad; ended or cancelled: lifted), and `momentumPhase`,
-// the coast (began, ended). This watches SmartDesktop's own scroll events (a local monitor: only
-// this app's, and only to read them, each passed on unchanged) and calls back with the state each
+// the coast (began, ended). This watches the app's own scroll events (a local monitor: only this
+// app's, and only to read them, each passed on unchanged) and calls back with the state each
 // time it changes: { fingers, coasting }. A mouse wheel has no phases, and changes nothing.
 //
-// Built by scripts/build-native.mjs with Node-API (stable across Node and Electron versions), for
-// Apple silicon and Intel in one file; loaded by src/main/scroll-phase.js.
+// Built into each app by @smartdesktop/ui's scripts/build-native.mjs with Node-API (stable across Node
+// and Electron versions), for Apple silicon and Intel in one file; loaded by main/scroll-phase.js.
 #import <AppKit/AppKit.h>
 #include <node_api.h>
 #include <stdlib.h>

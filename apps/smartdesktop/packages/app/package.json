@@ -8,9 +8,9 @@
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
-    "build": "node scripts/build-native.mjs && vite build",
-    "start": "node scripts/build-native.mjs && vite build && electron .",
-    "dist": "node scripts/build-native.mjs && vite build && electron-builder --publish never"
+    "build": "node ../../../../packages/ui/scripts/build-native.mjs && vite build",
+    "start": "node ../../../../packages/ui/scripts/build-native.mjs && vite build && electron .",
+    "dist": "node ../../../../packages/ui/scripts/build-native.mjs && vite build && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.1.0",
@@ -29,6 +29,9 @@
       "build/renderer/**/*",
       "build/native/**/*",
       "package.json"
+    ],
+    "asarUnpack": [
+      "build/native/**/*"
     ],
     "publish": [
       {

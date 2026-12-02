@@ -8,10 +8,10 @@
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
-    "build": "vite build",
-    "start": "vite build && electron .",
+    "build": "node ../../../../packages/ui/scripts/build-native.mjs && vite build",
+    "start": "node ../../../../packages/ui/scripts/build-native.mjs && vite build && electron .",
     "demo": "vite build --config vite.demo.config.js",
-    "dist": "vite build && electron-builder --publish never"
+    "dist": "node ../../../../packages/ui/scripts/build-native.mjs && vite build && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.1.0",
@@ -29,7 +29,11 @@
     "files": [
       "src/main/**/*",
       "build/renderer/**/*",
+      "build/native/**/*",
       "package.json"
+    ],
+    "asarUnpack": [
+      "build/native/**/*"
     ],
     "extraResources": [
       {

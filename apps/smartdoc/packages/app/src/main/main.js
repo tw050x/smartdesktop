@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFamily, familyFolder } from '@smartdesktop/ui/main/family.js';
+import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { CONVERTED, convertFile, EXTENSIONS, inspect } from './convert.js';
 import { createConnect } from './connect.js';
 import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
@@ -1683,6 +1684,9 @@ app.on('open-file', (event, filePath) => {
 app.whenReady().then(async () => {
   // A development build's Dock icon: the app's, marked as a development build (make-family-icons.mjs).
   if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));
+  // The trackpad's scroll phases, for the pages' rubber banding in the app's own windows, as in
+  // SmartDesktop's (@smartdesktop/ui's scroll-phase.js).
+  startScrollPhases(path.join(dirname, '../../build/native/scroll-phase.node'));
   // The app is in beta, and its About panel says so (as Settings does).
   app.setAboutPanelOptions({ credits: 'SmartDoc is in beta, so it may change significantly from one version to the next.' });
   // Its pages served to other apps' windows (SmartDesktop's), each a guest tab of its own here (its

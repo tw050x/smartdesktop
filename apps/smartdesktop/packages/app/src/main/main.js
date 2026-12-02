@@ -21,7 +21,7 @@ import { HOME_TYPES, homeTypes, launch } from '@smartdesktop/ui/main/home-types.
 import { windowNumber, windowsOnThisSpace } from './spaces.js';
 import { createDragPicture } from './drag-picture.js';
 import { createUpdates } from './updates.js';
-import { startScrollPhases } from './scroll-phase.js';
+import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 
 // A macOS symbol for a menu item of the app's own (the standard ones get theirs from macOS), so
 // Check for Updates… isn't the one without an icon (the user's choice, as in the apps).
@@ -1201,8 +1201,8 @@ function setAppMenu() {
 }
 
 app.whenReady().then(async () => {
-  // The trackpad's scroll phases, for the pages' rubber banding (scroll-phase.js).
-  startScrollPhases();
+  // The trackpad's scroll phases, for the pages' rubber banding (@smartdesktop/ui's scroll-phase.js).
+  startScrollPhases(path.join(dirname, '../../build/native/scroll-phase.node'));
   // A development build is Electron's own executable: its Dock icon is SmartDesktop's, marked as a
   // development build (tape and a cone: make-family-icons.mjs).
   if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));

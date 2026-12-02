@@ -7,6 +7,7 @@ import { analyzeStretch } from './analysis.js';
 import { createComfy } from './comfy.js';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
@@ -933,6 +934,9 @@ handle('set-appearance', (_ctx, appearance) => setAppearance(appearance));
 app.whenReady().then(async () => {
   // A development build's Dock icon: the app's, marked as a development build (make-family-icons.mjs).
   if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));
+  // The trackpad's scroll phases, for the pages' rubber banding in the app's own windows, as in
+  // SmartDesktop's (@smartdesktop/ui's scroll-phase.js).
+  startScrollPhases(path.join(dirname, '../../build/native/scroll-phase.node'));
   // The app is in beta, and its About panel says so (as Settings does).
   app.setAboutPanelOptions({ credits: 'SmartStudio is in beta, so it may change significantly from one version to the next.' });
   serveMedia();
