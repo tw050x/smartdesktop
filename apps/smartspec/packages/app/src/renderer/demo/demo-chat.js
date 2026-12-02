@@ -10,3 +10,6 @@ window.startChat = (api) => {
   mirrorHover();
   window.demoCursor = makeCursor();
 };
+
+// In the website's own chat window (?bare), its top bar is the site's (see demo.css).
+if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('bare');

@@ -120,3 +120,9 @@ body .pages { padding-top: var(--card-gap); }
   transition: opacity 0.3s;
 }
 .demo-own-chat.shown { opacity: 1; }
+
+/* Shown in the website's own window and chat (the page's address ends ?bare): their top bars are the
+   site's (its window and chat components, drawn by the family's own top bar), so the demo's own
+   aren't drawn and what's under them fills the page. */
+.bare .demo .tab-strip, .bare .demo .chat-head { display: none; }
+.bare .demo { --chrome-top: 0px; }

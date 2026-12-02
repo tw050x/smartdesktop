@@ -73,3 +73,9 @@
 }
 .demo-menu-item { padding: 3px 10px; border-radius: 4px; }
 .demo-menu-item.active { background: #2f6fde; color: #fff; }
+
+/* Shown in the website's own window and chat (the page's address ends ?bare): their top bars are the
+   site's (its window and chat components, drawn by the family's own top bar), so the demo's own
+   aren't drawn and what's under them fills the page. */
+.bare .demo .tab-strip, .bare .demo .chat-head { display: none; }
+.bare .demo { --chrome-top: 0px; }

@@ -11,6 +11,10 @@ import { mirrorHover } from './hover.js';
 // site places beside the window's right edge (window.demo.attachChat). On its own, the demo puts
 // that frame over its own right side.
 const api = createDemoApi();
+// In the website's own window (?bare), its top bar is the site's (see demo.css), which hears what the
+// stand-in API says (whether the AI is at work, for its pill) through window.demoApi.
+if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('bare');
+window.demoApi = api;
 startApp(api);
 mirrorHover();
 const director = createDirector({ api });

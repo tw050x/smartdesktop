@@ -526,9 +526,11 @@ export function startApp(appApi) {
   // along to sit just after it; when that leaves no room before the right-hand controls, the
   // breadcrumb's tool shrinks to its icon, then the draft label goes, then the controls too. Each
   // time starts from everything shown, so the result only depends on the room there is.
-  const topBar = document.querySelector('.top-bar');
-  const topBarStart = document.querySelector('.top-bar-start');
-  const topBarEnd = document.querySelector('.top-bar-end');
+  // (The document's toolbar's own: the window's top bar, above it in the website's demo, has a
+  // .top-bar-end of its own, and when it's hidden its measures are nothing.)
+  const topBar = document.querySelector('.top-bar.toolbar');
+  const topBarStart = topBar.querySelector('.top-bar-start');
+  const topBarEnd = topBar.querySelector('.top-bar-end');
   const DRAFT_NAV_GAP = 12; // the least space kept either side of the controls
   function placeDraftNav() {
     if (draftNav.hidden) return;
