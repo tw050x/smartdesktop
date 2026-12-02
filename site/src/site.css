@@ -1,0 +1,132 @@
+/* The family's website (smartdesktop.tw050x.net): its palette, the top bar, sections, cards and the
+   footer, shared by every page. Each page's own parts are in its own stylesheet (home.css). */
+
+:root {
+  color-scheme: light;
+  --bg: #f8f8fa;
+  --band: #ececf0;
+  --app-bg: #ebebef;
+  --window-border: rgba(0, 0, 0, 0.12);
+  --card: #ffffff;
+  --card-border: #e3e3e8;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --border: #d6d6dc;
+  --blue: #2f6fde;
+  --blue-hover: #1f55b5;
+  --blue-soft: #e3ecfb;
+  --brown: #b45309;
+  --brown-soft: #f6e8db;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 28px rgba(0, 0, 0, 0.08);
+  --window-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 30px 80px rgba(0, 0, 0, 0.2);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c0c0e;
+    --band: #141416;
+    --app-bg: #161618;
+    --window-border: rgba(255, 255, 255, 0.14);
+    --card: #1c1c1f;
+    --card-border: #2c2c30;
+    --text: #f2f2f4;
+    --muted: #a1a1a8;
+    --border: #3a3a3f;
+    --blue: #6b9bf2;
+    --blue-hover: #8fb3f5;
+    --blue-soft: #1f2c44;
+    --brown: #e08a3c;
+    --brown-soft: #3a2a1c;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 28px rgba(0, 0, 0, 0.35);
+    --window-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 30px 80px rgba(0, 0, 0, 0.55);
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 64px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--blue); }
+a:hover { color: var(--blue-hover); }
+img { max-width: 100%; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+@media (max-width: 600px) { .wrap { padding: 0 16px; } }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The top bar. */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(1.6) blur(16px);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.top .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 17px; }
+.brand:hover { color: var(--text); }
+.brand img { width: 30px; height: 30px; }
+.top nav { margin-left: auto; display: flex; align-items: center; gap: 22px; font-size: 14px; }
+.top nav a { color: var(--muted); text-decoration: none; }
+.top nav a:hover { color: var(--text); }
+.top nav a.button { color: #fff; }
+@media (max-width: 600px) { .top nav a:not(.button) { display: none; } }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--blue);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+.button:hover { color: #fff; background: var(--blue-hover); }
+.button.large { padding: 14px 24px; font-size: 16px; }
+
+.beta {
+  background: var(--brown-soft);
+  color: var(--brown);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Sections. */
+.section { padding: 96px 0; }
+.section.band { background: var(--band); }
+.section h2 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 40px); line-height: 1.1; letter-spacing: -0.015em; }
+.section .lede { margin: 0 0 40px; font-size: 18px; color: var(--muted); max-width: 640px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  color: var(--text);
+  text-decoration: none;
+}
+a.card:hover { color: var(--text); border-color: var(--border); box-shadow: var(--shadow); }
+.card strong { font-size: 18px; }
+.card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card .more { margin-top: auto; color: var(--blue); font-weight: 600; font-size: 14px; }
+
+.footer { border-top: 1px solid var(--card-border); padding: 32px 0; font-size: 13px; color: var(--muted); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 20px; }
+.footer a { color: var(--muted); }
+.footer .end { margin-left: auto; display: flex; gap: 20px; }

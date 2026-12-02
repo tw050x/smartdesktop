@@ -44,7 +44,7 @@ export const CHAT_PLACE = { x: 1000, y: 70, width: 400, height: 660 };
 // the page, left of the chat.
 const PANEL_PLACE = { left: 560, top: 150 };
 const CANCELLED = new Error('The scene changed.');
-const DOC = { id: 'demo', name: 'Alex Example CV.pdf' };
+const DOC = { id: 'demo', name: 'Alex CV.pdf' };
 // The findings' decisions, in the order they're decided (the review's order: profile, wording,
 // checkout question, Skills move).
 const DECISIONS = [
@@ -792,7 +792,7 @@ export function createDirector({ api }) {
         act(() => {
           const file = document.createElement('div');
           file.className = 'demo-file';
-          file.innerHTML = '<span class="demo-file-icon">PDF</span><span>Alex Example CV.pdf</span>';
+          file.innerHTML = '<span class="demo-file-icon">PDF</span><span>Alex CV.pdf</span>';
           document.body.append(file);
           file.style.transform = 'translate(1180px, 860px)';
         }),

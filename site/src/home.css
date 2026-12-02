@@ -1,0 +1,200 @@
+/* The home page's own parts: the hero's carousel of tabs (Cover Flow's) and the features, whose two
+   windows move as the page scrolls (home.js). Each works without scripts as a plain row or list. */
+
+/* The hero: the headline, then an app window with the chat's window floating over its right side, as
+   it does in use (home.js sizes them: --s, the app's 1280×800 drawn at that scale). */
+.hero { padding: 40px 0 56px; text-align: center; overflow: hidden; }
+.hero-text { padding: 0 24px; }
+.eyebrow { margin: 0 0 14px; font-size: 13px; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; }
+.hero-text h1 { margin: 0 auto; max-width: 860px; font-size: clamp(36px, 5.6vw, 64px); line-height: 1.04; letter-spacing: -0.025em; text-wrap: balance; }
+.hero-lede { margin: 18px auto 0; max-width: 620px; font-size: clamp(17px, 2vw, 20px); color: var(--muted); }
+
+.duo {
+  --s: var(--duo-s, 0.6); /* set before the first paint (index.html) and on resizing (home.js) */
+  /* The apps' top bar colour (their desktop.css's --top-bar-bg), so the bars drawn here meet the
+     demos' own rows below them with no seam. */
+  --duo-bar: light-dark(#dcdce1, #1f1f22);
+  margin-top: 48px;
+}
+.duo-stage { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 0 16px; }
+/* Wide: the chat in front of the app window, a little lower, over only its edge (10 px): everything the
+   demos do in the app happens left of 1265, the bottom bar's Accept and the cards beside the page
+   the furthest right, so nothing the visitor should see is ever under the chat, which never moves.
+   The two are 2151 × 860 together. */
+@media (min-width: 900px) {
+  .js .duo-stage { position: relative; display: block; width: calc(2151px * var(--s)); height: calc(860px * var(--s)); margin: 0 auto; padding: 0; }
+  .js .duo-app { position: absolute; left: 0; top: 0; }
+  .js .duo-chat { position: absolute; right: 0; top: calc(60px * var(--s)); z-index: 3; box-shadow: 0 0 0 1px var(--window-border), 0 30px 90px rgba(0, 0, 0, 0.4); }
+}
+.duo-app, .duo-chat {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: calc(12px * var(--s));
+  background: var(--app-bg);
+  box-shadow: 0 0 0 1px var(--window-border), 0 30px 80px rgba(0, 0, 0, 0.28);
+  text-align: left;
+}
+.duo-app { width: calc(1280px * var(--s)); height: calc(796px * var(--s)); /* the bar, then the demo's 752 px below its own bar and its tab's line */  }
+/* The chat's window: as tall as the app's, two chats side by side, 440 px each. */
+.duo-chat { width: calc(881px * var(--s)); height: calc(800px * var(--s));  }
+.duo-chat-head { position: absolute; z-index: 2; left: 0; top: 0; width: 881px; height: 36px; transform: scale(var(--s)); transform-origin: 0 0; display: flex; align-items: center; padding: 0 14px; background: var(--duo-bar); }
+.duo-col { position: absolute; top: calc(36px * var(--s)); bottom: 0; width: calc(440px * var(--s)); overflow: hidden; }
+.duo-col[data-col="smartdoc"] { left: 0; }
+.duo-col[data-col="smartspec"] { right: 0; }
+/* The line between the two chats, as the chat window's between its columns: it fades out upwards
+   through the row of tabs (40 px), as a hard end there looked wrong in the app, and is whole below. */
+.duo-chat::after { content: ""; position: absolute; z-index: 2; left: calc(440px * var(--s)); top: calc(36px * var(--s)); bottom: 0; width: 1px; background: linear-gradient(to bottom, transparent, var(--window-border) calc(40px * var(--s))); }
+/* Without scripts, a still of two chats fills the window; with them, each column shows a still of its
+   demo's chat as it starts (its top bar out of sight, as the demo's), under the chat once it's ready. */
+.duo-col-still { display: none; }
+.js .duo-col-still { display: block; position: absolute; left: 0; top: calc(-36px * var(--s)); width: calc(440px * var(--s)); height: calc(800px * var(--s)); }
+.js .duo-col-still img { display: block; width: 100%; height: 100%; }
+.duo-chat-still img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 0; }
+.js .duo-chat-still { display: none; }
+
+/* The app window's top bar, the site's own (the demos' are hidden under it): drawn at the app's
+   1280 px and scaled. */
+.duo-bar {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 1280px;
+  height: 44px;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px 0 16px;
+  background: var(--duo-bar);
+  color: var(--muted);
+  font-size: 13px;
+}
+.duo-lights { display: flex; gap: 8px; }
+.duo-lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.duo-lights i:nth-child(2) { background: #febc2e; }
+.duo-lights i:nth-child(3) { background: #28c840; }
+.duo-nav { display: flex; gap: 12px; align-items: center; margin-left: 8px; }
+.duo-tabs { display: flex; gap: 4px; height: 100%; align-items: center; }
+.duo-tab { position: relative; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 14px 0 10px; border-radius: 8px; color: var(--muted); white-space: nowrap; transition: background 0.3s, color 0.3s; }
+.duo-tab img { width: 16px; height: 16px; }
+.duo-tab.shown { background: var(--bg); color: var(--text); }
+.duo-tab.shown::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -9px; height: 4px; border-radius: 2px; background: var(--blue); } /* the app's pill, on the line under the bar */
+.duo-ready { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--window-border); border-radius: 8px; font-size: 12px; }
+.duo-ready i { width: 7px; height: 7px; border-radius: 50%; background: #28c840; }
+
+/* Each app's pane under the bar: its picture, then its demo over it once ready (the demo's own top
+   bar out of sight above). Only the tab chosen shows. */
+.duo-content { position: absolute; inset: calc(44px * var(--s)) 0 0; }
+.duo-pane { position: absolute; inset: 0; opacity: 0; transition: opacity 400ms; }
+.duo-pane:first-child, .duo-pane.shown { opacity: 1; }
+.js .duo-pane:not(:first-child):not(.shown) { opacity: 0; }
+.duo.live .duo-pane:not(.shown) { opacity: 0; }
+.duo-pane picture { position: absolute; left: 0; top: calc(var(--cut, 48px) * -1 * var(--s)); width: calc(1280px * var(--s)); height: calc((752px + var(--cut, 48px)) * var(--s)); } /* placed as the demo is, so one replaces the other exactly; a still with a taller top bar (--cut) runs as far down */
+.duo-pane img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
+/* A demo shows once ready, at once: its still under it is its first frame, so the swap can't be seen
+   (a fade showed both, one through the other). */
+.duo-frame { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; transform: scale(var(--s)); opacity: 0; pointer-events: none; }
+.duo-frame.ready { opacity: 1; }
+.duo-pane .duo-frame { width: 1280px; height: 800px; top: calc(-48px * var(--s)); } /* the demo's own bar out of sight, and its tab's pill under it */
+.duo-col .duo-frame { width: 440px; height: 800px; top: calc(-36px * var(--s)); }
+
+/* The pills: one for each app with a demo, the one playing in the middle of the row and filling up
+   (over --fill); the row on a ring, fading towards the screen's edges. */
+.duo-pills { display: none; }
+.js .duo-pills { display: block; min-height: 46px; margin-top: 40px; overflow: hidden; padding: 4px 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent); }
+.duo-pill-track { display: flex; gap: 8px; width: max-content; transition: transform 550ms cubic-bezier(.2, .7, .2, 1); }
+.duo-pill {
+  --tool-soft: color-mix(in srgb, var(--tool) 35%, var(--card));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s;
+}
+.duo-pill img { width: 22px; height: 22px; }
+.duo-pill-app { margin-left: -8px; font-weight: 400; white-space: pre; } /* only its space apart from the name, not the pill's gap */
+.duo-pill::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tool-soft); transform: scaleX(0); transform-origin: left; }
+/* Each copy of the pill playing fills, in step, but only the one in the middle of the row shows it,
+   so the row can move back to the middle set unseen. */
+.duo-pill.centred { border-color: var(--tool); color: var(--text); }
+.duo-pill:not(.centred)::before { opacity: 0; }
+.duo-pill[aria-pressed="true"]::before { animation: duo-fill var(--fill, 8s) linear forwards; }
+.duo.paused .duo-pill::before { animation-play-state: paused; }
+@keyframes duo-fill { to { transform: scaleX(1); } }
+.duo-pill:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
+.duo-line { display: none; }
+.js .duo-line { display: block; margin: 14px auto 0; max-width: 560px; padding: 0 16px; font-size: 16px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .duo-pill-track { transition: none; }
+  .duo-pill[aria-pressed="true"]::before { animation: none; transform: none; } /* nothing changes by itself */
+}
+
+/* The features. Without scripts, or narrow: a list, each step with its picture. */
+.features { background: var(--band); padding: 72px 0; }
+.features .window { display: none; }
+.steps { list-style: none; margin: 0 auto; padding: 0 16px; max-width: 760px; display: flex; flex-direction: column; gap: 64px; }
+.step h3 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 40px); line-height: 1.1; letter-spacing: -0.015em; }
+.step p { margin: 0; font-size: 17px; color: var(--muted); }
+.step .kicker { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--blue); letter-spacing: 0.04em; text-transform: uppercase; }
+.step-still { display: block; width: 100%; margin-top: 20px; border-radius: 10px; border: 1px solid var(--window-border); box-shadow: var(--shadow); }
+
+/* With scripts, on a wide screen: the stage stays in view while the section scrolls past, its windows
+   placed by home.js; the steps' captions fade in and out over it. */
+.features.live { padding: 0; height: calc(var(--vh, 100vh) * 7); }
+.features.live .features-stage { position: sticky; top: 0; height: var(--vh, 100vh); overflow: hidden; }
+.features.live .window {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--app-bg);
+  border: 1px solid var(--window-border);
+  box-shadow: var(--window-shadow);
+  will-change: transform;
+}
+.features.live .chat-window { z-index: 2; }
+.features.live .window picture { position: absolute; inset: 0; }
+.features.live .window img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.features.live .steps { position: absolute; inset: 0; max-width: none; padding: 0; display: block; z-index: 3; pointer-events: none; }
+.features.live .step { position: absolute; }
+.features.live .step-still { display: none; }
+
+/* The apps' cards: each app's icon, its kind of tab and its name. */
+.app-head { display: flex; align-items: center; gap: 12px; }
+.app-head img { width: 44px; height: 44px; flex: none; }
+.app-head > span { display: flex; flex-direction: column; line-height: 1.3; }
+.app-head > span > span { font-size: 13px; color: var(--muted); }
+
+.closing { text-align: center; }
+.closing .lede { margin-left: auto; margin-right: auto; }
+
+/* The progress dots (home.js), as SmartDoc's site has them: a dot per step beside the caption, on its
+   side, the set in use sliding in from the edge. Steps passed are blue, those to come grey, and the
+   current one a taller pill filling with blue as the page scrolls through it (--fill). */
+.progress { display: none; }
+.features.live .progress { display: flex; position: absolute; z-index: 4; top: 50%; flex-direction: column; align-items: center; gap: 8px; opacity: 0; transition: opacity 0.4s, transform 0.5s cubic-bezier(0.3, 0, 0.2, 1); pointer-events: none; }
+.progress[data-side="left"] { left: 20px; transform: translate(-56px, -50%); }
+.progress[data-side="right"] { right: 20px; transform: translate(56px, -50%); }
+.features.live .progress.shown { opacity: 1; transform: translate(0, -50%); }
+.dot { position: relative; width: 7px; height: 7px; border-radius: 4px; background: var(--border); overflow: hidden; transition: height 0.35s; }
+.dot::after { content: ""; position: absolute; inset: 0; background: var(--blue); transform: scaleY(var(--fill, 0)); transform-origin: top; }
+.dot.passed { --fill: 1; }
+.dot.current { height: 34px; }
+@media (prefers-reduced-motion: reduce) { .progress, .dot { transition: none; } }
