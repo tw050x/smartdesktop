@@ -1,6 +1,8 @@
 // The app's own tooltips, in place of the browser's: anything with a title (set anywhere, in the
 // markup or by code, as before) or a button that's only an icon (named by its aria-label) shows a
-// small card saying what it is, after a moment's hover, below it (above, near the window's bottom).
+// small card saying what it is, after a moment's hover, below it (above, near the window's bottom),
+// or to its right where it's marked `data-tip-side="right"` (a menu's items, whose card below would
+// cover the items after it; left of it if there's no room on the right).
 // Once one has shown, moving straight to another shows it at once, as macOS does. The title is
 // moved to `data-tip` as the pointer arrives, so the browser's own tooltip never shows too.
 //
@@ -43,7 +45,7 @@ export function installTooltips(root = document, { present = null, layer = docum
         if (text) el.dataset.tip = text;
         else delete el.dataset.tip;
       }
-      if (el.dataset.tip) return { el, text: el.dataset.tip };
+      if (el.dataset.tip) return { el, text: el.dataset.tip, side: el.dataset.tipSide };
       // A button with no words of its own is named by its label.
       if (el.matches('button, [role="button"]')) {
         const label = el.getAttribute('aria-label');
@@ -54,11 +56,17 @@ export function installTooltips(root = document, { present = null, layer = docum
   }
 
   // Shows `text` beside `box` (a rect in this page), below it unless there's no room.
-  function showAt(text, box, { strip = false } = {}) {
+  function showAt(text, box, { strip = false, side = null } = {}) {
     tip.textContent = text;
     tip.classList.toggle('strip-tip', strip);
     tip.hidden = false;
     const { width, height } = tip.getBoundingClientRect();
+    if (side === 'right') {
+      const right = box.right + GAP + width <= innerWidth - 4;
+      tip.style.left = `${right ? box.right + GAP : Math.max(4, box.left - GAP - width)}px`;
+      tip.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, (box.top + box.bottom) / 2 - height / 2))}px`;
+      return;
+    }
     const below = box.bottom + GAP + height <= innerHeight - 4;
     tip.style.top = `${below ? box.bottom + GAP : box.top - GAP - height}px`;
     tip.style.left = `${Math.max(4, Math.min(innerWidth - width - 4, box.left + box.width / 2 - width / 2))}px`;
@@ -71,7 +79,7 @@ export function installTooltips(root = document, { present = null, layer = docum
     shown = true;
     const plain = Boolean(target.el.closest('.tab-chat-button'));
     if (present) return present({ text: target.text, plain, box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width } });
-    showAt(target.text, box, { strip: !plain && Boolean(target.el.closest('.tab-strip')) });
+    showAt(target.text, box, { strip: !plain && Boolean(target.el.closest('.tab-strip')), side: target.side });
   }
 
   function hide() {

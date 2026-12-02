@@ -51,7 +51,10 @@ export function createMenuPicker({ options, value, onChoose = () => {}, icon = '
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
       item.textContent = option.label;
-      if (option.title) item.title = option.title;
+      if (option.title) {
+        item.title = option.title;
+        item.dataset.tipSide = 'right';
+      }
       item.addEventListener('click', () => {
         setOpen(false);
         button.focus();
