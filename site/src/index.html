@@ -35,12 +35,12 @@
   </header>
 
   <main>
-    <!-- The hero: the headline, then an app window on the left and the chat's window on the right,
-         turned towards each other, both live: each app's demo plays a real exchange, the AI working
-         in the chat and the app (home.js). The app window's tab bar is the site's own, a tab for each
-         app; a pill under the windows for each app with a demo fills while its exchange plays, and
-         once it's full the next tab is chosen. The board and the topic are stills until their apps
-         have demos. Without scripts, or narrow, a still of each window. -->
+    <!-- The hero: the headline, then SmartDesktop's window with its chat's window floating at its
+         right edge, both live (home.js): the site's window and chat components (window.html,
+         chat.html), the family's own top bar with a tab for each app, each app's demo playing a real
+         exchange in its tab and its chat. A pill under the windows for each app fills while its
+         exchange plays, and once it's full the next tab is chosen. The board and the topic are
+         stills until their apps have demos. Without scripts, or narrow, a still of each window. -->
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-text">
         <p class="eyebrow"><span class="beta">Beta</span> For Mac · Works with Claude and ChatGPT</p>
@@ -48,103 +48,75 @@
         <p class="hero-lede">Every app opens its work as tabs in one window, and one chat works across all of them.</p>
       </div>
       <div class="duo" data-duo>
+        <!-- The two windows: the site's window component (window.html: SmartDesktop's window, the
+             family's own top bar, a tab per app) and its chat window (chat.html: two chats side by
+             side), each drawn at the app's size and scaled; a still of each until they're ready. -->
         <div class="duo-stage">
-          <div class="duo-app" aria-label="An app window">
-            <div class="duo-bar" aria-hidden="true">
-              <span class="duo-lights"><i></i><i></i><i></i></span>
-              <span class="duo-nav"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
-              <span class="duo-tabs">
-                <span class="duo-tab shown" data-tab="smartdoc"><img src="icons/smartdoc.png" alt="">Alex CV</span>
-                <span class="duo-tab" data-tab="smartspec"><img src="icons/smartspec.png" alt="">Checkout</span>
-                <span class="duo-tab" data-tab="smartplan"><img src="icons/smartplan.png" alt="">Fernway relaunch</span>
-                <span class="duo-tab" data-tab="smartprep"><img src="icons/smartprep.png" alt="">Backend engineer</span>
-              </span>
-              <span class="duo-ready"><i></i>Ready</span>
-            </div>
-            <div class="duo-content">
-              <div class="duo-pane" data-app="smartdoc" data-app-name="SmartDoc" data-name="Documents" data-colour="#4f8cf7" data-scene="ask review | redraft | highlight" data-line="SmartDoc: review and redraft PDFs with your AI, accepting or rejecting each change.">
-                <picture><source srcset="shots/documents-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/documents-light.webp" alt="A CV open in SmartDoc, the AI's suggestions beside it"></picture>
-              </div>
-              <div class="duo-pane" data-app="smartspec" data-app-name="SmartSpec" data-name="Domains" data-colour="#26b5c9" data-scene="ask propose | comment revise | accept" data-line="SmartSpec: design systems as schematics, with contracts your code is tested against.">
-                <picture><source srcset="shots/domains-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/domains-light.webp" alt="A checkout's schematic in SmartSpec"></picture>
-              </div>
-              <!-- SmartPlan and SmartPrep have no demos yet: a still each, the app's own top bar cut off
-                   (--cut, in the 1280 px window's pixels), while the chat waits. -->
-              <div class="duo-pane" data-app="smartplan" data-app-name="SmartPlan" data-name="Boards" data-colour="#40c472" data-line="SmartPlan: lists and cards for planning work, kept up to date by your AI." style="--cut: 56px">
-                <picture><source srcset="shots/boards-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/boards-light.webp" alt="A website relaunch planned on a board in SmartPlan"></picture>
-              </div>
-              <div class="duo-pane" data-app="smartprep" data-app-name="SmartPrep" data-name="Topics" data-colour="#9b72f6" data-line="SmartPrep: prepare for an interview or learn something new, one answered question at a time." style="--cut: 56px">
-                <picture><source srcset="shots/topics-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/topics-light.webp" alt="An interview topic's board of answered questions in SmartPrep"></picture>
-              </div>
-            </div>
+          <div class="duo-app">
+            <picture class="duo-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="SmartDesktop's window, a CV open in SmartDoc's tab"></picture>
+            <iframe class="duo-frame" src="window.html" title="SmartDesktop's window" tabindex="-1"></iframe>
           </div>
-          <!-- The chat's window, two chats side by side, each column one app's demo chat (its own top
-               bar hidden under the window's). -->
-          <div class="duo-chat" aria-label="The chat's window">
-            <div class="duo-chat-head" aria-hidden="true"><span class="duo-lights"><i></i><i></i><i></i></span></div>
-            <picture class="duo-chat-still"><source srcset="shots/chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chat-light.webp" alt="Two chats with the AI, side by side"></picture>
-            <div class="duo-col" data-col="smartdoc"><picture class="duo-col-still"><source srcset="shots/chat-smartdoc-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chat-smartdoc-light.webp" alt=""></picture></div>
-            <div class="duo-col" data-col="smartspec"><picture class="duo-col-still"><source srcset="shots/chat-smartspec-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chat-smartspec-light.webp" alt=""></picture></div>
+          <div class="duo-chat">
+            <picture class="duo-still"><source srcset="shots/chatwin-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chatwin-light.webp" alt="SmartDesktop's chat window, two chats side by side"></picture>
+            <iframe class="duo-frame" src="chat.html?apps=smartdoc,smartspec" title="SmartDesktop's chat" tabindex="-1"></iframe>
           </div>
         </div>
+        <!-- The slides, one for each app's tab: its pill's name, the scenes its demo plays (sets apart
+             by |, the next each time round; none for a still), and the line under the pills. -->
+        <ul class="duo-slides" hidden>
+          <li data-app="smartdoc" data-app-name="SmartDoc" data-name="Documents" data-colour="#4f8cf7" data-scene="ask review | redraft | highlight" data-line="SmartDoc: review and redraft PDFs with your AI, accepting or rejecting each change."></li>
+          <li data-app="smartspec" data-app-name="SmartSpec" data-name="Domains" data-colour="#26b5c9" data-scene="comment revise | f-board f-comments | accept f-full | f-overview f-embed" data-line="SmartSpec: design systems as schematics, with contracts your code is tested against."></li>
+          <li data-app="smartplan" data-app-name="SmartPlan" data-name="Boards" data-colour="#40c472" data-line="SmartPlan: lists and cards for planning work, kept up to date by your AI."></li>
+          <li data-app="smartprep" data-app-name="SmartPrep" data-name="Topics" data-colour="#9b72f6" data-line="SmartPrep: prepare for an interview or learn something new, one answered question at a time."></li>
+        </ul>
         <div class="duo-pills" role="group" aria-label="Apps"><div class="duo-pill-track" data-duo-pills></div></div>
         <p class="duo-line" data-duo-line aria-live="polite">SmartDoc: review and redraft PDFs with your AI, accepting or rejecting each change.</p>
       </div>
     </section>
 
-    <!-- The two kinds of window, the chat's and an app's, moving as the page scrolls (home.js).
-         Each step's data-app and data-chat place its windows: x, y and width, as fractions of the
-         view. Without scripts, or on a narrow screen, the steps are a list with a picture each. -->
-    <section id="features" class="features" aria-labelledby="features-title" data-features>
+    <!-- How it works: SmartDesktop's app window and its chat's in a space larger than the view
+         (home.js). Each step looks at part of it, the view moving across the space and in or out
+         (data-focus: a part, named in home.js); the app window (data-window) and the chat's
+         (data-chat) each brought in when the step's about them and kept out of view when not; both
+         the site's window and chat components (window.html, chat.html), as in the hero; the
+         window's tab is the step's app (data-app), whose demo plays the step's scene (data-scene) as
+         the page scrolls through it. The caption goes on its side (data-caption), clear of the
+         windows. Without scripts, or narrow, the steps as a list with a still of the window. -->
+    <section id="features" class="world" aria-labelledby="features-title" data-world>
       <h2 id="features-title" class="visually-hidden">How SmartDesktop works</h2>
-      <div class="features-stage">
-        <div class="window app-window" data-window="app" aria-hidden="true">
-          <picture data-shot="boards"><source srcset="shots/boards-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/boards-light.webp" alt=""></picture>
-          <picture data-shot="documents"><source srcset="shots/documents-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/documents-light.webp" alt=""></picture>
-          <picture data-shot="domains"><source srcset="shots/domains-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/domains-light.webp" alt=""></picture>
-          <picture data-shot="topics"><source srcset="shots/topics-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/topics-light.webp" alt=""></picture>
+      <div class="world-view">
+        <div class="world-plane" aria-hidden="true">
+          <div class="world-app"><iframe class="world-frame" src="window.html" title="SmartDesktop's window" tabindex="-1"></iframe></div>
+          <div class="world-chat"><iframe class="world-frame" src="chat.html?apps=smartdoc,smartspec&amp;single" title="SmartDesktop's chat" tabindex="-1"></iframe></div>
         </div>
-        <div class="window chat-window" data-window="chat" aria-hidden="true">
-          <picture><source srcset="shots/chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chat-light.webp" alt=""></picture>
-        </div>
-        <ol class="steps">
-          <li class="step" data-caption="left" data-shot="boards" data-app="0.46 1.1 0.8" data-chat="0.5 0.14 0.42">
+        <ol class="world-steps">
+          <li class="step" data-app="smartdoc" data-scene="ask" data-focus="chat" data-caption="left" data-window="hidden" data-chat="shown">
             <p class="kicker">The chat</p>
-            <h3>One chat with your own AI.</h3>
-            <p>Claude or ChatGPT, on your own account, in a window of its own that floats beside your work.</p>
-            <img class="step-still" src="shots/chat-light.webp" alt="SmartDesktop's chat window" loading="lazy">
+            <h3>One chat, with your own AI.</h3>
+            <p>Claude or ChatGPT, on your own account. Ask in your own words, about any of your work.</p>
           </li>
-          <li class="step" data-caption="left" data-shot="boards" data-app="0.46 0.12 0.8" data-chat="0.5 -0.9 0.42">
+          <li class="step" data-app="smartdoc" data-scene="review" data-focus="whole" data-caption="bottom" data-window="shown" data-chat="shown">
             <p class="kicker">App windows</p>
-            <h3>Your apps, in windows of tabs.</h3>
-            <p>Every app’s work opens as tabs in SmartDesktop’s windows, dragged between them as in a browser.</p>
-            <img class="step-still" src="shots/boards-light.webp" alt="A board open in a window of tabs" loading="lazy">
+            <h3>It works in your apps’ windows.</h3>
+            <p>Your work opens as tabs in SmartDesktop’s windows, and the AI works in the tab, step by step, while you watch.</p>
           </li>
-          <li class="step" data-caption="bottom" data-shot="boards" data-app="0.04 0.11 0.58" data-chat="0.65 0.11 0.32">
-            <p class="kicker">Side by side</p>
-            <h3>The chat follows the tab you’re in.</h3>
-            <p>What you open, accept or comment on goes to the chat as you work, so your AI always knows what you’re looking at.</p>
-            <img class="step-still" src="shots/boards-light.webp" alt="A board with the chat beside it" loading="lazy">
+          <li class="step" data-app="smartspec" data-scene="f-board" data-focus="tabs" data-caption="right" data-window="shown" data-chat="hidden">
+            <p class="kicker">Tabs</p>
+            <h3>Every app, a tab.</h3>
+            <p>Documents, schematics, boards and topics side by side in one window, dragged between windows as in a browser.</p>
           </li>
-          <li class="step" data-caption="left" data-shot="documents" data-app="0.46 0.11 0.78" data-chat="0.7 0.4 0.36">
+          <li class="step" data-app="smartspec" data-scene="comment" data-focus="whole" data-caption="bottom" data-window="shown" data-chat="shown">
+            <p class="kicker">Its own tabs</p>
+            <h3>Each chat works in tabs of its own.</h3>
+            <p>A chat keeps to the tabs it works in, and hears what you accept or comment on there, so several can be under way at once without crossing.</p>
+          </li>
+          <li class="step" data-app="smartspec" data-scene="accept" data-focus="decide" data-caption="left" data-window="shown" data-chat="hidden">
             <p class="kicker">You decide</p>
-            <h3>The AI does the changing. You decide.</h3>
-            <p>It works in the tab and proposes; you comment, accept or discard each change there. Only your acceptance makes a new draft.</p>
-            <img class="step-still" src="shots/documents-light.webp" alt="A document with the AI's suggestions to decide" loading="lazy">
-          </li>
-          <li class="step" data-caption="right" data-shot="domains" data-app="-0.24 0.1 0.78" data-chat="-0.06 0.44 0.36">
-            <p class="kicker">Each tab’s chat</p>
-            <h3>Ask from the tab.</h3>
-            <p>A tab’s chat button brings its chat forward, and a pill on the tab shows while an AI is working in it.</p>
-            <img class="step-still" src="shots/domains-light.webp" alt="A schematic with its chat over it" loading="lazy">
-          </li>
-          <li class="step" data-caption="left" data-shot="topics" data-app="0.46 0.22 0.74" data-chat="0.62 0.11 0.36">
-            <p class="kicker">Updates</p>
-            <h3>Always the same version.</h3>
-            <p>One toast in the chat says what’s ready, and every app updates together.</p>
-            <img class="step-still" src="shots/topics-light.webp" alt="The chat's update toast over a topic" loading="lazy">
+            <h3>Nothing changes until you accept.</h3>
+            <p>The AI proposes; you comment, accept or discard. Only your acceptance makes a new draft.</p>
           </li>
         </ol>
+        <picture class="world-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="SmartDesktop's window, a CV open in SmartDoc's tab"></picture>
       </div>
     </section>
 

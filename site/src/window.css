@@ -1,0 +1,25 @@
+/* The site's app window (window.html): the top bar as the app's (top-bar.css), its traffic lights
+   drawn here as the demos draw theirs, then the tabs' panes under it. Not to be clicked: the home
+   page drives it. */
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body.tab-strip-body { display: flex; flex-direction: column; background: var(--window-bg); pointer-events: none; }
+.tab-strip { position: relative; flex: none; }
+.tab-strip::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 #febc2e, 40px 0 #28c840;
+  transform: translateY(-50%);
+}
+.panes { position: relative; flex: 1; min-height: 0; }
+.pane { position: absolute; inset: 0; overflow: hidden; visibility: hidden; }
+.pane.shown { visibility: visible; }
+.pane iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; }
+.pane iframe.ready { opacity: 1; }
+/* A still, its own top bar (--cut px of it) above the pane. */
+.pane img { position: absolute; left: 0; top: calc(var(--cut, 0px) * -1); width: 100%; height: calc(100% + var(--cut, 0px)); object-fit: cover; object-position: 0 0; }
