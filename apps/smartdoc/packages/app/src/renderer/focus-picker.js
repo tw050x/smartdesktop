@@ -17,8 +17,12 @@ export function createFocusPicker({ button, label, card, api }) {
   const drafting = () => state.tool === 'improve';
 
   function renderButton() {
-    const visible = Boolean(state.doc);
+    // Only for highlights (the user's choice, 2026-12-08): in Review and draft, a draft's review is
+    // the cards beside its pages, and a goal is asked for with a long press off the pages (whole
+    // document), which offers the earlier drafts' goals again (margin-review.js's askBody).
+    const visible = Boolean(state.doc) && !drafting();
     button.hidden = !visible;
+    if (!visible && !card.hidden) setOpen(false);
     const r = state.review && (state.review.type ?? 'improve') === state.tool ? state.review : null;
     label.textContent = r ? r.title ?? shorten(r.goal) ?? (drafting() ? 'General review' : 'Highlights') : 'No focus yet';
     button.title = r ? [r.title, r.goal].filter(Boolean).join(': ') : '';

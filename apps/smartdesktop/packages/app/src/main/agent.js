@@ -460,6 +460,55 @@ export function createAgent({ userData, onEvent, trial = null }) {
     return chat;
   }
 
+  // A sub thread of a chat (the user's choice, 2026-11-26, built 2026-12-02): a conversation of its
+  // own about one item in the chat's tab in an app (a comment, a finding), with its own AI session,
+  // run beside the chat and other threads. It's a chat as any other, kept with the chats (so the
+  // history lists it and it opens in a chat tab like one), marked by its `parent` and what it's
+  // `about` ({ app, tab, key, kind, label }: `key` names the item, the same for every message about
+  // it); named after the item, never by the AI. Never deleted: once it has done its job it's set
+  // aside (`setAside`), and a later message about the item takes it up again. Each item has one
+  // thread, whichever chat started it (threads.json: `<app>:<key>` → thread id), so it's found again
+  // after the apps or SmartDesktop restart and their tabs belong to new chats.
+  const indexFile = path.join(chatsDir, '..', 'threads.json');
+  const readIndex = async () => {
+    try {
+      return JSON.parse(await readFile(indexFile, 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  // The thread about an item, if there is one.
+  async function threadOf(app, key) {
+    const id = (await readIndex())[`${app}:${key}`];
+    return id ? load(id) : null;
+  }
+  async function threadFor(parentId, about) {
+    await need(parentId);
+    const known = await threadOf(about.app, about.key);
+    if (known) {
+      if (known.setAside) {
+        known.setAside = false;
+        await save(known);
+      }
+      return known;
+    }
+    const id = newId();
+    const thread = { id, parent: parentId, about, title: about.label || 'Sub thread', titleBy: 'app', createdAt: new Date().toISOString(), messages: [], sessions: {}, setAside: false };
+    cache.set(id, thread);
+    await save(thread);
+    const index = await readIndex();
+    index[`${about.app}:${about.key}`] = id;
+    await writeFile(indexFile, JSON.stringify(index, null, 2));
+    return thread;
+  }
+  // A thread whose job is done: kept, not active (taken up again by the next message about its item).
+  async function setAside(id) {
+    const thread = await load(id);
+    if (!thread?.parent || thread.setAside) return;
+    thread.setAside = true;
+    await save(thread);
+  }
+
   // Every chat kept: { id, title, createdAt }, newest first.
   async function list() {
     await migrate();
@@ -498,6 +547,12 @@ export function createAgent({ userData, onEvent, trial = null }) {
       const entry = searchChat({ ...chat, id: chat.id ?? id }, query);
       if (entry) found.push(entry);
     }
+    // A sub thread says whose it is, by its chat's name (the panel lists it under it).
+    const names = new Map(found.map((entry) => [entry.id, entry.title]));
+    for (const entry of found) {
+      if (!entry.parent) continue;
+      entry.parentTitle = names.get(entry.parent) ?? (await load(entry.parent))?.title ?? 'A chat';
+    }
     return found.sort(byUse);
   }
 
@@ -527,7 +582,7 @@ export function createAgent({ userData, onEvent, trial = null }) {
     const context = contextFor(chat.messages);
     const add = async (message) => {
       const { message: shown, title } = withTitle(withSuggestions({ id: `m-${Date.now().toString(36)}-${chat.messages.length}`, at: new Date().toISOString(), by: provider.id, ...message }));
-      if (title && chat.titleBy !== 'user' && chat.title === NEW_TITLE) {
+      if (title && chat.titleBy !== 'user' && chat.titleBy !== 'app' && chat.title === NEW_TITLE) {
         chat.title = title;
         chat.titleBy = 'ai';
         onEvent({ chatId: id, type: 'title', title });
@@ -656,5 +711,5 @@ export function createAgent({ userData, onEvent, trial = null }) {
     tell(chat);
   }
 
-  return { status, signIn, install, create, list, history, load, rename, send, newSession, note, stop, isRunning: (id) => running.has(id) };
+  return { status, signIn, install, create, threadFor, threadOf, setAside, list, history, load, rename, send, newSession, note, stop, isRunning: (id) => running.has(id) };
 }

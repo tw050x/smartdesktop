@@ -27,7 +27,7 @@ import { confirm } from './confirm/confirm.js';
 import { decode, encode } from './wire.js';
 import { toData } from './menu-wire.js';
 import { askToReinstall } from './desktop-missing/desktop-missing.js';
-import { HOME_TYPES, homeTypes, launch } from './home-types.js';
+import { HOME_TYPES, homeTypes, isHidden, launch } from './home-types.js';
 
 // The family's preload (preload.cjs), for an app that gives its pages' API as data (`api`), and a
 // guest tab's (guest-preload.cjs), another app's page shown here.
@@ -214,7 +214,7 @@ export function createTabs({
   // 2026-11-29: started as it's dropped), each with what it takes as it last said (family.js's
   // `known`), else as HOME_TYPES says. In the family's order, each `running` or not.
   function candidates() {
-    const running = (family?.others(appId) ?? []).filter((entry) => entry.serving && localServer(entry.url));
+    const running = (family?.others(appId) ?? []).filter((entry) => entry.serving && localServer(entry.url) && !isHidden(entry.app));
     const said = family?.known() ?? {};
     const installed = homeTypes({ packaged: electronApp.isPackaged, running, current: null });
     const order = HOME_TYPES.map((one) => one.app);
@@ -290,7 +290,7 @@ export function createTabs({
       try {
         await deliverFiles(host, String(app), paths.map(String));
       } catch (error) {
-        dialog.showMessageBox(host.win, { type: 'warning', message: 'The file couldn’t be opened there', detail: error.message, buttons: ['OK'] }).catch(() => {});
+        askInSheet(host.win, { message: 'The file couldn’t be opened there', detail: error.message, buttons: ['OK'] }).catch(() => {});
       } finally {
         hideDrop(host);
       }
@@ -1151,9 +1151,22 @@ export function createTabs({
     if (ctx?.guest) return (await askWindow(ctx, 'save', options)) ?? { canceled: true, filePath: undefined };
     return dialog.showSaveDialog(...(ctx?.win ? [ctx.win] : []), options);
   }
+  // A message box (Electron's options, giving { response, checkboxChecked }), asked in the family's
+  // own sheet (the user's choice, 2026-12-03: every confirmation the same custom one, not the
+  // system's): `message` its title, `detail` what it says, the buttons as they were, the default one
+  // last (Return) and primary unless it's the cancel one, the cancel one first.
   async function messageBox(ctx, options) {
     if (ctx?.guest) return (await askWindow(ctx, 'message', options)) ?? { response: options.cancelId ?? 0, checkboxChecked: false };
-    return dialog.showMessageBox(ctx?.win ?? undefined, options);
+    return { response: await askInSheet(ctx?.win ?? null, options), checkboxChecked: false };
+  }
+  async function askInSheet(win, options = {}) {
+    const labels = options.buttons?.length ? options.buttons : ['OK'];
+    const cancelId = options.cancelId ?? 0;
+    const defaultId = options.defaultId ?? 0;
+    const order = labels.map((label, i) => i).sort((a, b) => (a === defaultId) - (b === defaultId) || (b === cancelId) - (a === cancelId));
+    const buttons = order.map((i) => ({ label: labels[i], choice: String(i), kind: i === defaultId && i !== cancelId ? 'primary' : 'secondary' }));
+    const choice = await confirm(win, { title: options.message ?? '', message: options.detail ?? '', points: options.points, buttons });
+    return choice === 'cancel' ? cancelId : Number(choice);
   }
   // A guest tab here asks for one: shown over this window, and the answer sent back to its app.
   async function showForGuest(ctx, { ask, kind, value } = {}) {
@@ -1169,8 +1182,7 @@ export function createTabs({
         answer = { canceled, filePath };
       }
       else if (kind === 'message') {
-        const { response, checkboxChecked } = await dialog.showMessageBox(ctx.win, value);
-        answer = { response, checkboxChecked };
+        answer = { response: await askInSheet(ctx.win, value), checkboxChecked: false };
       }
     } catch {
       answer = null;

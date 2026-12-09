@@ -249,6 +249,22 @@ async function onMessage(client, message) {
       askInChat(entry, chatId, message.text);
       break;
     }
+    // The user writing in an item in the tab (`about`: { key, kind, label }): to the item's own sub
+    // thread, under the chat owning the tab (or a new one owning it).
+    case 'thread': {
+      const chatId = await chatForTab(client, id);
+      await threadSend(client, chatId, { ...message.about, tab: id }, message.text, message.prompt ?? null);
+      break;
+    }
+    // The conversations so far of the items named (their keys), for them to show.
+    case 'thread-get': {
+      const threads = {};
+      for (const key of (Array.isArray(message.keys) ? message.keys : []).slice(0, 200)) {
+        const thread = await agent.threadOf(client.app, key);
+        if (thread) threads[key] = threadView(thread);
+      }
+      return { chatOpen, threads };
+    }
     default:
       throw new Error(`Unknown message: ${message.type}`);
   }
@@ -267,6 +283,14 @@ const agent = createAgent({
       titles.set(event.chatId, event.title);
       sendAllOwners();
       sendChatState();
+    }
+    // A sub thread's conversation as it goes (what's said, and whether it's at work): its app hears,
+    // for its item to show.
+    // A thread's answer done: the next in its chat's line goes (see threadSend).
+    if (event.type === 'running' && !event.running && threadAbout.has(event.chatId)) setTimeout(() => threadDone(event.chatId).catch(() => {}));
+    const thread = (event.type === 'running' || event.type === 'messages') && threadAbout.get(event.chatId);
+    if (thread && appOf(thread.clientId)) {
+      agent.load(event.chatId).then((chat) => chat && hub.send(thread.clientId, { type: 'thread', key: thread.about.key, ...threadView(chat) })).catch(() => {});
     }
     for (const win of chatWindowsLive()) win.webContents.send('agent-event', event);
   },
@@ -309,19 +333,26 @@ function where(chatId) {
 // The headers each app's MCP server needs for a chat's AI: who it is (the chat's own session), and
 // its tab there, if it has one (without one, the app opens a tab for it, and says which:
 // session-tab).
-const headersFor = (client, provider, chatId, windowId) => ({
+// A sub thread calls as its chat's session and itself (`<chat's>~<thread>`): the apps take it as the
+// chat's own, in the chat's tab (@smartdesktop/ui's thread-session.js).
+const sessionOf = (chat) => (chat?.parent ? `smartdesktop-${chat.parent}~${chat.id}` : `smartdesktop-${chat?.id}`);
+const headersFor = (client, provider, session, windowId) => ({
   Authorization: `Bearer ${client.mcp.token}`,
-  [`x-${client.app}-session`]: `smartdesktop-${chatId}`,
+  [`x-${client.app}-session`]: session,
   [`x-${client.app}-client`]: `smartdesktop-${provider.id}`,
   ...(windowId && { [`x-${client.app}-window`]: windowId }),
 });
 
 // `shownAs`: a carrying on of SmartDesktop's own (after the AI opened an app), shown as a line, not
 // as something the user said.
-async function chatSend(chatId, providerId, text, { model = null, shownAs = null } = {}) {
+async function chatSend(chatId, providerId, text, { model = null, shownAs = null, prompt = null } = {}) {
   const provider = PROVIDERS[providerId] ?? PROVIDERS.claude;
   if (!apps.size && !openable().length) throw new Error('Install SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan to chat: the AI works in them.');
-  const servers = [...apps.values()].map((entry) => ({ name: entry.client.app, url: entry.client.mcp.url, headers: headersFor(entry.client, provider, chatId, tabOf(chatId, entry)) }));
+  // A sub thread works in its chat's tabs, as its chat's session (see threadSend).
+  const chat = await agent.load(chatId);
+  const tabsOf = chat?.parent ?? chatId;
+  const session = sessionOf(chat ?? { id: chatId });
+  const servers = [...apps.values()].map((entry) => ({ name: entry.client.app, url: entry.client.mcp.url, headers: headersFor(entry.client, provider, session, tabOf(tabsOf, entry)) }));
   // SmartDesktop's own tools (opening the apps), on the hub's port.
   const own = { name: 'smartdesktop', url: `http://127.0.0.1:${hub.port}/mcp`, headers: { Authorization: `Bearer ${hub.token}`, 'x-smartdesktop-chat': chatId } };
   // As it starts, each app is told which tab the AI works in (`turn`), and while it works, that it's
@@ -336,7 +367,7 @@ async function chatSend(chatId, providerId, text, { model = null, shownAs = null
   const entry = holding(chatId);
   if (entry) focusChat(entry, chatId);
   opened.delete(chatId);
-  agent.send(chatId, { provider: provider.id, text, shownAs, systemPrompt: SYSTEM, where: where(chatId), servers: [...servers, own], model, turn })
+  agent.send(chatId, { provider: provider.id, text, ...(prompt && { prompt }), shownAs, systemPrompt: chat?.parent ? threadSystem(chat) : SYSTEM, where: where(tabsOf), servers: [...servers, own], model, turn })
     .then(() => {
       // Apps the AI opened during that reply: their tools are there now, so it carries on.
       const names = [...(opened.get(chatId) ?? [])];
@@ -347,6 +378,101 @@ async function chatSend(chatId, providerId, text, { model = null, shownAs = null
     })
     .catch((error) => { for (const win of chatWindowsLive()) win.webContents.send('agent-event', { chatId, type: 'error', error: error.message }); });
   return true;
+}
+
+// --- Sub threads ---------------------------------------------------------------------------------
+// A message the user writes in an item in an app's tab (a comment's thread, a finding's panel) goes
+// straight to that item's own thread (the user's choice, 2026-12-02: not through the chat's AI
+// first), a conversation of its own under the chat owning the tab (agent.js's threadFor), its AI
+// working in that tab as the chat's own (sessionOf). The chat gets a line of context saying so. The
+// app hears while the thread works (`thread-state`), for the item to say so.
+const threadSystem = (thread) => `${SYSTEM}\n\nThis conversation is a sub thread of one of the user's chats: your own conversation about one item in its ${thread.about?.appName ?? 'app'} tab, ${thread.about?.kind ?? 'an item'} “${thread.about?.label ?? ''}”. What the user writes here they wrote in that item, in the app. Keep to it: other threads and the chat itself deal with the rest. What you say here is shown in the item, as its conversation: answer there in plain words. Never change what's already in the conversation: a new or changed suggestion is a new offer after it (in SmartDoc, revise_finding offers the finding again, as a new suggestion with its choices, below the old one, which stays as it was, marked replaced), so only revise when the user wants something different from what was offered, and otherwise just answer. On a comment, when you suggest a change or offer options, make it a finding with in_response_to set to the comment's id (in SmartDoc, add_finding): it shows in this conversation for the user to decide, not as a card of its own; also record how you dealt with the comment with reply_to_comment, its outcome in a word or two. Don't name this conversation (no <title>) and don't suggest questions (no <suggest>).`;
+const threadAbout = new Map(); // thread id → { clientId, about }, for telling the app as it works
+// What an app's item shows of its thread: what the user and the AI said, and whether it's at work.
+const threadView = (thread) => ({
+  messages: [
+    ...thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text).map((m) => ({ role: m.role, text: m.text, at: m.at })),
+    // What the user wrote that's waiting its turn (see threadSend).
+    ...lineOf(thread).filter((m) => m.threadId === thread.id).map((m) => ({ role: 'user', text: m.text, waiting: true })),
+  ],
+  running: agent.isRunning(thread.id),
+  // Its place in its chat's line while it waits: 1 goes next (the user's choice, 2026-12-08).
+  queued: placeInLine(thread),
+  // What its AI is doing now, while at work: the step it's on in this answer (the user's choice,
+  // 2026-12-03: "working on this" alone didn't say anything was happening), and how many before it.
+  ...currentStep(thread),
+});
+function currentStep(thread) {
+  if (!agent.isRunning(thread.id)) return {};
+  const start = thread.messages.findLastIndex((m) => m.role === 'user' || (m.role === 'event' && m.kind !== 'context'));
+  const steps = thread.messages.slice(start + 1).filter((m) => m.role === 'step' && m.text);
+  return steps.length ? { step: steps.at(-1).text, stepsDone: steps.length - 1 } : {};
+}
+// A chat's sub threads take turns (the user's choice, 2026-12-08): what one changes may change what
+// another decides, so one works at a time, in the order asked, each told as it starts what the threads
+// before it did meanwhile. The user is never held up (2026-12-02): what they write in any item is
+// taken at once and waits its turn, its card saying its place in the line.
+const lines = new Map(); // chat id → [{ threadId, text, prompt, by, since: [{ label, said }] }]
+const working = new Map(); // chat id → the thread working now
+const parentOf = (threadId) => threadAbout.get(threadId)?.parentId ?? null;
+const lineOf = (thread) => lines.get(thread.parent ?? parentOf(thread.id)) ?? [];
+function placeInLine(thread) {
+  const waitingThreads = [...new Set(lineOf(thread).map((m) => m.threadId))];
+  const at = waitingThreads.indexOf(thread.id);
+  return at < 0 ? null : at + 1;
+}
+// Each of a chat's threads' cards told where it stands (their places move as the line does).
+async function tellLine(parentId) {
+  for (const [threadId, { clientId, about, parentId: of }] of threadAbout) {
+    if (of !== parentId || !appOf(clientId)) continue;
+    const chat = await agent.load(threadId).catch(() => null);
+    if (chat) hub.send(clientId, { type: 'thread', key: about.key, ...threadView(chat) });
+  }
+}
+// `prompt`: what the AI is sent, when it needs more than what the user wrote (which is what's shown).
+async function threadSend(client, parentId, about, text, prompt = null) {
+  const thread = await agent.threadFor(parentId, { ...about, app: client.app, appName: client.name });
+  threadAbout.set(thread.id, { clientId: client.id, about: thread.about, parentId });
+  const parent = await agent.load(parentId);
+  const lastBy = parent?.messages.findLast((m) => m.role === 'user' || m.role === 'assistant')?.by ?? 'claude';
+  await agent.note(parentId, { text: `Asked in “${about.label}”`, detail: `In ${client.name}: in ${about.kind ?? 'an item'} “${about.label}”, the user asked its sub thread: ${text}` });
+  const busy = working.get(parentId);
+  if ((busy && agent.isRunning(busy)) || agent.isRunning(thread.id) || lines.get(parentId)?.length) {
+    lines.set(parentId, [...(lines.get(parentId) ?? []), { threadId: thread.id, text, prompt, by: lastBy, since: [] }]);
+    await tellLine(parentId);
+    return true;
+  }
+  return startThread(parentId, thread.id, { text, prompt, by: lastBy, since: [] });
+}
+function startThread(parentId, threadId, { text, prompt, by, since }) {
+  working.set(parentId, threadId);
+  // What the threads before it did since it was asked: it reads the latest before acting.
+  const before = since.length
+    ? `[Since I asked this, other threads on this have finished, and may have changed what you're working on: ${since.map((s) => `“${s.label}”${s.said ? ` (${s.said})` : ''}`).join('; ')}. Read the latest (the review, the document) before you act.]\n\n`
+    : '';
+  return chatSend(threadId, by, text, { prompt: before ? before + (prompt ?? text) : prompt }).catch((error) => {
+    // Never started: the line moves on.
+    if (working.get(parentId) === threadId) working.delete(parentId);
+    setTimeout(() => threadDone(threadId).catch(() => {}));
+    throw error;
+  });
+}
+// A thread's answer done: those waiting hear what it did, and the next in line goes.
+async function threadDone(threadId) {
+  const parentId = parentOf(threadId);
+  if (!parentId) return;
+  if (working.get(parentId) === threadId) working.delete(parentId);
+  if (working.has(parentId) && agent.isRunning(working.get(parentId))) return;
+  const line = lines.get(parentId) ?? [];
+  const chat = await agent.load(threadId).catch(() => null);
+  const said = chat?.messages.findLast((m) => m.role === 'assistant' && m.text)?.text?.replace(/\s+/g, ' ').slice(0, 240) ?? '';
+  const label = threadAbout.get(threadId)?.about?.label ?? 'another thread';
+  for (const waiting of line) if (waiting.threadId !== threadId) waiting.since.push({ label, said });
+  const next = line.shift();
+  if (line.length) lines.set(parentId, line);
+  else lines.delete(parentId);
+  if (next) startThread(parentId, next.threadId, next).catch(() => {});
+  await tellLine(parentId);
 }
 
 // --- SmartDesktop's own tools, for the chat's AI (desktop-mcp.js) ---------------------------------

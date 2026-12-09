@@ -29,7 +29,8 @@ ipcMain.on('confirm-fit', (event, height) => {
   if (actual < wanted) dialog.setContentSize(WIDTH, wanted + (wanted - actual));
 });
 
-// `question`: { title, message, points (lines listed under the message), after (a line under those), buttons: [{ label,
+// `question`: { title, message, points (lines listed under the message, or rows to click: { label,
+// detail, choice, marked }, answering with their choice), after (a line under those), buttons: [{ label,
 // choice, kind ('primary' or 'secondary'), apart (set off on the left) }] }. The last button is
 // the default (Return); Escape cancels.
 export function confirm(parent, question) {

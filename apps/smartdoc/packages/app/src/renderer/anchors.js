@@ -145,5 +145,54 @@ export function nearestTextPosition(contentEl, x, y) {
   return { node, offset: Math.round(((x - r.left) / r.width) * node.length) };
 }
 
+// Where a page's text breaks into blocks: the newlines (offsets into the text) ending a line that
+// stops well short of the page's usual line (a title, a list item's last line, a paragraph's last
+// line) or followed by a blank one. A PDF's text has a newline after every line, and its bullets are
+// often drawn, not text, so this is how a list item is told from the next (the user found a long
+// press on one took every bullet in the list).
+export function blockBreaks(text) {
+  const lines = [];
+  let from = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && text[i] !== '\n') continue;
+    lines.push({ from, to: i, length: text.slice(from, i).trim().length });
+    from = i + 1;
+  }
+  const long = lines.map((l) => l.length).filter((n) => n >= 20).sort((x, y) => x - y);
+  const usual = long.length ? long[Math.floor((long.length - 1) * 0.9)] : 0;
+  const breaks = new Set();
+  lines.forEach((line, i) => {
+    if (line.to >= text.length) return;
+    const next = lines[i + 1];
+    if (line.length < usual * 0.8 || !next?.length || !line.length) breaks.add(line.to);
+  });
+  return breaks;
+}
+
+// The sentence at a point on a page (the text nearest it, to its sentence's ends, within its block:
+// see blockBreaks), as an anchor: what a long press on a page with nothing selected is about
+// (app-shell.js). Null off the text.
+export function sentenceAnchorAt(contentEl, x, y) {
+  const entry = [...pages.entries()].find(([, p]) => p.contentEl === contentEl);
+  const at = entry && nearestTextPosition(contentEl, x, y);
+  if (!at) return null;
+  const [page, { text, spans }] = entry;
+  const span = spans.find((s) => s.el.firstChild === at.node || s.el.contains(at.node));
+  if (!span) return null;
+  const offset = span.start + at.offset;
+  const breaks = blockBreaks(text);
+  // A sentence ends at . ! or ? before a space or the text's end (not 12.5 or e.g.x).
+  const endsAt = (i) => /[.!?]/.test(text[i]) && (i + 1 >= text.length || /\s/.test(text[i + 1]));
+  // Back to the end of the last sentence or block, on to the end of this one.
+  let start = offset;
+  while (start > 0 && !breaks.has(start - 1) && !(endsAt(start - 2) && /\s/.test(text[start - 1]))) start--;
+  let end = offset;
+  while (end < text.length && !breaks.has(end) && !endsAt(end)) end++;
+  if (end < text.length && endsAt(end)) end++;
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return end > start ? { page, start, end, text: text.slice(start, end) } : null;
+}
+
 export const pageContent = (pageNumber) => pages.get(pageNumber)?.contentEl;
 export const pageNumbers = () => [...pages.keys()];

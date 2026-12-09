@@ -23,8 +23,6 @@
 // for its color. Labels show on everything below the item they're on (see main/labels.js).
 
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { fillFocusCard } from './focus-picker.js';
-import { TOOLS } from './tool-switcher.js';
 import { takeOverNote } from './take-over-note.js';
 import { levelOf } from './home-level.js';
 import { actionFor, firstTodo, todoOf } from '../main/home-review-state.js';
@@ -32,6 +30,7 @@ import { LABEL_COLORS, NO_LABELS, labelsOn, labelsToChoose } from '../main/label
 import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
 import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
+import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 
@@ -113,46 +112,6 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
   const draftsEl = draftsColumn.list;
   // Home rises in as it arrives.
   requestAnimationFrame(() => homeEl.classList.add('arriving'));
-  // The card for starting a review on a draft, as the top bar's focus menu has it, under the
-  // draft's line: its earlier drafts' focuses to run again, or a new one. Copying a prompt makes
-  // that draft its document's current place (prepare-draft), where the agent then finds it.
-  const startCard = Object.assign(document.createElement('div'), { className: 'tool-card focus-card home-start-card', hidden: true });
-  startCard.setAttribute('role', 'dialog');
-  startCard.setAttribute('aria-label', 'Start a review');
-  layer.append(startCard);
-  let startFrom = null; // the line that opened it
-  async function openStartCard(line, doc, variationId, draftId, tool) {
-    startFrom = line;
-    const r = line.getBoundingClientRect();
-    startCard.style.left = `${Math.min(r.left, innerWidth - 376)}px`;
-    startCard.style.top = `${r.bottom + 6}px`;
-    startCard.hidden = false;
-    startCard.replaceChildren(Object.assign(document.createElement('p'), { className: 'focus-loading', textContent: 'Loading…' }));
-    let focuses;
-    try {
-      focuses = await api.focusesFor(doc.id, variationId, draftId, tool);
-    } catch {
-      focuses = { current: [], earlier: [] };
-    }
-    if (startFrom !== line) return;
-    fillFocusCard(startCard, { tool, doc, focuses, copyText: api.copyText, onCopy: () => api.prepareDraft(doc.id, variationId, draftId, tool) });
-    const note = takeOverNote(api);
-    if (note) startCard.append(note);
-    // Above the line instead if it would run off the bottom of the window.
-    const h = startCard.offsetHeight;
-    if (r.bottom + 6 + h > innerHeight - 8) startCard.style.top = `${Math.max(8, r.top - 6 - h)}px`;
-    startCard.querySelector('.focus-goal-input')?.focus();
-  }
-  function closeStartCard() {
-    startCard.hidden = true;
-    startFrom = null;
-  }
-  listen(document, 'pointerdown', (e) => {
-    if (!startCard.hidden && !startCard.contains(e.target) && !startFrom?.contains(e.target)) closeStartCard();
-  });
-  listen(document, 'keydown', (e) => {
-    if (e.key === 'Escape' && !startCard.hidden) closeStartCard();
-  });
 
   let documents = [];
   let selected = { doc: null, variation: null };
@@ -368,6 +327,7 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
     button.innerHTML = icon;
     button.setAttribute('aria-label', label);
     button.title = label;
+    button.dataset.tipAlways = ''; // an icon alone: named on hover, though SmartDoc's pages show no other tooltips
     button.addEventListener('click', onClick);
     return button;
   }
@@ -450,9 +410,20 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
     cut = null;
     await moveItem(item, place);
   }
+  // Right-click menus are the family's own, drawn by the page at the pointer (the user's choice,
+  // 2026-12-03: home's were the system's, the page's the family's).
+  let menuAt = { x: 0, y: 0 };
+  for (const where of new Set([homeEl, layer])) listen(where, 'contextmenu', (e) => { menuAt = { x: e.clientX, y: e.clientY }; }, true);
+  const showMenu = (items) => (items?.length ? openContextMenu({ ...menuAt, items, root: layer }) : Promise.resolve(null));
   async function openMenu(items, actions) {
-    const chosen = await api.showHomeMenu(items);
+    const chosen = await showMenu(items);
     actions[chosen]?.();
+  }
+  // A menu the main process knows the items of (a variation's, a draft's): asked for, shown, and
+  // the choice sent back to be done.
+  async function mainMenu(ask, about) {
+    const chosen = await showMenu(await ask(about));
+    if (chosen) await ask({ ...about, choose: chosen });
   }
 
   function startNaming(target) {
@@ -730,7 +701,7 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
       if (labelled) row.append(labelled);
       item.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        api.showVariationMenu({ docId: tree.id, variationId: v.id });
+        mainMenu(api.showVariationMenu, { docId: tree.id, variationId: v.id });
       });
       item.append(row);
       const editor = labelEditor([tree.id, v.id]);
@@ -775,8 +746,9 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
       // all under it if they don't fit.
       const head = el('span', 'home-title-row');
       head.append(el('span', 'home-title', d.label));
+      // A draft preview to accept is its own row above, saying so: not said again here.
       const action = actionFor(d.reviews?.improve);
-      if (action) {
+      if (action && action !== 'Accept') {
         const pills = el('span', 'home-pills');
         pills.append(el('span', 'home-pill', action));
         head.append(pills);
@@ -787,30 +759,13 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
       if (labelled) row.append(labelled);
       item.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        api.showDraftMenu({ docId: tree.id, variationId: variation.id, draftId: d.id, draft: number });
+        mainMenu(api.showDraftMenu, { docId: tree.id, variationId: variation.id, draftId: d.id, draft: number });
       });
       item.append(row);
       const editor = labelEditor([tree.id, variation.id, d.id]);
       if (editor) item.append(editor);
-      // A line per tool: where its review stands, or, with none yet, a way to start one (a card
-      // saying what it's for, see openStartCard).
-      const list = el('div', 'home-reviews');
-      for (const t of TOOLS) {
-        const r = d.reviews?.[t.id];
-        const line = el('button', r ? 'home-review' : 'home-review start');
-        line.type = 'button';
-        line.style.setProperty('--review-color', t.color);
-        line.innerHTML = t.icon;
-        line.append(el('span', 'home-review-text', r ? reviewStatus(t.id, r) : START[t.id]));
-        line.title = r ? `Open ${d.label} in ${t.label}` : `Start ${t.label} on ${d.label}`;
-        line.addEventListener('click', () => {
-          if (r) return api.openDraft(tree.id, variation.id, d.id, t.id);
-          if (startFrom === line) return closeStartCard();
-          openStartCard(line, { id: tree.id, name: tree.name }, variation.id, d.id, t.id);
-        });
-        list.append(line);
-      }
-      item.append(list);
+      // No line for its review (the user's choice, 2026-12-08): the pill says what it waits on the
+      // user for, and a draft preview is a row of its own above.
       draftsEl.append(item);
     }
   }
@@ -849,23 +804,6 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
     select: (docId) => choose(docId),
     stop: () => listening.splice(0).forEach((forget) => forget()),
   };
-}
-
-// A tool's line on a draft with no review of its kind yet.
-const START = { improve: 'Start a review', highlights: 'Find the key information' };
-
-// Where a draft's review stands, in a few words.
-function reviewStatus(tool, r) {
-  if (tool === 'improve') {
-    if (r.waitingForAi) return `${r.title} · ${r.comments} comment${r.comments === 1 ? '' : 's'}`;
-    if (r.status !== 'committed') return `${r.title} · AI reviewing`;
-    if (r.preview) return `${r.title} · draft preview to accept`;
-    if (r.applied) return `${r.title} · next draft written`;
-    return `${r.title} · ${r.decided} of ${r.findings} decided`;
-  }
-  const others = r.others ? ` · +${r.others} more` : '';
-  if (r.status !== 'committed') return `${r.title} · AI highlighting${others}`;
-  return `${r.title} · ${r.count} highlight${r.count === 1 ? '' : 's'}${others}`;
 }
 
 function rowButton(selected, onClick, icon = arrowIcon) {

@@ -24,6 +24,9 @@ export function summarize(chat) {
     by: last?.by ?? null,
     preview: last ? cut(`${last.role === 'user' ? 'You: ' : ''}${oneLine(last.text)}`, PREVIEW) : '',
     said: Boolean(last),
+    // A sub thread (agent.js's threadFor): its chat, and whether it's been set aside.
+    parent: chat.parent ?? null,
+    setAside: Boolean(chat.setAside),
   };
 }
 

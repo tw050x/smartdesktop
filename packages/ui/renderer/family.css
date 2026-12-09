@@ -57,6 +57,9 @@ html, body {
 .tab-hover-pill { position: absolute; z-index: 45; top: calc(var(--top-bar-height) - 2px); height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .tab-hover-pill[hidden] { display: none; }
 .tab-hover-pill.below { position: fixed; top: -2px; }
+/* A dark edge round the part over the page, so the blue isn't lost on a white one (the user's
+   choice, 2026-12-08); its top half, over the top bar, is the bar's own and has none. */
+.tab-hover-pill.below { box-shadow: 0 0 0 1.5px light-dark(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.75)); }
 .tab-strip { position: relative; }
 
 /* Its board's icon, before its name. As tabs narrow, the name gives way and the

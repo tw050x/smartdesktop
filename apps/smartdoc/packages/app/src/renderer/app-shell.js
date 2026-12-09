@@ -1,6 +1,7 @@
 import { GlobalWorkerOptions } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { clearPages, nearestTextPosition, pageTexts, registerPage, selectionAnchors } from './anchors.js';
+import { clearPages, nearestTextPosition, pageTexts, registerPage, selectionAnchors, sentenceAnchorAt } from './anchors.js';
+import { longPressed, watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
 import { createCommentComposer } from './comment-composer.js';
 import { promptNamingWindow } from './take-over-note.js';
 import { createCompareView } from './compare.js';
@@ -38,7 +39,9 @@ export function startApp(appApi) {
     ? { ...appApi, copyText: (text) => appApi.copyText(promptNamingWindow(text, appApi.windowId)) }
     : appApi;
   document.body.innerHTML = APP_MARKUP;
-  const tooltips = installTooltips();
+  // No tooltips of its own (the user's choice, 2026-12-08), only the top bar's drawn here; the
+  // website's demo, whose top bar is in this page, keeps them.
+  const tooltips = installTooltips(document, { own: Boolean(api.isDemo) });
   // Every scrolling area rubber banded at its ends, as the chat's (rubber-band.js).
   rubberBandAll();
   // The window's top bar's tooltips, drawn here, over this page (see tooltips.js).
@@ -88,6 +91,11 @@ export function startApp(appApi) {
     card: document.getElementById('tool-card'),
     api,
   });
+  // One tool, Review and draft (the user's choice, 2026-12-08: what's wanted, findings or highlights,
+  // is asked for with a long press): its menu is gone from the app, as is the focus menu (shown only
+  // for a highlights review, which the app no longer opens). The website's demo keeps them until its
+  // scenes are made again.
+  if (!api.isDemo) document.getElementById('tool-button').style.display = 'none';
   const focusPicker = createFocusPicker({
     button: document.getElementById('focus-button'),
     label: document.getElementById('focus-label'),
@@ -532,7 +540,18 @@ export function startApp(appApi) {
   const topBarStart = topBar.querySelector('.top-bar-start');
   const topBarEnd = topBar.querySelector('.top-bar-end');
   const DRAFT_NAV_GAP = 12; // the least space kept either side of the controls
+  // What goes beside the drafts menu, just after it, on its row.
+  const besideEl = document.getElementById('toolbar-beside');
   function placeDraftNav() {
+    placeDraftNavOnly();
+    if (!besideEl) return;
+    besideEl.hidden = draftNav.hidden;
+    if (draftNav.hidden) return;
+    const bar = topBar.getBoundingClientRect();
+    const nav = draftNav.getBoundingClientRect();
+    Object.assign(besideEl.style, { left: `${nav.right - bar.left + DRAFT_NAV_GAP}px`, top: `${nav.top - bar.top}px`, height: `${nav.height}px` });
+  }
+  function placeDraftNavOnly() {
     if (draftNav.hidden) return;
     draftNav.classList.remove('compact', 'collapsed');
     topBarStart.classList.remove('tight');
@@ -540,7 +559,9 @@ export function startApp(appApi) {
     const end = topBarEnd.getBoundingClientRect().left - DRAFT_NAV_GAP - bar.left;
     // Left-aligned, just after the tool and focus, not centred.
     const fits = () => {
-      const start = topBarStart.getBoundingClientRect().right + DRAFT_NAV_GAP - bar.left;
+      // Nothing before it (the tool menu gone, 2026-12-08): at the toolbar's edge, as far in as the
+      // buttons at the right end are from theirs.
+      const start = topBarStart.offsetWidth ? topBarStart.getBoundingClientRect().right + DRAFT_NAV_GAP - bar.left : topBarStart.getBoundingClientRect().left - bar.left;
       draftNav.classList.add('pushed');
       draftNav.style.left = `${start}px`;
       return start + draftNav.offsetWidth <= end;
@@ -636,6 +657,10 @@ export function startApp(appApi) {
     layer: document.getElementById('margin-layer'),
     pagesEl,
     bar: document.getElementById('review-bar'),
+    actions: document.getElementById('toolbar-actions'),
+    beside: document.getElementById('toolbar-beside'),
+    // Whether the AI has a draft preview waiting, for the drafts card's first row.
+    onPreview: (waiting) => draftPicker.setPreview(waiting),
     api,
     onMarks: setMarks,
     // What the user looked at and decided goes to the chat as context. Opening an item doesn't open
@@ -663,6 +688,8 @@ export function startApp(appApi) {
       marginReview.update({ filter: null });
     },
   });
+  // A chat left open, chosen in the question before accepting a preview (main.js's accept-preview).
+  api.onOpenItem?.((id) => marginReview.openChat(id));
 
   // Comments can be added to the newest draft, in Review and draft, or to a draft preview (not in
   // the website's demo).
@@ -673,9 +700,11 @@ export function startApp(appApi) {
     api,
     canComment,
     cardPlace: () => marginReview.cardPlace(),
-    onDone: () => {
+    onDone: (added) => {
       getSelection().removeAllRanges();
       marginReview.update({ filter: null });
+      // With SmartDesktop, the comment is a conversation: it opens, its AI already answering.
+      if (added?.id) marginReview.openWhenShown(added.id);
     },
   });
 
@@ -684,14 +713,78 @@ export function startApp(appApi) {
   // in a card (which moves the selection there) keeps the filter.
   let pressedOnPage = false;
   pagesEl.addEventListener('mousedown', () => (pressedOnPage = true));
+  const offerSelection = () => {
+    const anchors = selectionAnchors();
+    marginReview.update({ filter: anchors.length ? anchors : null });
+    composer.offer(anchors);
+  };
   window.addEventListener('mouseup', () => {
     if (!pressedOnPage) return;
     pressedOnPage = false;
-    setTimeout(() => {
-      const anchors = selectionAnchors();
-      marginReview.update({ filter: anchors.length ? anchors : null });
-      composer.offer(anchors);
-    });
+    document.body.classList.remove('ask-selecting');
+    if (longPressed()) return; // the long press asked about it
+    // With a new question open, what's selected joins it (margin-review.js's askSelected), shown as
+    // its one highlight, and the browser's selection goes.
+    const selected = selectionAnchors();
+    if (marginReview.askSelected(selected)) {
+      if (selected.length) getSelection().removeAllRanges();
+      return;
+    }
+    setTimeout(offerSelection);
+  });
+  // A long press on a page asks about what it's on (the user's choice, 2026-12-02: the family's
+  // way to prompt about a tab's content, as SmartSpec's comments are made): on selected text, that
+  // text; elsewhere on the page, the sentence nearest the spot pressed. It opens the box to write in
+  // (comment-composer.js), and with SmartDesktop the conversation that follows (margin-review.js).
+  // Pressing on the selection doesn't let it go (the browser keeps it until the pointer comes up,
+  // for a drag), so it's read as the press fires.
+  const pressedInSelection = (event) => {
+    const selection = getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) return false;
+    return [...selection.getRangeAt(0).getClientRects()].some((r) => event.clientX >= r.left - 2 && event.clientX <= r.right + 2 && event.clientY >= r.top - 2 && event.clientY <= r.bottom + 2);
+  };
+  // Off the pages (the space round them and between them, the margins), a long press asks about the
+  // whole document (the user's choice, 2026-12-08: to ask for a review of it all, its ideas then
+  // coming as cards of their own, each its own chat), with SmartDesktop only: a comment box with
+  // nothing to point at has nowhere to go.
+  const offPages = (target) => !target.closest?.('.page, .margin-layer > *, button, a, input, textarea, [contenteditable]');
+  watchLongPress(document.getElementById('pages-wrap'), {
+    accept: (event) => canComment() && (Boolean(event.target.closest?.('.page-content')) || (offPages(event.target) && marginReview.chatting())),
+    fire: (event) => {
+      const contentEl = event.target.closest('.page-content');
+      if (!contentEl) {
+        getSelection().removeAllRanges();
+        marginReview.update({ filter: null });
+        marginReview.ask([], { whole: true, at: { x: event.clientX, y: event.clientY } });
+        return;
+      }
+      const selected = pressedInSelection(event) ? selectionAnchors() : [];
+      const anchors = selected.length ? selected : [sentenceAnchorAt(contentEl, event.clientX, event.clientY)].filter(Boolean);
+      if (!anchors.length) return;
+      getSelection().removeAllRanges();
+      marginReview.update({ filter: null });
+      // With SmartDesktop, the same chat panel as an item's; without, the comment box.
+      if (!marginReview.ask(anchors, { inferred: !selected.length })) composer.openAt(anchors);
+    },
+  });
+
+  // A selection made without the pointer (⌘A, or Select All from the Edit menu, which in
+  // SmartDesktop's window is its menu's) is offered too, once it settles.
+  let mouseDown = false;
+  window.addEventListener('mousedown', () => (mouseDown = true), true);
+  window.addEventListener('mouseup', () => (mouseDown = false), true);
+  let selectionTimer = null;
+  document.addEventListener('selectionchange', () => {
+    // Dragging a selection on the page with a new question open: shown as part of the question's
+    // highlight as it goes, not as a highlight of its own (the browser's is hidden meanwhile).
+    if (mouseDown && pressedOnPage) document.body.classList.toggle('ask-selecting', marginReview.askSelecting(selectionAnchors()));
+    if (mouseDown) return;
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      const at = document.activeElement;
+      if (at?.closest?.('input, textarea, [contenteditable]')) return;
+      offerSelection();
+    }, 150);
   });
 
   // A selection can start anywhere on a page, not only on the text: a press in the space around it
@@ -758,23 +851,30 @@ export function startApp(appApi) {
     // A new draft preview in place of the one showing (the AI wrote it again): it stays where the
     // user was in it, compared still if it was.
     const again = Boolean(current.preview && draft.isPreview && current.doc?.id === doc.id);
-    const keep = again ? { scroll: documentEl.scrollTop, comparing } : null;
+    // The same draft, or its preview, drawn again (the AI wrote into it, or its first card made it):
+    // only the pages change (the user's choice, 2026-12-08: the whole view started again, closing
+    // the thread open and the comment being written), the place scrolled to kept.
+    // (Told by what showed last, not the draft come from: a tab opening on a preview has none.)
+    const sameDraft = current.doc?.id === doc.id && current.variationId === variation.id && current.draftId === draft.id;
+    const keep = again || sameDraft ? { scroll: documentEl.scrollTop, comparing: again && comparing } : null;
     toolSwitcher.update(tool);
     showDraftLabel({ doc, variation, draft });
     requestAnimationFrame(placeDraftNav);
     setComparing(false);
-    composer.close();
+    if (!sameDraft) composer.close();
     const preview = draft.isPreview ? { number: draft.number, setsAside: draft.setsAside, comparesWith: draft.comparesWith } : null;
     // The only draft that can still change.
     const newest = !draft.isPreview && draft.number === draft.total;
-    current = { doc, review, tool, preview, newest };
+    current = { doc, review, tool, preview, newest, variationId: variation.id, draftId: draft.id };
     if (!draft.isPreview) atDraft = { docId: doc.id, variationId: variation.id, draftId: draft.id };
     noteWhereAt();
+    // (Reset first: after, it closed a card asked to open once shown, as a highlight's line to its
+    // change on the preview does.)
+    if (!sameDraft) marginReview.reset();
     marginReview.update({ document: doc, review, earlier: draft.earlierComments ?? [], tool, preview, filter: null, commentable: newest || Boolean(preview) });
     showView();
-    marginReview.reset();
     sendShortcuts();
-    documentEl.scrollTop = 0;
+    if (!sameDraft) documentEl.scrollTop = 0;
     findBar.draftOpened({ docId: doc.id, draftId: draft.id });
     await showPdf(pdf, { docId: doc.id, draftId: draft.id });
     if (keep) {

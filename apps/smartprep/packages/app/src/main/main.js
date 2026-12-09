@@ -38,11 +38,14 @@ if (!app.isPackaged) {
 // One copy of the app runs at a time (per data folder). Every AI app connects to it, and opening
 // it again just brings its window forward.
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// A tab in SmartDesktop's window has no window of its own here: opened again then, the app does
+// as when it's activated (its tabs brought forward there, or a window of its own).
 app.on('second-instance', () => {
   if (!app.isReady()) return;
-  if (!lastFocused) return createWindow();
-  if (lastFocused.win.isMinimized()) lastFocused.win.restore();
-  lastFocused.win.focus();
+  const own = lastFocused?.win;
+  if (!own || own.isDestroyed()) return app.emit('activate');
+  if (own.isMinimized()) own.restore();
+  own.focus();
 });
 
 // The window's name, which Mission Control shows over it: a development copy says so, so it can be

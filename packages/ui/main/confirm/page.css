@@ -70,3 +70,12 @@ li + li { margin-top: 4px; }
 
 /* What follows the list: what accepting does, and what it takes as proposed. */
 #after { margin-top: 12px; }
+
+/* Points to click (rows): each answers with its choice. A marked one wants something of the user. */
+.rows { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; margin: 12px 0 0; overflow: auto; }
+.row { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); text-align: left; white-space: normal; }
+.row:hover { background: var(--button-hover); }
+.row-label { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.row-detail { color: var(--muted); font-size: 12px; }
+.row.marked { border-left: 3px solid var(--accent); padding-left: 10px; }
+.row.marked .row-detail { color: var(--accent); }

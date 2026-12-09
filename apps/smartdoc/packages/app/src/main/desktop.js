@@ -221,5 +221,14 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
       if (!(await start())) return null;
       return post({ type: 'ask', windowId, text, ...(chat && { chat }) });
     },
+    // What the user wrote in an item in a tab (a comment, a finding) for its own sub thread in
+    // SmartDesktop (`about`: { key, kind, label }; see its main.js's threadSend), starting SmartDesktop
+    // if need be; and the threads' conversations so far, for the items (by their keys).
+    // `prompt`: what the AI is sent, if more than what the user wrote (which the item shows).
+    async thread(windowId, about, text, prompt = null) {
+      if (!(await start())) return null;
+      return post({ type: 'thread', windowId, about, text, ...(prompt && { prompt }) });
+    },
+    threads: (keys) => post({ type: 'thread-get', keys }),
   };
 }

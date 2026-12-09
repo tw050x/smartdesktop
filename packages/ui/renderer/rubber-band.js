@@ -119,7 +119,9 @@ const trace = (record) => {
 // What's in a scrolling area is moved, not the area: the area stays where it is, clipping what's in it,
 // as a native scroll view does (the user's choice, 2026-11-28: moving the area itself slid its top
 // under its column's edge, the first card cut off flat). Each child of it is moved, by both axes'
-// offsets at once; one that sets its own `translate` (dragged, say) is left as it is.
+// offsets at once; one that sets its own `translate` (dragged, say) is left as it is, and so is one
+// marked `data-rubber-band="fixed"`: what floats over the area, stuck to its edge (SmartDoc's
+// comparison's controls, which slid with the pages: 2026-12-08).
 const offsets = new WeakMap(); // area → { x, y }
 const moved = new WeakSet(); // children moved here
 function place(scroller, axis, at) {
@@ -129,6 +131,7 @@ function place(scroller, axis, at) {
   const value = offset.x || offset.y ? `${offset.x.toFixed(3)}px ${offset.y.toFixed(3)}px` : '';
   for (const child of scroller.children ?? []) {
     if (child.style.translate && !moved.has(child)) continue;
+    if (child.dataset?.rubberBand === 'fixed') continue;
     child.style.translate = value;
     if (value) moved.add(child);
     else moved.delete(child);
@@ -139,6 +142,7 @@ function place(scroller, axis, at) {
 const layered = new WeakSet();
 function layer(scroller, on) {
   for (const child of scroller.children ?? []) {
+    if (child.dataset?.rubberBand === 'fixed') continue;
     if (on && !child.style.willChange) {
       child.style.willChange = 'translate';
       layered.add(child);

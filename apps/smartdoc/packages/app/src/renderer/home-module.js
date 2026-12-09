@@ -26,6 +26,7 @@ const VARIATION_CARD = `
 
 export const { mount } = homeModule({
   css,
+  tips: false, // no tooltips in SmartDoc's pages (the user's choice, 2026-12-08)
   status: { markup: STATUS_MARKUP, name: 'SmartDoc', kind: 'smartdoc', askFor: 'review your document' },
   start(body, api, { layer }) {
     // (The page's own home sits in its empty state, laid over where a document's pages would be.)

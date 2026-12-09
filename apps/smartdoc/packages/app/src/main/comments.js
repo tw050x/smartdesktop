@@ -38,9 +38,12 @@ export const notActioned = (request, review) => !isDone(request) && !(review.ite
 // it was written (`from`). Comments about no text don't carry over.
 export function earlierComments({ review, preview = false, madeBy = null, draftLabel, previewLabel = 'its preview' }) {
   const pick = (r, keep, from) => (r?.requests ?? [])
-    .filter((q) => q.kind === 'comment' && q.anchors?.length && keep(q) && notActioned(q, r))
-    .map((q) => ({ id: q.id, note: q.note, anchors: q.anchors, createdAt: q.createdAt, from: from(q), replies: q.replies ?? [] }));
-  if (preview) return review ? pick(review, (q) => !onCurrentPreview(q, review), (q) => (q.onPreview ? 'an earlier preview' : draftLabel(review.draftId))) : [];
+    // One carried on to a later version of the same review (from) is that one now.
+    .filter((q) => q.kind === 'comment' && q.anchors?.length && !q.archived && keep(q) && notActioned(q, r) && !r.requests.some((later) => later.from === q.id))
+    .map((q) => ({ id: q.id, thread: q.thread ?? q.id, note: q.note, anchors: q.anchors, createdAt: q.createdAt, from: from(q), replies: q.replies ?? [] }));
+  // (The draft's own comments are the preview's cards now, not earlier ones: see ensurePreview in
+  // workspace.js; the user's choice, 2026-12-08.)
+  if (preview) return review ? pick(review, (q) => q.onPreview && !onCurrentPreview(q, review), () => 'an earlier preview') : [];
   return madeBy ? pick(madeBy, () => true, (q) => (q.onPreview ? previewLabel : draftLabel(madeBy.draftId))) : [];
 }
 
@@ -57,14 +60,40 @@ export const commentsSincePreview = (review) => (review.preview ? (review.reques
   request.afterCommit && !isDone(request) && request.createdAt >= review.preview.at && (!request.onPreview || onCurrentPreview(request, review))
 )) : []);
 
-// What to warn about before accepting a draft preview with comments it doesn't reflect; null if none.
-export function acceptWarning(review) {
-  const comments = commentsSincePreview(review);
-  if (!comments.length) return null;
-  const notes = comments.slice(0, 5).map((c) => `• ${c.note}`);
-  if (comments.length > notes.length) notes.push(`and ${comments.length - notes.length} more`);
-  return {
-    message: comments.length === 1 ? 'Your AI hasn’t acted on 1 comment. Accept anyway?' : `Your AI hasn’t acted on ${comments.length} comments. Accept anyway?`,
-    detail: `This draft preview was written before:\n${notes.join('\n')}\n\nAccepting makes it a draft as it is. Send your AI the prompt first if you want these carried out.`,
-  };
+// When something in a review was made: its time if kept, else the one in its id (`item-<base 36
+// milliseconds>-…`).
+export function madeAt(value, id) {
+  const t = value ? Date.parse(value) : NaN;
+  if (!Number.isNaN(t)) return t;
+  const stamp = /^[a-z]+-([0-9a-z]+)-/.exec(id ?? '')?.[1];
+  return stamp ? parseInt(stamp, 36) : 0;
+}
+
+// The conversations left open as a draft preview is accepted (the user's choice, 2026-12-03: these
+// are chats left open, listed, each opening its chat), as [{ id, title, deciding, why }]: each
+// comment not marked done (and not archived, carried on to a later version or on an earlier
+// preview), and each finding of the AI's own, with whether its latest decision is still to be made.
+// Only the latest counts: what the AI offered since replaces what it offered before, decided or
+// not. A comment is open while its latest offer waits, or with none, while the AI hasn't answered
+// it or the preview was written before it.
+export function openConversations(review) {
+  if (!review) return [];
+  const requests = review.requests ?? [];
+  const live = (review.items ?? []).filter((i) => !i.archived);
+  const latest = (list) => list.reduce((last, i) => (!last || madeAt(i.revisedAt, i.id) >= madeAt(last.revisedAt, last.id) ? i : last), null);
+  const since = new Set(commentsSincePreview(review).map((q) => q.id));
+  const rows = [];
+  for (const q of requests) {
+    if (q.kind !== 'comment' || q.archived || isDone(q) || onEarlierPreview(q, review) || requests.some((later) => later.from === q.id)) continue;
+    const last = latest(live.filter((i) => i.inResponseTo === q.id));
+    const deciding = last?.decision?.status === 'pending';
+    if (!deciding && (last || !(unanswered(q, review) || since.has(q.id)))) continue;
+    rows.push({ id: q.id, title: q.note, deciding, why: deciding ? 'A decision is waiting' : unanswered(q, review) ? 'Your AI hasn’t answered yet' : 'Not in this preview yet' });
+  }
+  for (const i of live) {
+    // A finding made for a comment is that comment's conversation, above.
+    if (i.decision?.status !== 'pending' || (i.inResponseTo && requests.some((q) => q.id === i.inResponseTo))) continue;
+    rows.push({ id: i.id, title: i.title, deciding: true, why: 'A decision is waiting' });
+  }
+  return rows;
 }

@@ -39,8 +39,8 @@ const OWN = `
 
 // The tooltips, the top bar's tooltips and tab lines, and the status panel, in `body` of `shadow`;
 // gives what lets go of them.
-function surround(shadow, body, api, status) {
-  const tooltips = installTooltips(shadow, { layer: body });
+function surround(shadow, body, api, status, tips) {
+  const tooltips = installTooltips(shadow, { layer: body, own: tips });
   api.onStripTip?.((tip) => (tip ? tooltips.showAt(tip.text, tip.box, { plain: tip.plain }) : tooltips.hide()));
   const lines = ['active', 'hover'].map(() => Object.assign(document.createElement('div'), { className: 'tab-hover-pill below', hidden: true }));
   body.append(...lines);
@@ -67,7 +67,7 @@ function surround(shadow, body, api, status) {
   };
 }
 
-export function homeModule({ css, start, status = null }) {
+export function homeModule({ css, start, status = null, tips = true }) {
   return {
     async mount(host, api) {
       const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
@@ -79,7 +79,7 @@ export function homeModule({ css, start, status = null }) {
       body.className = `home-body home-tab platform-${api.platform}`;
       shadow.append(body);
       const started = start(body, api, { layer: body });
-      const unsurround = surround(shadow, body, api, status);
+      const unsurround = surround(shadow, body, api, status, tips);
       await started.ready;
       return {
         unmount() {

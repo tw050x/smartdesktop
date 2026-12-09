@@ -11,6 +11,15 @@ import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { createFamily, familyFolder } from '@smartdesktop/ui/main/family.js';
 import { API } from './app-api.js';
 
+// A window shown in front of every app's, not only SmartDesktop's own: show() alone left it behind
+// the app in front (Terminal, say) while saying it was in view.
+function bringForward(win) {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
+  win.focus();
+}
+
 const TOP_BAR_HEIGHT = 44;
 const TRAFFIC_LIGHTS_HEIGHT = 16;
 
@@ -122,8 +131,7 @@ export async function startAppWindows({ dirname, title, onChange = () => {} }) {
     showApp: async (id) => {
       for (const host of [...hosts].sort((a, b) => (b.focusedAt ?? 0) - (a.focusedAt ?? 0))) {
         if (host.win.isDestroyed() || !host.tabs.some((tab) => tab.hosted?.app === id)) continue;
-        if (host.win.isMinimized()) host.win.restore();
-        host.win.show();
+        bringForward(host.win);
         return true;
       }
       let entry = null;
@@ -137,8 +145,7 @@ export async function startAppWindows({ dirname, title, onChange = () => {} }) {
     showWindows: async () => {
       const host = lastFocused?.host && !lastFocused.host.win.isDestroyed() ? lastFocused.host : [...hosts].find((one) => !one.win.isDestroyed());
       if (host) {
-        if (host.win.isMinimized()) host.win.restore();
-        host.win.show();
+        bringForward(host.win);
         return true;
       }
       const entry = apps()[0];

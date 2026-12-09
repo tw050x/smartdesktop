@@ -11,6 +11,7 @@ import { shareStyle } from './shared-styles.js';
 
 const STYLE = `
 .home-type { margin-left: -22px; }
+.home-type .menu-picker-menu { min-width: 220px; }
 .home-type .menu-picker-button { position: relative; height: 26px; padding: 0 8px 0 22px; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 .home-type .menu-picker-button:hover, .home-type .menu-picker-button[aria-expanded="true"] { color: var(--text); }
 /* Its chevron hangs off to the left of the name, not indenting it, so the name lines up with the other
@@ -20,6 +21,9 @@ const STYLE = `
 .home-type .menu-picker-button svg { position: absolute; top: 50%; left: 6px; translate: 0 -50%; }
 /* (Under a subfolder's column the title is a breadcrumb, clipped to itself: no menu, no chevron.) */
 .column-covered .home-type .menu-picker-button svg { visibility: hidden; }
+/* Nor any background when pointed at (the user's choice, 2026-12-08: it showed cut off by the column
+   over it): a breadcrumb is lit by nothing, as the rest of a column underneath is. */
+.column-covered .home-type .menu-picker-button, .column-covered .home-type .menu-picker-button:hover { background: transparent; }
 `;
 // While the other home is coming (its app starting, say), a spinner where the first column was,
 // shown only after a moment, so a quick swap doesn't flash it (the user's choice, 2026-11-28).
@@ -88,7 +92,7 @@ export function homeTypePicker(api, title) {
     if (!Array.isArray(next) || !next.length) return;
     types = next;
     const current = next.find((one) => one.current);
-    picker.setOptions(next.map((one) => ({ id: one.app, label: one.type, title: one.name })), current?.app ?? '');
+    picker.setOptions(next.map((one) => ({ id: one.app, label: one.type, detail: one.name })), current?.app ?? '');
   };
   const load = () => api.homeTypes().then(fill, () => {});
   load();

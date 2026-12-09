@@ -263,12 +263,16 @@ export function createStore(root, { onReview = () => {}, onDocument = () => {} }
       const dir = previewDir(docId, review);
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, 'draft.pdf'), pdf);
-      await writeFile(path.join(dir, 'content.html'), html);
+      // A preview copied from a draft with no source (an imported original) has none either.
+      if (html) await writeFile(path.join(dir, 'content.html'), html);
+      else await rm(path.join(dir, 'content.html'), { force: true });
     },
     async loadPreview(docId, review) {
       const dir = previewDir(docId, review);
-      return { pdf: await readFile(path.join(dir, 'draft.pdf')), html: await readFile(path.join(dir, 'content.html'), 'utf8') };
+      return { pdf: await readFile(path.join(dir, 'draft.pdf')), html: await readFile(path.join(dir, 'content.html'), 'utf8').catch(() => null) };
     },
+    // A draft's source, if it was drawn from one (an imported original wasn't): null otherwise.
+    draftHtml: (docId, draftId) => readFile(path.join(draftDir(docId, draftId), 'content.html'), 'utf8').catch(() => null),
     removePreview: (docId, review) => rm(previewDir(docId, review), { recursive: true, force: true }),
 
     // Why a draft can't be deleted from a variation, or null if it can: the original, or a draft

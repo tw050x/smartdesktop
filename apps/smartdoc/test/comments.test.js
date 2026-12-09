@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { promptNamingWindow } from '../packages/app/src/renderer/take-over-note.js';
-import { acceptWarning, commentsSincePreview, currentRequests, earlierComments, isDone, noFurtherAction, notCommentedAgain, onCurrentPreview, onVersion, previewComments, unansweredRequests } from '../packages/app/src/main/comments.js';
+import { commentsSincePreview, currentRequests, earlierComments, isDone, noFurtherAction, notCommentedAgain, onCurrentPreview, openConversations, onVersion, previewComments, unansweredRequests } from '../packages/app/src/main/comments.js';
 
 describe('the user’s comments', () => {
   const request = (id, extra = {}) => ({ id, kind: 'comment', note: id, ...extra });
@@ -40,12 +40,27 @@ describe('the user’s comments', () => {
     assert.deepEqual(commentsSincePreview({ requests: review.requests }), []);
   });
 
-  test('accepting warns only about comments the draft preview doesn’t reflect', () => {
-    assert.equal(acceptWarning({ preview: { at }, requests: [] }), null);
-    assert.equal(acceptWarning({ preview: { at }, requests: [request('old', { afterCommit: true, createdAt: earlier })] }), null);
-    const warning = acceptWarning({ preview: { at }, requests: [request('Shorten this', { afterCommit: true, onPreview: true, createdAt: later })] });
-    assert.match(warning.message, /1 comment/);
-    assert.match(warning.detail, /Shorten this/);
+  test('accepting lists only the conversations left open', () => {
+    assert.deepEqual(openConversations({ preview: { at }, requests: [], items: [] }), []);
+    // Answered before the preview, with nothing to decide: not open.
+    assert.deepEqual(openConversations({ preview: { at }, items: [], requests: [request('old', { afterCommit: true, createdAt: earlier, replies: [{ who: 'ai', text: 'Done' }] })] }), []);
+    const [row] = openConversations({ preview: { at }, items: [], requests: [request('Shorten this', { afterCommit: true, onPreview: true, createdAt: later })] });
+    assert.equal(row.title, 'Shorten this');
+    assert.equal(row.deciding, false);
+  });
+
+  test('only a conversation’s latest decision counts, and archived ones not at all', () => {
+    const pending = { status: 'pending' };
+    const items = [
+      { id: 'item-1-0', inResponseTo: 'a', decision: pending },
+      { id: 'item-2-1', inResponseTo: 'a', decision: { status: 'accepted' } },
+      { id: 'item-1-2', inResponseTo: 'b', decision: { status: 'accepted' } },
+      { id: 'item-2-3', inResponseTo: 'b', decision: pending },
+      { id: 'item-3-4', decision: pending, archived: true },
+      { id: 'item-4-5', decision: pending },
+    ];
+    const rows = openConversations({ requests: [request('a'), request('b')], items });
+    assert.deepEqual(rows.map((r) => [r.id, r.deciding]), [['b', true], ['item-4-5', true]]);
   });
 
   test('a comment marked no further action is done, by the AI or the user', () => {
@@ -98,10 +113,11 @@ describe('the user’s comments', () => {
       assert.deepEqual(ids(previewComments(review)), ['this-preview', 'legacy-new']);
       const r = { ...review, requests: [...review.requests, request('old-but-late', { afterCommit: true, onPreview: true, previewAt: at, createdAt: '2026-11-02T13:00:00.000Z' })] };
       assert.equal(ids(commentsSincePreview(r)).includes('old-but-late'), false);
-      assert.equal(acceptWarning({ preview: { at: later }, requests: [request('x', { afterCommit: true, onPreview: true, previewAt: at, createdAt: '2026-11-02T13:00:00.000Z' })] }), null);
+      assert.deepEqual(openConversations({ preview: { at: later }, items: [], requests: [request('x', { afterCommit: true, onPreview: true, previewAt: at, createdAt: '2026-11-02T13:00:00.000Z' })] }), []);
     });
 
-    test('on a preview, the draft’s and earlier previews’ comments not dealt with are offered', () => {
+    // The draft's own comments are the preview's cards (2026-12-08), not offered as earlier ones.
+    test('on a preview, earlier previews’ comments not dealt with are offered', () => {
       const r = { ...review, requests: [
         ...review.requests,
         request('replied', { anchors, onPreview: true, previewAt: at, replies: [{ who: 'ai', outcome: 'Noted' }] }),
@@ -112,7 +128,7 @@ describe('the user’s comments', () => {
       ] };
       const offered = earlierComments({ review: r, preview: true, draftLabel: () => 'Draft 3' });
       // One the AI replied to without marking it "No further action required" still needs something.
-      assert.deepEqual(offered.map((e) => [e.id, e.from]), [['draft', 'Draft 3'], ['old-preview', 'an earlier preview'], ['legacy-old', 'an earlier preview'], ['replied', 'an earlier preview']]);
+      assert.deepEqual(offered.map((e) => [e.id, e.from]), [['old-preview', 'an earlier preview'], ['legacy-old', 'an earlier preview'], ['replied', 'an earlier preview']]);
     });
 
     test('on a draft, the comments of the review that made it are offered', () => {

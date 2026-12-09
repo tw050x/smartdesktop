@@ -1,13 +1,12 @@
 import { anchorRects, pageContent } from './anchors.js';
 
-// Commenting on selected text. Selecting text offers a small Comment button at the end of the
-// selection; pressing it opens a box in the right margin, where the review's cards go, and tints
-// the text (typing moves the browser's selection into the box, so the page's would disappear).
+// Commenting on, or asking the AI about, text on the page: a long press (app-shell.js) opens a box
+// in the right margin, where the review's cards go, and tints the text (typing moves the browser's
+// selection into the box, so the page's would disappear).
 // `canComment()` says whether comments can be added to what's showing; `cardPlace()` gives the
 // margin's { left, width }; `onDone()` runs once a comment is added.
 export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDone }) {
   let anchors = null;
-  let pill = null;
   let card = null;
   let marks = [];
 
@@ -19,15 +18,6 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
   };
 
   function place() {
-    if (pill) {
-      const last = anchors.at(-1);
-      const rect = anchorRects(last).at(-1);
-      const point = rect && pagePoint(last, rect);
-      if (!point) return;
-      const edge = point.pageEl.offsetLeft + point.pageEl.offsetWidth - pill.offsetWidth - 4;
-      pill.style.left = `${Math.min(point.right - pill.offsetWidth / 2, edge)}px`;
-      pill.style.top = `${point.bottom + 4}px`;
-    }
     if (card) {
       const first = anchors[0];
       const rect = anchorRects(first)[0];
@@ -38,13 +28,7 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
     }
   }
 
-  function removePill() {
-    pill?.remove();
-    pill = null;
-  }
-
   function close() {
-    removePill();
     card?.remove();
     card = null;
     for (const mark of marks) mark.remove();
@@ -65,18 +49,22 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
     }
   }
 
+  // With SmartDesktop on this Mac, a comment is a conversation with the AI about the text (its own
+  // sub thread, see margin-review.js): the box asks, Return sends, and its conversation opens.
+  let chat = false;
+  Promise.resolve(api.desktopInstalled?.()).then((there) => { chat = Boolean(there) && Boolean(api.threadSend); }).catch(() => {});
+
   function openBox() {
-    removePill();
     tintText();
     card = document.createElement('div');
     card.className = 'comment-composer';
     const title = document.createElement('p');
     title.className = 'margin-kind';
-    title.textContent = 'Your comment';
+    title.textContent = chat ? 'Ask your AI' : 'Your comment';
     const input = document.createElement('textarea');
     input.rows = 3;
-    input.placeholder = 'What should your AI do with this text?';
-    input.setAttribute('aria-label', 'Your comment');
+    input.placeholder = chat ? 'Ask about this text, or say what to do with it…' : 'What should your AI do with this text?';
+    input.setAttribute('aria-label', chat ? 'Ask your AI' : 'Your comment');
     const error = document.createElement('p');
     error.className = 'comment-error';
     error.hidden = true;
@@ -87,7 +75,7 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'primary-button';
-    add.textContent = 'Add comment';
+    add.textContent = chat ? 'Send' : 'Add comment';
     add.disabled = true;
     const buttons = document.createElement('div');
     buttons.className = 'comment-buttons';
@@ -102,9 +90,9 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
       if (!note || add.disabled) return;
       add.disabled = true;
       try {
-        await api.addRequest({ kind: 'comment', anchors, note });
+        const added = await api.addRequest({ kind: 'comment', anchors, note });
         close();
-        onDone();
+        onDone(added);
       } catch (e) {
         error.textContent = e.message;
         error.hidden = false;
@@ -114,30 +102,32 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
     input.addEventListener('input', () => { add.disabled = !input.value.trim(); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') close();
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (chat && !e.shiftKey && !e.isComposing))) {
+        e.preventDefault();
+        submit();
+      }
     });
     cancel.addEventListener('click', close);
     add.addEventListener('click', submit);
   }
 
   return {
-    // What's selected on the page changed. A box already open stays, so its text isn't lost.
-    offer(next) {
-      if (card) return;
-      removePill();
-      anchors = null;
-      if (!next.length || !canComment()) return;
+    // Opens the box for what a long press is on (the selection pressed on, or the sentence at the
+    // spot pressed: see app-shell.js), the user's choice, 2026-12-02, as the family's way to ask
+    // about anything in a tab (it replaced a Comment or Ask button after selecting). A box already
+    // open with something written in it stays, so what's written isn't lost.
+    openAt(next) {
+      if (!next?.length || !canComment()) return false;
+      if (card) {
+        if (card.querySelector('textarea')?.value.trim()) return false;
+        close();
+      }
       anchors = next;
-      pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'comment-offer';
-      pill.textContent = 'Comment';
-      // Keeps the selection until the box opens.
-      pill.addEventListener('mousedown', (e) => e.preventDefault());
-      pill.addEventListener('click', openBox);
-      wrapEl.append(pill);
-      place();
+      openBox();
+      return true;
     },
+    // (What's selected changing no longer offers anything: a long press asks.)
+    offer() {},
     place,
     close,
   };

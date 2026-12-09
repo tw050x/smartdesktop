@@ -28,6 +28,7 @@ const typeOf = (r) => r.type ?? 'improve'; // reviews from before types existed 
 const draftLabel = (number) => (number === 0 ? 'Original' : `Draft ${number}`);
 // A variation's name from its purpose, when the AI doesn't give one.
 const shortName = (purpose) => (purpose.length > 40 ? `${purpose.slice(0, 39).trimEnd()}…` : purpose);
+const setAside = (r) => Boolean(r.discarded || (r.previewResult?.outcome === 'discarded' && !r.preview));
 const focusTitle = (r) => r.title ?? (r.goal && r.goal.length > 48 ? `${r.goal.slice(0, 47).trimEnd()}…` : r.goal) ?? (typeOf(r) === 'improve' ? (r.direct ? 'Next draft' : 'General review') : 'Highlights');
 
 // The open document, its current draft and that draft's current review, plus the list of recent
@@ -78,6 +79,13 @@ export function createWorkspace(shared) {
   let previewing = false; // the window shows the current review's preview instead of the draft
   let pageTexts = null; // the current draft's page texts, reported by the window once drawn
   let pdfDetails = null; // and the PDF's own details: { info, outline }
+  // The PDF's details as the AI is given them: a title that's only the address the page was drawn
+  // from (drafts written from HTML before they had a title: a data: address holding the whole
+  // document, thousands of tokens) is no title.
+  const pdfInfo = (info = {}) => {
+    const { title, ...rest } = info ?? {};
+    return title && !/^(data|about|file|blob):/i.test(title) ? { title, ...rest } : rest;
+  };
 
   const requireDoc = () => {
     if (!doc) throw new Error('No document is open. Open one with open_document (list_documents shows the ones opened before).');
@@ -97,13 +105,11 @@ export function createWorkspace(shared) {
     if (r.status !== 'committed') throw new Error('Your own changes can be added once the AI has finished its review.');
     return r;
   };
-  // Findings, notes, decisions and drafts belong to improvement reviews; highlights to highlights
-  // reviews.
+  // Every review shown is an improvement review now (see newestReview); a highlights review from
+  // before is only read, its highlights shown with the draft's.
   const requireType = (r, type) => {
     if (typeOf(r) === type) return r;
-    throw new Error(type === 'improve'
-      ? 'The current review is a highlights review: it has highlights, not findings, and nothing to decide or apply. Start an improvement review (start_review with type "improve") to suggest changes.'
-      : 'The current review is an improvement review. Start a highlights review (start_review with type "highlights" and the goal) to add highlights.');
+    throw new Error('That review is a highlights review from before: it can only be read. Start a review with start_review.');
   };
   const requireText = (text) => {
     const trimmed = typeof text === 'string' ? text.trim() : '';
@@ -114,7 +120,20 @@ export function createWorkspace(shared) {
     await store.saveReview(doc.id, review);
     events.emit('review', review);
   };
-  const anchorsFrom = (quotes = []) => quotes.map((q) => resolveQuote(pageTexts, q));
+  // Quotes found in the draft's text, else (the cards being on the preview) in the preview's, whose
+  // words may be new: shown there by their words (see onPreview).
+  const anchorsFrom = (quotes = []) => quotes.map((q) => {
+    try {
+      return resolveQuote(pageTexts, q);
+    } catch (error) {
+      if (!previewText?.texts) throw error;
+      try {
+        return resolveQuote(previewText.texts, q);
+      } catch {
+        throw error;
+      }
+    }
+  });
 
   // What the preview is compared with: the draft it was written from.
   const writtenFromLabel = () => (doc.currentDraftId === store.ORIGINAL ? 'Original' : `Draft ${doc.line.indexOf(doc.currentDraftId)}`);
@@ -138,12 +157,38 @@ export function createWorkspace(shared) {
   function followPreview(r) {
     if (!r?.preview || r.id !== review?.id || r.preview.at === previewSeen) return;
     previewSeen = r.preview.at;
-    if (!previewing && r.items.some((i) => i.decision.status === 'pending')) return;
+    // (The user is taken to it even while deciding: the cards are decided on it now.)
     previewing = true;
     events.emit('draft');
   }
 
   // Back from a preview to the draft, when what's showing has moved on from it.
+  // A draft's cards live on its draft preview, not on the draft (the user's choice, 2026-12-08: they
+  // went back and forth between a draft's cards and its preview): the first card on a draft with no
+  // preview makes one, the draft as it is, copied, nothing written. The AI writes it as before,
+  // from the user's decisions. The draft keeps only its highlights.
+  async function ensurePreview(r) {
+    if (!r || r.preview || r.draftId !== doc.currentDraftId) return false;
+    const pdf = await readFile(store.draftPdfPath(doc.id, r.draftId));
+    const html = await store.draftHtml(doc.id, r.draftId);
+    await store.savePreview(doc.id, r, { pdf, html });
+    const at = new Date().toISOString();
+    r.preview = { at, since: at, summary: null, appliedItemIds: [], unchanged: true };
+    logTo(r, 'app', 'made a draft preview for its cards: the draft as it is');
+    return true;
+  }
+  // Saves a review that may have just been given its preview, then shows that preview.
+  // `byUser`: the user's own comment on the draft goes to the preview with them, where it shows.
+  // `stay`: the user isn't taken there (a change raised from a highlight's chat, which is on the draft).
+  async function saveWithPreview(r, { byUser = false, stay = false } = {}) {
+    const made = await ensurePreview(r);
+    await saveReview();
+    if (stay || r !== review || !r.preview || previewing || !(made || byUser)) return;
+    previewSeen = r.preview.at;
+    previewing = true;
+    events.emit('draft');
+  }
+
   const leavePreview = () => {
     if (!previewing) return;
     previewing = false;
@@ -178,7 +223,9 @@ export function createWorkspace(shared) {
 
   // `peek` only looks at the draft, as a find result does: the document still reopens on the draft
   // being worked on, until the user or the AI moves on from here or starts a review of it.
-  async function showDraft(draftId, { peek = false } = {}) {
+  // `onCards`: show its review's preview, where its cards are, if it has one (a document opened
+  // with no draft asked for: the user's choice, 2026-12-09, as it opened on a draft with none).
+  async function showDraft(draftId, { peek = false, onCards = false } = {}) {
     previewing = false;
     if (peek) doc.workingDraftId ??= doc.currentDraftId;
     else delete doc.workingDraftId;
@@ -189,6 +236,10 @@ export function createWorkspace(shared) {
     pdfDetails = null;
     readOwnText();
     review = await newestReview();
+    if (onCards && review?.preview && review.draftId === doc.currentDraftId && !review.direct) {
+      previewing = true;
+      seePreview();
+    }
     events.emit('draft');
     events.emit('review', review);
   }
@@ -208,15 +259,19 @@ export function createWorkspace(shared) {
     return [...own, ...older.filter((e) => !own.some((o) => o.id === e.id))];
   }
 
-  // The review the active tool shows on the current draft. In the highlight tool that's the focus
-  // the user (or the AI) last chose on this draft, else its newest; a new draft has none of its own.
+  // The current draft's review: its newest; a new draft has none of its own. There's one kind now
+  // (the user's choice, 2026-12-08: Review and draft and Review and highlight were one too many
+  // tools, as what's wanted is asked for with a long press): highlights are in it beside the
+  // findings. The highlights of the draft's highlights reviews from before are shown with it
+  // (`earlierHighlights`, see shown()), their files left as they are.
+  // A review set aside with its discarded preview (see discardPreview) is a record now, not the
+  // draft's review; so is one from before whose last preview was discarded and not written again.
+  // Its highlights, the draft's own, still show on the draft, as an earlier highlights review's do.
+  let earlierHighlights = [];
   async function newestReview() {
-    const reviews = (await store.listReviews(doc.id, doc.currentDraftId)).filter((r) => typeOf(r) === tool && inVariation(r));
-    if (tool === 'highlights') {
-      const chosen = reviews.find((r) => r.id === doc.focus?.[doc.currentDraftId]);
-      if (chosen) return chosen;
-    }
-    return reviews.at(-1) ?? null;
+    const all = await store.listReviews(doc.id, doc.currentDraftId);
+    earlierHighlights = all.filter((r) => typeOf(r) === 'highlights' || (setAside(r) && inVariation(r))).flatMap((r) => (r.highlights ?? []).map((h) => ({ ...h, earlier: true, goal: typeOf(r) === 'highlights' ? focusTitle(r) : null })));
+    return all.filter((r) => typeOf(r) === 'improve' && inVariation(r) && !setAside(r)).at(-1) ?? null;
   }
 
   // A draft shared by variations shows all its highlights reviews, but only the improvement
@@ -307,7 +362,7 @@ export function createWorkspace(shared) {
   async function previewReview() {
     requireDoc();
     if (review?.preview && typeOf(review) === 'improve') return review;
-    const reviews = (await store.listReviews(doc.id, doc.currentDraftId)).filter((r) => typeOf(r) === 'improve' && inVariation(r));
+    const reviews = (await store.listReviews(doc.id, doc.currentDraftId)).filter((r) => typeOf(r) === 'improve' && inVariation(r) && !setAside(r));
     const newest = reviews.at(-1);
     return newest?.preview ? newest : null;
   }
@@ -325,6 +380,70 @@ export function createWorkspace(shared) {
       previewText = { key, texts };
     }
     return { r, texts: previewText.texts };
+  }
+
+  // The review as the preview shows it (its cards live there: see ensurePreview): each card's place,
+  // kept in the draft's text, found again in the preview's; a suggested change already written in,
+  // at its new wording. Only for showing: what's saved keeps the draft's places. A preview still
+  // the draft as it was needs nothing moved; one whose text isn't read yet is read, then shown again.
+  function onPreview(r) {
+    if (r.preview.unchanged) return r;
+    const key = `${doc.id}:${r.id}:${r.preview.at}`;
+    if (previewText?.key !== key) {
+      previewPages().then(() => events.emit('review', review)).catch(() => {});
+      return r;
+    }
+    const { texts } = previewText;
+    const place = (anchors = [], instead = null) => {
+      const found = anchors.map((a) => findAgain(texts, a)).filter(Boolean);
+      if (found.length || !instead?.trim()) return found;
+      const written = findAgain(texts, { page: anchors[0]?.page ?? 1, text: instead });
+      return written ? [written] : [];
+    };
+    return {
+      ...r,
+      items: r.items.map((i) => ({ ...i, anchors: place(i.anchors, i.kind === 'change' ? i.proposal?.after : null) })),
+      requests: r.requests.map((q) => (q.onPreview ? q : { ...q, anchors: place(q.anchors) })),
+      annotations: (r.annotations ?? []).map((a) => ({ ...a, anchors: place(a.anchors) })),
+    };
+  }
+
+  // A preview written again is the same preview being worked on, as far as the user is concerned
+  // (the user's choice, 2026-12-03: deciding in a comment's chat rewrites it, and their comments on
+  // it turned into earlier comments): its comments whose words are still in the new one move to
+  // it, found again by their words, conversation and all (`firstPreviewAt` keeps where each was
+  // written). One whose words have gone stays with the old one, an earlier comment as before.
+  async function carryPreviewComments(r, was) {
+    if (!was || !readText) return;
+    // Every comment on a preview in this run of rewrites, not only the last one's.
+    const moving = (r.requests ?? []).filter((q) => q.onPreview && q.anchors?.length && !q.archived && (q.previewAt ?? q.createdAt ?? '') >= r.preview.since);
+    if (!moving.length) return;
+    let texts;
+    try {
+      ({ texts } = await readText(store.previewPdfPath(doc.id, r)));
+    } catch {
+      return;
+    }
+    previewText = { key: `${doc.id}:${r.id}:${r.preview.at}`, texts };
+    for (const q of moving) {
+      const anchors = q.anchors.map((a) => findAgain(texts, a)).filter(Boolean);
+      if (anchors.length !== q.anchors.length) continue;
+      q.firstPreviewAt ??= q.previewAt ?? was.at;
+      q.previewAt = r.preview.at;
+      q.anchors = anchors;
+    }
+  }
+  // An anchor's words in a page's text: on its own page first, then any other (a rewrite can move a
+  // line across a page break). Its first match there; null if they've gone.
+  function findAgain(texts, anchor) {
+    const pages = [anchor.page, ...texts.map((_, i) => i + 1).filter((n) => n !== anchor.page)];
+    for (const page of pages) {
+      if (page > texts.length) continue;
+      try {
+        return resolveQuote(texts, { page, quote: anchor.text });
+      } catch {}
+    }
+    return null;
   }
 
   const activeVariation = () => doc.variations.find((v) => v.id === doc.variationId);
@@ -592,11 +711,6 @@ export function createWorkspace(shared) {
       if (doc?.id !== docId) return this.openDocument(docId, { variationId, draftId, tool: nextTool });
       if (variationId !== doc.variationId) store.selectVariation(doc, variationId);
       if (!doc.line.includes(draftId)) throw new Error(`No draft ${draftId} in this variation.`);
-      if (REVIEW_TYPES.includes(nextTool) && nextTool !== tool) {
-        tool = nextTool;
-        doc.tool = nextTool;
-        events.emit('tool', tool);
-      }
       await showDraft(draftId);
     },
 
@@ -605,7 +719,7 @@ export function createWorkspace(shared) {
     async createDocument(name, folderId = null) {
       const clean = cleanName(name, 'document');
       const html = withDefaultPage('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
-      const pdf = await renderHtmlToPdf(html);
+      const pdf = await renderHtmlToPdf(html, { title: clean.replace(/\.pdf$/i, '') });
       const made = await store.createDocument(/\.pdf$/i.test(clean) ? clean : `${clean}.pdf`, { pdf, html });
       shared.recent = [{ id: made.id, name: made.name, importedAt: made.importedAt }, ...shared.recent];
       await saveRecent();
@@ -654,15 +768,12 @@ export function createWorkspace(shared) {
       if (variationId && variationId !== opened.variationId && opened.variations.some((v) => v.id === variationId)) store.selectVariation(opened, variationId);
       if (draftId && !opened.line.includes(draftId)) draftId = null;
       doc = opened;
-      // A document opens in the tool asked for, else the one it was last used with; older ones in
-      // the kind of their newest review.
-      if (REVIEW_TYPES.includes(nextTool)) tool = doc.tool = nextTool;
-      else if (REVIEW_TYPES.includes(doc.tool)) tool = doc.tool;
-      else tool = typeOf((await store.listReviews(doc.id, doc.currentDraftId)).at(-1) ?? {});
+      // One tool now (see newestReview): a document saved in the highlight tool opens in the review.
+      tool = 'improve';
       events.emit('tool', tool);
       shared.recent = [{ id: doc.id, name: doc.name, importedAt: doc.importedAt }, ...shared.recent.filter((r) => r.id !== doc.id)];
       await saveRecent();
-      await showDraft(draftId ?? doc.currentDraftId);
+      await showDraft(draftId ?? doc.currentDraftId, { onCards: !draftId });
     },
 
     close() {
@@ -686,12 +797,14 @@ export function createWorkspace(shared) {
       const drafts = new Map((await store.listDrafts(d.id)).map((x) => [x.id, x]));
       const reviewsOf = async (variation, line, draftId) => {
         const all = await store.listReviews(d.id, draftId);
-        const improve = all.filter((r) => typeOf(r) === 'improve' && inVariation(r, variation.id, line)).at(-1);
+        const improve = all.filter((r) => typeOf(r) === 'improve' && inVariation(r, variation.id, line) && !setAside(r)).at(-1);
         const focuses = all.filter((r) => typeOf(r) === 'highlights');
         const highlights = focuses.find((r) => r.id === d.focus?.[draftId]) ?? focuses.at(-1);
         return {
           improve: improve && {
-            title: focusTitle(improve),
+            // Its own name or goal only (the user's choice, 2026-12-08: "General review" on every
+            // draft said nothing, with one kind of review now).
+            title: improve.title ?? (improve.goal ? focusTitle(improve) : null),
             status: improve.status,
             findings: improve.items.length,
             decided: improve.items.filter((i) => i.decision.status !== 'pending').length,
@@ -699,6 +812,9 @@ export function createWorkspace(shared) {
             // A draft preview waiting: when it was written, and the AI's summary of it.
             preview: improve.preview ? { at: improve.preview.at, summary: improve.preview.summary ?? null } : null,
             comments: currentRequests(improve).length, // a draft preview's earlier ones aren't on it
+            // Those still needing something (not marked No further action required), for the drafts
+            // menu (draft-picker.js).
+            openComments: currentRequests(improve).filter((request) => !isDone(request)).length,
             // Started by the user's comments, with the AI yet to pick it up.
             waitingForAi: improve.status === 'open' && improve.history[0]?.who === 'user' && !improve.items.length,
           },
@@ -828,7 +944,7 @@ export function createWorkspace(shared) {
         readWhole: whole.characters <= MAX_READ_CHARS
           ? 'Small enough to read whole with get_document.'
           : 'Too large to read whole: read it a range of pages at a time (get_document with pages), and use find_text to find what matters.',
-        pdf: pdfDetails?.info ?? {},
+        pdf: pdfInfo(pdfDetails?.info),
         outline: pdfDetails?.outline ?? [],
         perPage: brief ? pages.map(({ firstLine: _, ...p }) => p) : pages,
         // A draft preview waiting for the user, which get_document and find_text read with preview.
@@ -958,35 +1074,28 @@ export function createWorkspace(shared) {
     // of the other type is left as it is, unfinished, and a new review becomes current.
     get tool() { return tool; },
 
-    // Switches the active tool, showing the current draft's newest review of its kind.
-    async setTool(next) {
+    // There's one tool (see newestReview): kept for callers from before, it changes nothing.
+    async setTool() {
       requireDoc();
-      if (!REVIEW_TYPES.includes(next)) throw new Error(`Unknown tool: ${next}. Use "improve" or "highlights".`);
-      if (next === tool) return { tool };
-      tool = next;
-      doc.tool = next;
-      await store.saveDocument(doc);
-      review = await newestReview();
-      seePreview();
-      leavePreview();
-      events.emit('tool', tool);
-      events.emit('review', review);
-      return { tool, review: review ? { id: review.id, status: review.status } : null };
+      return { tool };
+    },
+
+    // The review as the window shows it: with the draft's highlights from its highlights reviews
+    // from before (see newestReview), a review of their own if the draft has no other.
+    shown(r = review) {
+      const view = !earlierHighlights.length || (r && r.draftId !== doc?.currentDraftId) ? r
+        : !r ? { id: null, stub: true, type: 'improve', status: 'committed', draftId: doc.currentDraftId, items: [], requests: [], annotations: [], applications: [], history: [], highlights: earlierHighlights }
+        : { ...r, highlights: [...(r.highlights ?? []), ...earlierHighlights] };
+      return previewing && view?.preview && view.draftId === doc?.currentDraftId ? onPreview(view) : view;
     },
 
     async startReview(by, { type = 'improve', goal, context, title } = {}) {
       requireDoc();
-      if (!REVIEW_TYPES.includes(type)) throw new Error(`Unknown review type: ${type}. Use "improve" or "highlights".`);
-      // Starting a review of the other kind switches the app to that tool first.
-      if (type !== tool) await this.setTool(type);
+      // One kind of review now (see newestReview): an agent from before asking for highlights
+      // gets the draft's review, its highlights added with add_highlight.
+      type = 'improve';
       const clean = (text) => (typeof text === 'string' && text.trim() ? text.trim() : null);
-      if (type === 'highlights' && !clean(goal) && !(review?.status === 'open' && typeOf(review) === type)) {
-        throw new Error('A highlights review needs a goal: what the user is looking for in the document. Ask them first.');
-      }
-      // An open review carries on, unless it's a highlights review and the goal is a new one: each
-      // goal is its own focus, and the others are kept.
-      const sameFocus = type !== 'highlights' || !clean(goal) || clean(goal) === review?.goal;
-      if (review?.status === 'open' && typeOf(review) === type && sameFocus) {
+      if (review?.status === 'open' && typeOf(review) === type) {
         if (clean(goal)) review.goal = clean(goal);
         if (clean(context)) review.context = clean(context);
         if (clean(title)) review.title = clean(title);
@@ -995,7 +1104,6 @@ export function createWorkspace(shared) {
       }
       review = await store.createReview(doc.id, doc.currentDraftId, by, { type, goal: clean(goal), context: clean(context), title: clean(title), variationId: doc.variationId });
       await settleOnDraft();
-      if (type === 'highlights') await rememberFocus(review.id);
       leavePreview();
       events.emit('review', review);
       return review;
@@ -1052,24 +1160,6 @@ export function createWorkspace(shared) {
       await store.saveDocument(d);
     },
 
-    // Shows one of this draft's focuses, switching to the highlight tool if need be.
-    async setFocus(reviewId) {
-      requireDoc();
-      const chosen = (await store.listReviews(doc.id, doc.currentDraftId)).find((r) => r.id === reviewId && typeOf(r) === 'highlights');
-      if (!chosen) throw new Error(`No highlights review ${reviewId} on the current draft. list_focuses shows them.`);
-      await rememberFocus(chosen.id);
-      if (tool !== 'highlights') {
-        tool = 'highlights';
-        doc.tool = tool;
-        await store.saveDocument(doc);
-        events.emit('tool', tool);
-      }
-      review = chosen;
-      leavePreview();
-      events.emit('review', review);
-      return { focus: focusTitle(chosen), review: chosen.id };
-    },
-
     // The user's requests marked on the page. A committed review takes no more requests.
     async addRequest(request) {
       requireDoc();
@@ -1083,17 +1173,26 @@ export function createWorkspace(shared) {
       const entry = { id: `request-${Date.now().toString(36)}-${review.requests.length}`, kind: request.kind, anchors: request.anchors ?? [], note: request.note ?? '', details: request.details ?? {}, createdAt: new Date().toISOString() };
       // Made again from an earlier version's comment ("Comment again"), which then stops showing.
       if (typeof request.from === 'string') entry.from = request.from;
+      // Its conversation with the AI (SmartDesktop's sub thread), carried on from the earlier
+      // comment's: the same chat, on this version now.
+      if (typeof request.thread === 'string') entry.thread = request.thread;
+      // Carried on by itself (with SmartDesktop, where comments are chats): what the AI said on it
+      // comes too, and its first asking.
+      if (request.carried && typeof request.from === 'string') {
+        entry.carried = true;
+        if (Array.isArray(request.replies)) entry.replies = request.replies.filter((r) => r && typeof r === 'object');
+      }
+      if (previewing) {
+        entry.onPreview = true; // its anchors are in the draft preview's text, not the draft's
+        entry.previewAt = review.preview.at; // and only this preview's: the AI's next is another version
+      }
       if (review.status === 'committed') {
         entry.afterCommit = true; // carried out with the decisions: the AI has finished responding
-        if (previewing) {
-          entry.onPreview = true; // its anchors are in the draft preview's text, not the draft's
-          entry.previewAt = review.preview.at; // and only this preview's: the AI's next is another version
-        }
         markPreviewCommented(review);
       }
       review.requests.push(entry);
       logTo(review, 'user', `added a ${entry.kind} request`);
-      await saveReview();
+      await saveWithPreview(review, { byUser: true });
       return entry;
     },
 
@@ -1159,16 +1258,31 @@ export function createWorkspace(shared) {
       const r = requireType(requireOpenReview(), 'improve');
       const entry = { id: `annotation-${Date.now().toString(36)}-${r.annotations.length}`, anchors: anchorsFrom(quotes), style, color: color ?? null, note: note ?? '' };
       r.annotations.push(entry);
-      await saveReview();
+      await saveWithPreview(r);
       return entry;
     },
 
     async addFinding(finding) {
-      const r = requireType(requireOpenReview(), 'improve');
+      // A change the user asked for in a highlight's chat is theirs to decide, so it's taken after the
+      // review is committed too, a card waiting with the rest (2026-12-09).
+      const r = requireType(finding.from_highlight ? requireReview() : requireOpenReview(), 'improve');
       if (!ITEM_KINDS.includes(finding.kind)) throw new Error(`Unknown finding kind: ${finding.kind}`);
       if (finding.in_response_to && !r.requests.some((q) => q.id === finding.in_response_to)) {
         throw new Error(`No request ${finding.in_response_to} in this review.`);
       }
+      // A change asked for in a highlight's chat: the highlight stays on the draft, the finding goes
+      // on its preview with the cards, and each points to the other (the user's choice, 2026-12-09).
+      let fromHighlight = null;
+      if (finding.from_highlight) {
+        // (Read afresh: earlierHighlights is what there was when the review was loaded.)
+        const all = (await store.listReviews(doc.id, r.draftId)).filter((each) => inVariation(each));
+        const holder = [r, ...all].find((each) => (each.highlights ?? []).some((x) => x.id === finding.from_highlight));
+        const h = holder?.highlights.find((x) => x.id === finding.from_highlight);
+        if (!h) throw new Error(`No highlight ${finding.from_highlight} on this draft.`);
+        fromHighlight = { holder, h };
+      }
+      const linked = fromHighlight;
+      if (linked) fromHighlight = { id: linked.h.id, title: linked.h.title, category: linked.h.category ?? null, draftId: r.draftId, draft: draftLabel(doc.line.indexOf(r.draftId)) };
       const item = {
         id: `item-${Date.now().toString(36)}-${r.items.length}`,
         kind: finding.kind,
@@ -1177,14 +1291,24 @@ export function createWorkspace(shared) {
         severity: finding.severity ?? 'medium',
         anchors: anchorsFrom(finding.quotes),
         inResponseTo: finding.in_response_to ?? null,
+        ...(fromHighlight && { fromHighlight }),
         proposal: finding.proposal ?? null, // change: { before, after }; move/design: { description }
         options: finding.options ?? null, // options: [{ label, text }]
         question: finding.question ?? null,
         decision: { status: 'pending' },
       };
       r.items.push(item);
-      logTo(r, 'ai', `added a ${item.kind} finding: ${item.title}`);
-      await saveReview();
+      logTo(r, 'ai', `added a ${item.kind} finding: ${item.title}${fromHighlight ? ` (from the highlight “${fromHighlight.title}”)` : ''}`);
+      // The highlight notes what was raised from it, for its chat's line to it on the preview.
+      if (linked) {
+        linked.h.raised = [...(linked.h.raised ?? []), { id: item.id, title: item.title, reviewId: r.id }];
+        if (linked.holder !== r) {
+          await store.saveReview(doc.id, linked.holder);
+          if (review?.id === linked.holder.id) review.highlights = linked.holder.highlights;
+        }
+      }
+      await saveWithPreview(r, { stay: Boolean(fromHighlight) });
+      if (linked && linked.holder !== r && review?.id === linked.holder.id) events.emit('review', review);
       return item;
     },
 
@@ -1197,6 +1321,18 @@ export function createWorkspace(shared) {
       if (!item) throw new Error(`No finding ${id}.`);
       if (options && item.kind !== 'options') throw new Error('Only an options finding has options.');
       if (options && options.length < 2) throw new Error('Give at least two options.');
+      // What it offered before is kept (the user's choice, 2026-12-02: in its conversation, a revised
+      // finding is a new offer under the old, which stays as it was, marked replaced), with what the
+      // user decided on it, if anything.
+      item.versions = [...(item.versions ?? []), {
+        at: item.revisedAt ?? item.createdAt ?? null,
+        title: item.title,
+        body: item.body,
+        ...(item.proposal && { proposal: structuredClone(item.proposal) }),
+        ...(item.options && { options: structuredClone(item.options) }),
+        ...(item.question !== undefined && { question: item.question }),
+        decision: structuredClone(item.decision),
+      }];
       if (title !== undefined) item.title = requireText(title);
       if (body !== undefined) item.body = body;
       if (proposal) item.proposal = { ...item.proposal, ...proposal };
@@ -1211,9 +1347,9 @@ export function createWorkspace(shared) {
       return { revised: id, decision: wasDecided ? 'back to undecided, for the user to decide again' : 'undecided' };
     },
 
-    // Removes a finding or a highlight, whichever the open review holds.
+    // Removes a finding or a highlight.
     removeItem(id) {
-      return typeOf(requireOpenReview()) === 'highlights' ? this.removeHighlight(id) : this.removeFinding(id);
+      return (review?.highlights ?? []).some((h) => h.id === id) ? this.removeHighlight(id) : this.removeFinding(id);
     },
 
     async removeFinding(id) {
@@ -1226,8 +1362,12 @@ export function createWorkspace(shared) {
 
     // A piece of key information for the user's goal, quoting the text it's in. One with no text
     // is something the user would expect that the document doesn't have.
-    async addHighlight({ category, title, note, importance = 'medium', quotes }) {
-      const r = requireType(requireOpenReview(), 'highlights');
+    // It goes in the draft's review (started if there's none), committed or not: it's to read, with
+    // nothing to decide. `about`: the user's question (a comment's id) it answers.
+    async addHighlight({ category, title, note, importance = 'medium', quotes, about }) {
+      requireDoc();
+      const r = review ?? (await this.startReview('ai'));
+      r.highlights ??= [];
       if (!IMPORTANCE.includes(importance)) throw new Error(`Unknown importance: ${importance}. Use high, medium or low.`);
       const anchors = anchorsFrom(quotes);
       const highlight = {
@@ -1238,6 +1378,7 @@ export function createWorkspace(shared) {
         importance,
         anchors,
         missing: !anchors.length,
+        ...(typeof about === 'string' && about.trim() && { about: about.trim() }),
       };
       r.highlights.push(highlight);
       logTo(r, 'ai', `added a highlight: ${highlight.title}`);
@@ -1246,8 +1387,8 @@ export function createWorkspace(shared) {
     },
 
     async removeHighlight(id) {
-      const r = requireType(requireOpenReview(), 'highlights');
-      if (!r.highlights.some((h) => h.id === id)) throw new Error(`No highlight ${id}.`);
+      const r = requireReview();
+      if (!(r.highlights ?? []).some((h) => h.id === id)) throw new Error(`No highlight ${id}.`);
       r.highlights = r.highlights.filter((h) => h.id !== id);
       logTo(r, 'ai', 'removed a highlight');
       await saveReview();
@@ -1268,9 +1409,22 @@ export function createWorkspace(shared) {
     },
 
     // The user's decision on one finding: { status, choice, answer, edited, comment }.
+    // Archives a finding or a comment, or brings it back (the user's choice, 2026-12-02: to clear
+    // what they're done with from beside the pages). Nothing is removed: it's kept, marked, with its
+    // decision and conversation, and an archived comment isn't carried to later drafts.
+    async archiveItem(id, archived = true) {
+      const r = requireType(requireReview(), 'improve');
+      const entry = r.items.find((i) => i.id === id) ?? (r.requests ?? []).find((q) => q.id === id);
+      if (!entry) throw new Error(`No finding or comment ${id}.`);
+      if (archived) entry.archived = new Date().toISOString();
+      else delete entry.archived;
+      logTo(r, 'user', `${archived ? 'archived' : 'brought back'} “${entry.title ?? entry.note ?? id}”`);
+      await saveReview();
+    },
+
     async decide(itemId, decision) {
       const r = requireType(requireReview(), 'improve');
-      if (r.status !== 'committed') throw new Error('Decisions open once the review is committed.');
+      // Decided as soon as it's offered, the AI still at work or not (the user's choice, 2026-12-02).
       const item = r.items.find((i) => i.id === itemId);
       if (!item) throw new Error(`No finding ${itemId}.`);
       item.decision = { ...item.decision, ...decision, at: new Date().toISOString() };
@@ -1347,7 +1501,7 @@ export function createWorkspace(shared) {
         preview: r.preview ?? null,
         requests: openComments(allComments ? r.requests : currentRequests(r), allComments),
         changes: r.changes ?? [],
-        items: r.items.map(({ id, kind, title, inResponseTo, proposal, options, question, decision }) => ({ id, kind, title, inResponseTo, proposal, options, question, decision })),
+        items: r.items.map(({ id, kind, title, inResponseTo, fromHighlight, proposal, options, question, decision }) => ({ id, kind, title, inResponseTo, ...(fromHighlight && { fromHighlight: fromHighlight.id }), proposal, options, question, decision })),
       };
     },
 
@@ -1361,16 +1515,24 @@ export function createWorkspace(shared) {
       // The comments on the last preview stay as they are: the AI says how it dealt with each with
       // replyToComment, in its own words, and whether anything more is needed.
       const page = withDefaultPage(html);
-      const pdf = await renderHtmlToPdf(page);
+      const pdf = await renderHtmlToPdf(page, { title: doc.name.replace(/\.pdf$/i, '') });
       await store.savePreview(doc.id, r, { pdf, html: page });
-      r.preview = { at: new Date().toISOString(), summary: summary ?? null, appliedItemIds: appliedItemIds ?? [] };
+      const was = r.preview ?? null;
+      const at = new Date().toISOString();
+      // `since`: when this run of rewrites began (the first preview since none was waiting, as after
+      // one was discarded, whose comments stay with it).
+      // A preview from before `since` was kept counts from the first comment on any preview of
+      // the review, so comments already left behind by a rewrite come back.
+      const legacy = () => (r.requests ?? []).filter((q) => q.onPreview && q.previewAt).map((q) => q.previewAt).sort()[0] ?? was.at;
+      r.preview = { at, since: was ? was.since ?? legacy() : at, summary: summary ?? null, appliedItemIds: appliedItemIds ?? [] };
+      await carryPreviewComments(r, was);
       // The AI has acted on what it was sent: what comes next is about this preview.
       delete r.decisionsSentAt;
       delete r.previewCommentsSentAt;
       delete r.previewResult;
       logTo(r, 'ai', 'wrote a draft preview of the next draft');
       await store.saveReview(doc.id, r);
-      const undecided = r.items.filter((i) => i.decision.status === 'pending').length;
+      const undecided = r.items.filter((i) => i.decision.status === 'pending' && !i.archived).length;
       if (r === review) {
         followPreview(r);
         events.emit('review', r);
@@ -1414,7 +1576,15 @@ export function createWorkspace(shared) {
       const r = await previewReview();
       if (!r) throw new Error('No draft preview is waiting on this draft.');
       const { html } = await store.loadPreview(doc.id, r);
-      return { name: previewLabel(), html: html.toString(), summary: r.preview.summary, outdated: Boolean(r.preview.outdated), comments: previewComments(r) };
+      return {
+        name: previewLabel(),
+        // A preview copied from a draft with no source (an imported PDF) has none: the AI writes the
+        // whole document when it applies the first decision.
+        html: html ?? null,
+        ...(r.preview.unchanged && { unchanged: 'This preview is still the draft as it is: nothing has been written into it yet.' }),
+        ...(html == null && { note: 'This draft has no HTML source (it was imported as a PDF): read it with get_document and write the whole document as HTML when you apply the review.' }),
+        summary: r.preview.summary, outdated: Boolean(r.preview.outdated), comments: previewComments(r),
+      };
     },
 
     // The next draft written straight away, without a review (the user's choice: sometimes they
@@ -1489,11 +1659,16 @@ export function createWorkspace(shared) {
       delete r.previewCommentsSentAt;
       r.previewResult = { outcome: 'discarded', at: new Date().toISOString() };
       await dropPreview(r);
-      // Its comments stay, as a record: they belong to that preview, so nothing counts them now,
-      // and the next preview offers again those whose text is still in it.
-      logTo(r, 'user', 'discarded the draft preview');
+      // Its cards go with it (the user's choice, 2026-12-09: they lived on the preview, and came back
+      // onto the draft): the review is set aside, kept as a record, comments and all, and the draft
+      // gets a fresh one keeping only its highlights, which are the draft's own.
+      r.discarded = { at: r.previewResult.at };
+      logTo(r, 'user', 'discarded the draft preview, and the review with it');
       await saveReview();
       leavePreview();
+      if (r !== review) return;
+      review = await newestReview(); // its highlights still shown (earlierHighlights)
+      events.emit('review', review);
     },
 
     // Whether a draft can be deleted from a variation (see store.whyDraftKept).

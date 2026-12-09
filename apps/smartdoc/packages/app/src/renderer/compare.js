@@ -49,7 +49,7 @@ export function createCompareView({ el, api, onTrack = () => {} }) {
   function button(label, symbol, onClick) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'secondary-button compare-step';
+    b.className = 'tool-button compare-step'; // the toolbar's button, in a floating capsule
     b.textContent = symbol;
     b.setAttribute('aria-label', label);
     b.disabled = true;
@@ -105,9 +105,10 @@ export function createCompareView({ el, api, onTrack = () => {} }) {
       nav.append(prev, status, next);
       const head = document.createElement('div');
       head.className = 'compare-head';
+      head.dataset.rubberBand = 'fixed'; // floats, stuck to the bottom: not moved by a bounce
       const rows = document.createElement('div');
       rows.className = 'compare-pages';
-      el.replaceChildren(head, rows);
+      el.replaceChildren(rows, head); // the head after the pages, stuck to the bottom
 
       const tasks = [];
       const drawings = []; // pages are drawn in turn, after their text is laid out (see pdf-page.js)

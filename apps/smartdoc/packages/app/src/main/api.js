@@ -87,6 +87,7 @@ export const API = {
     setNoFurtherAction: 'set-no-further-action',
     removeRequest: 'remove-request',
     decide: 'decide',
+    archiveItem: 'archive-item',
     mcpSetup: 'mcp-setup',
     listFocuses: 'list-focuses',
     setFocus: 'set-focus',
@@ -123,6 +124,13 @@ export const API = {
     aiAtWork: 'ai-at-work',
     openChat: 'open-chat',
     desktopInstalled: 'desktop-installed',
+    // A comment's or a finding's own conversation (a sub thread, in SmartDesktop): a message to it
+    // ({ key, kind, label }, text), and the conversations so far by item key (`onThread` as they go).
+    threadSend: 'thread-send',
+    threadsGet: 'threads-get',
+    // What of each card's conversation the user has read, kept on this Mac (thread-reads.js).
+    threadReads: 'thread-reads',
+    threadRead: 'thread-read',
     desktopStatus: 'desktop-status',
     getDesktop: 'get-desktop',
     retryMcp: 'mcp-retry',
@@ -140,6 +148,9 @@ export const API = {
     onTabLines: 'tab-lines',
     onToggleStatus: 'toggle-status',
     onAiControl: 'ai-control',
+    onThread: 'thread',
+    // An item's card or chat to open (a row chosen in the accept question's chats left open).
+    onOpenItem: 'open-item',
     // Find: the Edit menu's commands, and the drafts on the line to search as well.
     onFind: 'find',
     onAiWaiting: 'ai-waiting',

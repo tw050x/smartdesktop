@@ -2,8 +2,13 @@ import { BrowserWindow, session } from 'electron';
 
 // Draws a draft's HTML (written by the AI when it applies a review) to a PDF, using the app's own
 // Chromium, so the text order in the PDF follows the HTML. The page runs no scripts and can't load
-// anything from the network: only inline content and data: URLs.
-export async function renderHtmlToPdf(html) {
+// anything from the network: only inline content and data: URLs. `title`: the PDF's, when the HTML
+// has no <title> of its own (Chromium otherwise titles it with the page's address: the whole HTML).
+export async function renderHtmlToPdf(html, { title = null } = {}) {
+  if (title && !/<title[\s>]/i.test(html)) {
+    const tag = `<title>${title.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`;
+    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (head) => `${head}${tag}`) : `${tag}${html}`;
+  }
   const partition = 'draft-render';
   const ses = session.fromPartition(partition);
   if (!ses.__draftRenderGuarded) {

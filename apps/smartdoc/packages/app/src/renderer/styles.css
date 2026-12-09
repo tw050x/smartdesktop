@@ -68,6 +68,13 @@ body {
 /* The document's toolbar, across the top of what's open, on its background: its tool, focus, draft
    and view. Not in Home, nor in a tab waiting for its document. */
 .toolbar { grid-row: 2; height: var(--top-bar-height); padding: 0 12px; background: var(--document-bg); -webkit-app-region: no-drag; }
+/* With a document, the toolbar has no background of its own: its buttons float over the pages,
+   which scroll under it (the user's choice, 2026-12-08). The pages start below it. */
+body.has-document .toolbar { grid-row: 2 / 4; grid-column: 1; align-self: start; position: relative; z-index: 20; background: transparent; pointer-events: none; }
+body.has-document .toolbar > * { pointer-events: auto; }
+/* Both in the one column: sharing rows, either would otherwise be put in a column of its own. */
+body.has-document .workspace { grid-row: 2 / 4; grid-column: 1; }
+body.has-document .pages { padding-top: calc(var(--top-bar-height) + 16px); }
 body:not(.has-document) .toolbar { display: none; }
  /* kept for the status panel: the window's top bar shows it */
 .workspace { grid-row: 3; }
@@ -77,7 +84,31 @@ body:not(.has-document) .toolbar { display: none; }
 .document-tab .empty-state { display: none; }
 
 .top-bar-start, .top-bar-end { display: flex; align-items: center; gap: 6px; }
-.top-bar-end { flex: none; margin-left: auto; }
+.top-bar-end { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* The view's buttons, from the bar under the pages (renderBar in margin-review.js), right-aligned on
+   the drafts' row. */
+.toolbar-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; -webkit-app-region: no-drag; }
+.toolbar-actions:empty { display: none; }
+.toolbar-beside { position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap; -webkit-app-region: no-drag; }
+.toolbar-beside:empty, body:not(.has-document) .toolbar-beside { display: none; }
+/* Related buttons together, a thin line between groups (the user's choice, 2026-12-08). */
+.toolbar-group { display: flex; align-items: center; gap: 2px; }
+/* Each group, and the drafts' button, a floating capsule over the pages. */
+.toolbar-group, body.has-document .draft-nav {
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--document-bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+/* As the draft picker: the toolbar's one button style. */
+.toolbar-action { padding: 0 10px; font-weight: 500; }
+.toolbar-action svg { color: var(--muted); }
+/* The one to press: the accent as text on a tint of it, as a pressed toggle is (zoom controls). */
+.toolbar-primary { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.toolbar-primary:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* The tool switcher: the active tool's name with a chevron, opening a card of both tools, each a
    card of its own with the active one highlighted in the accent colour. */
@@ -97,6 +128,9 @@ body:not(.has-document) .toolbar { display: none; }
   -webkit-app-region: no-drag;
 }
 .tool-button:hover, .tool-button[aria-expanded="true"] { background: var(--button-hover); }
+/* Pointing at one fades its background in and out, quickly (the user's choice, 2026-12-08: at
+   once looked wrong). */
+.tool-button { transition: background-color 0.12s ease, color 0.12s ease; }
 .tool-button svg { color: var(--muted); }
 #tool-label { display: flex; align-items: center; gap: 6px; }
 /* Short of room (see app-shell.js): the tool shows just its icon. */
@@ -116,6 +150,14 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
 .draft-nav.compact .draft-label { display: none; }
 .draft-nav.collapsed { display: none; }
 .draft-nav[hidden] { display: none; }
+/* The AI's draft preview, while there's one: the drafts card's first row, named as the next draft
+   with a Preview pill (the user's choice, 2026-12-08). */
+.draft-name { display: flex; align-items: center; gap: 8px; }
+.tool-option-text .draft-pill { flex: none; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 16px; }
+.draft-states { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tool-option-text .draft-state { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.tool-option-text .draft-state.done { background: color-mix(in srgb, #28af55 16%, var(--bg)); color: light-dark(#1f8a43, #5fd38a); }
+.tool-option-text .draft-state.busy { background: var(--subtle-bg); color: var(--muted); }
 .draft-label { white-space: nowrap; font-weight: 500; color: var(--text); }
 body:not(.has-document) .breadcrumb { visibility: hidden; }
 .tool-card {
@@ -237,7 +279,7 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
   background: var(--bg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 body:not(.has-document) .zoom-controls, .comparing .zoom-controls, .list-view-open .zoom-controls { display: none; }
-.zoom-controls .icon-button { width: 28px; height: 28px; }
+.zoom-controls .icon-button { width: 28px; height: 28px; transition: background-color 0.12s ease, color 0.12s ease; }
 .zoom-controls .icon-button:disabled { color: var(--faint); background: transparent; cursor: default; }
 .zoom-level { min-width: 48px; height: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .zoom-level:hover { background: var(--button-hover); }
@@ -548,8 +590,9 @@ body:not(.has-document) .pages-wrap { display: none; }
   display: grid;
   justify-content: safe center; /* zoomed wider than the view, the pages start at its left and scroll */
   gap: 16px;
-  /* Room below the last page for open cards, and the same above the first. */
-  padding: calc(var(--card-gap) + 120px) 0;
+  /* Room below the last page for open cards; above the first, only a little (the user's choice,
+     2026-12-02: the space above it was wasted). */
+  padding: 24px 0 calc(var(--card-gap) + 120px);
 }
 .page {
   position: relative;
@@ -627,6 +670,8 @@ body:not(.has-document) .pages-wrap { display: none; }
 .page-content .textLayer ::selection { background: color-mix(in srgb, AccentColor 45%, white); }
 /* The line breaks sit at the page's left edge: their selection is hidden. */
 .page-content .textLayer br::selection { background: transparent; }
+/* A selection dragged with a new question open shows as part of the question's highlight (app-shell.js). */
+.ask-selecting .page-content .textLayer ::selection { background: transparent; }
 
 /* --- Marks on the page -------------------------------------------------------------------- */
 .page-content { position: relative; cursor: text; } /* a selection can start anywhere on the page */
@@ -819,15 +864,9 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .veil { position: absolute; inset: 0; fill: rgba(255, 255, 255, 0.72); }
 /* The change open beside the pages, at its text (drawChange in overlays.js). The page is white in
    either appearance, so these colours are fixed. */
-.change-mark.removed { background: rgba(214, 48, 49, 0.3); }
-.change-mark.changed { background: rgba(230, 150, 20, 0.34); }
-.change-cover { position: absolute; background: #fff; }
-.change-words { position: absolute; color: #1d1d1f; white-space: pre-line; overflow-wrap: break-word; }
-.change-run { background: #fff; box-decoration-break: clone; -webkit-box-decoration-break: clone; box-shadow: 0 0 0 2px #fff; }
-.change-words :is(ins, del) { border-radius: 2px; text-decoration: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.change-words .change-added { background: #c9efd7; color: #0f5a2f; }
-.change-words .change-changed { background: #fde3b5; color: #6b4300; }
-.change-words .change-removed { background: #fbd5d5; color: #8a1f1f; text-decoration: line-through; text-decoration-color: rgba(138, 31, 31, 0.7); }
+.change-mark.removed { background: none; box-shadow: inset 0 -2px 0 rgba(214, 48, 49, 0.85); }
+.change-mark.changed { background: none; box-shadow: inset 0 -2px 0 rgba(230, 150, 20, 0.9); }
+.change-words .change-after { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--change-add) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* --- The review in the margins (see margin-review.js) ----------------------------------- */
 .margin-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
@@ -837,9 +876,9 @@ body.chat-window-body { display: flex; background: var(--bg); }
 /* An item open in a panel floating over the window (see showOpened in margin-review.js), moved by its
    top: its kind and title along the top, what it says scrolling, its comment and decision along the
    bottom. */
-.margin-opened { position: fixed; z-index: 35; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 620px); border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 16px 40px rgb(0 0 0 / 0.22); overflow: hidden; }
+.margin-opened { position: fixed; z-index: 35; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 620px); border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 16px 40px rgb(0 0 0 / 0.22); overflow: visible; } /* not clipped, so its resize grips and their lines sit across its border */
 .margin-opened[hidden] { display: none; }
-.margin-opened-head { display: grid; gap: 2px; padding: 10px 12px 10px; border-bottom: 1px solid var(--border); border-top: 3px solid var(--item-color); cursor: grab; }
+.margin-opened-head { display: grid; gap: 2px; padding: 10px 12px 10px; border-bottom: 1px solid var(--border); border-top: 3px solid var(--item-color); border-radius: 11px 11px 0 0; cursor: grab; }
 .margin-opened.moving, .margin-opened.moving .margin-opened-head { cursor: grabbing; user-select: none; }
 /* The card open in the floating panel: its tab beside the page hides while it's open. */
 .margin-slot.opened { visibility: hidden; }
@@ -848,13 +887,90 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .margin-opened-top .margin-status { color: var(--muted); font-size: 12px; }
 .margin-opened-title { font-size: 15px; font-weight: 600; line-height: 1.35; user-select: text; }
 .margin-opened-body { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+/* Its scrollbar's thumb square-ended (the user's choice, 2026-12-08). */
+.margin-opened-body::-webkit-scrollbar-thumb { border-radius: 0; }
 .margin-opened-body .margin-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; user-select: text; }
 .margin-opened-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .margin-opened-foot > .decision-buttons, .margin-opened-foot > .decision-card { flex: 1; margin: 0; }
+/* A comment's or a finding's own conversation with the AI (margin-review.js's threadBlock): what
+   the user and the AI said, the AI at work, and a box to write to it. */
+.item-thread { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.item-thread-message { margin: 0; padding: 6px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.item-thread-message.by-user { align-self: flex-end; max-width: 85%; background: var(--accent); color: #fff; }
+.item-thread-message.by-ai { align-self: flex-start; max-width: 92%; background: var(--subtle-bg); color: var(--text); }
+/* Under an earlier version's comment's chat: where it was asked, and how to carry it on. */
+.item-thread-note { margin: 0; color: var(--muted); font-size: 12px; }
+/* In a question about the whole document: the goals earlier drafts were reviewed for, to ask again. */
+.earlier-goals { display: grid; gap: 4px; }
+.earlier-goals[hidden] { display: none; }
+.earlier-goals-head { margin: 4px 0 0; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.earlier-goal { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.earlier-goal:hover { border-color: var(--border-strong); background: var(--subtle-bg); }
+.earlier-goal-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.earlier-goal-from { flex: none; color: var(--muted); font-size: 11px; }
+.item-thread-working { display: flex; align-items: baseline; gap: 6px; margin: 0; color: var(--muted); font-size: 12px; }
+/* A change raised from a highlight: on the highlight's chat, a line to it on the preview; on the
+   change's card, a line back to the highlight on its draft. */
+.item-thread-raised { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; }
+.item-thread-raised .secondary-button { flex: none; }
+.finding-from-highlight { display: block; width: 100%; margin: 0 0 8px; padding: 5px 8px; border: 0; border-radius: 6px; background: var(--subtle-bg); color: var(--muted); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+.finding-from-highlight:hover { color: var(--text); }
+.item-thread-working::before { flex: none; align-self: center; }
+.item-thread-step { min-width: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.item-thread-steps { flex: none; margin-left: auto; color: var(--muted); font-size: 11px; }
+.item-thread-working::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: item-thread-breathe 1.6s ease-in-out infinite; }
+@keyframes item-thread-breathe { 50% { opacity: 0.3; } }
+.item-thread-input { width: 100%; box-sizing: border-box; resize: none; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
+.item-thread-input:focus { outline: none; border-color: var(--accent); }
+.item-thread-input:disabled { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .item-thread-working::before { animation: none; } }
+
 .margin-opened-foot > .decision-comment { flex: 1 0 100%; box-sizing: border-box; max-height: 30vh; margin: 0; }
 .margin-slot.hovered { z-index: 5; }
 .margin-slot.open { z-index: 6; }
 .margin-slot.filtered-out { opacity: 0.35; }
+/* A deck of several: one card listing them (deckList in margin-review.js), a row each with its own
+   colour down the card's side beside it, the side next to the page, as a single card's is. */
+.margin-tab.margin-list { display: grid; grid-template-rows: none; height: auto; padding: 0; cursor: default; }
+.margin-r .margin-tab.margin-list { border-left: 0; }
+.margin-l .margin-tab.margin-list { border-right: 0; }
+.margin-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 16px 20px; align-content: center; column-gap: 8px; height: 48px; min-width: 0; padding: 0 22px 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+/* Each row's colour is its own border, as a single card's is the card's, so the first and last
+   rows' wrap the card's corners as a single card's does (the user's choice, 2026-12-08). */
+.margin-l .margin-row { border-right: 4px solid var(--item-color); padding-right: 18px; }
+.margin-r .margin-row { border-left: 4px solid var(--item-color); }
+.margin-row:first-child { border-radius: 8px 8px 0 0; }
+.margin-row:last-child { border-radius: 0 0 8px 8px; }
+.margin-row:hover { background: var(--subtle-bg); }
+/* A single card lights the same way when pointed at (the user's choice, 2026-12-08); a decided
+   one, already that shade, a step darker. */
+.margin-tab:not(.margin-list):hover { background: var(--subtle-bg); }
+.decided .margin-tab:not(.margin-list):hover { background: color-mix(in srgb, var(--text) 9%, var(--bg)); }
+.earlier .margin-tab:hover { background: var(--subtle-bg); }
+.margin-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.margin-row.open { background: color-mix(in srgb, var(--item-color) 14%, var(--bg)); }
+/* Two lines (the user's choice, 2026-12-08: one cut most titles short), as a single card: its kind,
+   with ✓ at its end once decided, then its title across the row. */
+.margin-row .margin-kind { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; }
+.margin-row .margin-done { grid-column: 2; grid-row: 1; line-height: 16px; }
+.margin-row .margin-title { grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 20px; }
+.margin-row.decided .margin-title { color: var(--muted); }
+.margin-row.archived { opacity: 0.5; }
+.margin-row .margin-thread-dot { top: 50%; right: 9px; margin-top: -4px; }
+.margin-row .margin-thread-dot.working { right: 6px; margin-top: -7px; }
+/* A card's state, at the end of its first line (statePill in margin-review.js). */
+.margin-state { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-left: auto; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.margin-state.busy, .margin-state.queued, .margin-state.unread { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); }
+.margin-state.done { background: color-mix(in srgb, #28af55 16%, var(--bg)); color: light-dark(#1f8a43, #5fd38a); }
+.margin-spinner { width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; animation: margin-thread-spin 0.8s linear infinite; }
+.margin-state.queued .margin-spinner { animation-duration: 2s; }
+.margin-row .margin-state { grid-column: 2; grid-row: 1; align-self: center; }
+.margin-row .margin-thread-dot.queued { right: 5px; margin-top: -8px; }
+/* The open card's place in its deck, to step through the others: ‹ 2 of 3 ›. */
+.margin-stepper { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.margin-step-at { padding: 0 2px; white-space: nowrap; }
+.margin-step { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.margin-step:hover { background: var(--subtle-bg); color: var(--text); }
 .margin-tab, .margin-card { box-sizing: border-box; background: var(--item-background); }
 .margin-tab, .margin-card { border-radius: 8px; }
 .margin-r .margin-tab, .margin-r .margin-card { border-left: 4px solid var(--item-color); }
@@ -1025,13 +1141,10 @@ body.chat-window-body { display: flex; background: var(--bg); }
 /* Under a title, its buttons sit at the bar's bottom, beside its last line, not centred. */
 .review-bar:has(.review-bar-title:not([hidden])) { align-items: flex-end; }
 .review-bar-end:empty { display: none; }
-/* An AI working on what's showing: a dot breathing before the sentence that says so. */
-.review-bar.ai-at-work .review-bar-text::before {
-  content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 1px; border-radius: 50%;
-  background: var(--accent); vertical-align: middle; animation: at-work 1.4s ease-in-out infinite;
-}
-@keyframes at-work { 50% { opacity: 0.3; transform: scale(0.75); } }
-.ask-ai-button { display: inline-flex; align-items: center; gap: 6px; }
+/* An AI working on what's showing: the thread cards' spinner before the sentence that says so, and
+   at the bar's right a countdown to the next check of whether it still is. */
+.at-work-spinner { display: inline-block; margin: 0 7px 1px 1px; color: var(--accent); vertical-align: middle; }
+.review-bar-check { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .copy-prompt { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; } /* at the bar's right end */
 /* Document | List, a two-part switch. The two parts are the same width, and the white thumb
    behind them slides to the chosen one. */
@@ -1075,7 +1188,7 @@ body.chat-window-body { display: flex; background: var(--bg); }
   font-weight: 600;
   cursor: pointer;
 }
-.comment-draft-mark { position: absolute; background: rgba(15, 160, 175, 0.32); mix-blend-mode: multiply; pointer-events: none; border-radius: 2px; }
+.comment-draft-mark { position: absolute; background: rgba(47, 111, 222, 0.26); mix-blend-mode: multiply; pointer-events: none; border-radius: 2px; }
 .comment-composer {
   position: absolute;
   z-index: 4;
@@ -1083,12 +1196,12 @@ body.chat-window-body { display: flex; background: var(--bg); }
   gap: 8px;
   box-sizing: border-box;
   padding: 10px 12px 12px;
-  border-left: 4px solid #0f7c8a;
+  border-left: 4px solid #2f6fde;
   border-radius: 8px;
-  background: light-dark(#e8f6f7, #16302f);
+  background: light-dark(#eaf1fd, #18243a);
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
 }
-.comment-composer .margin-kind { margin: 0; color: light-dark(#0f7c8a, #5fc9d4); }
+.comment-composer .margin-kind { margin: 0; color: light-dark(#2f6fde, #7aa6f2); }
 .comment-composer textarea, .comment-edit {
   box-sizing: border-box;
   width: 100%;
@@ -1114,19 +1227,39 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .comparing .compare { display: block; }
 .comparing .document:not(.dragging) { visibility: hidden; }
 body:has(.document.dragging) .compare { visibility: hidden; }
+/* Below the toolbar, whose buttons float over the top of the view (the user's choice, 2026-12-08). */
+body.has-document .compare { padding-top: var(--top-bar-height); }
+/* At the bottom, over the bar (the user's choice, 2026-12-08: at the top it sat under the toolbar's
+   buttons), the pages scrolling under it. */
 .compare-head {
   position: sticky;
-  top: 0;
+  bottom: 0;
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   min-height: 44px;
-  padding: 6px 24px;
-  background: var(--document-bg);
+  padding: 6px 24px 12px;
+  /* No bar: each draft's name and the changes' controls float over the pages (the user's choice,
+     2026-12-08), as the toolbar's buttons do. */
+  background: transparent;
+  pointer-events: none;
   font-size: 13px;
 }
+.compare-head > * { pointer-events: auto; justify-self: center; }
+.compare-title, .compare-nav {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--document-bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+.compare-nav { padding: 2px; }
+.compare-step { justify-content: center; width: 28px; padding: 0; font-size: 16px; }
+.compare-step:disabled { color: var(--faint); background: transparent; cursor: default; }
 .compare-title { font-weight: 600; text-align: center; }
 .compare-title::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
 .compare-title.removed::before { background: #e23c3c; }
@@ -1200,3 +1333,171 @@ body:has(.document.dragging) .compare { visibility: hidden; }
 
 .server-off #server-retry { margin-top: 8px; }
 
+
+/* A long press on a page (app-shell.js): a ring growing round the pointer while it's held, as in
+   SmartSpec and SmartPrep (@smartdesktop/ui's long-press.js). */
+.long-press-ring { position: fixed; z-index: 80; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid var(--comment, var(--accent)); border-radius: 50%; pointer-events: none; animation: long-press 0.38s ease-out forwards; }
+@keyframes long-press { from { transform: scale(0.3); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
+
+/* An item as its conversation (margin-review.js, with SmartDesktop): the panel an inline chat, a
+   finding its AI's opening message with its choices in it, the box to write in at its foot; and the
+   card it's minimised to, with a dot while its AI works and another when it's replied unread. */
+.margin-opened.chat .margin-opened-body { display: flex; flex-direction: column; gap: 8px; }
+.margin-opened.chat .margin-opened-body > .margin-card:not(.finding-message) { padding: 0; }
+.margin-opened.chat .item-thread { margin-top: 0; padding-top: 0; border-top: 0; }
+.finding-message.margin-card { align-self: stretch; max-width: none; padding: 10px 12px; border-radius: 12px; background: var(--subtle-bg); }
+.margin-opened.chat .margin-opened-foot { padding: 8px 12px 12px; }
+.margin-opened.chat .margin-opened-foot > .item-thread-input { flex: 1 0 100%; }
+.margin-thread-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; }
+/* At work: a ring going round. Waiting its turn: its place in the line, in a ring going round more
+   slowly and fainter (the user's choice, 2026-12-08). */
+.margin-thread-dot.working, .margin-thread-dot.queued { width: 14px; height: 14px; top: 5px; right: 5px; }
+.margin-thread-dot.working { border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); box-sizing: border-box; animation: margin-thread-spin 0.8s linear infinite; }
+.margin-thread-dot.queued { display: grid; place-items: center; width: 16px; height: 16px; top: 4px; right: 4px; color: var(--accent); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.margin-thread-dot.queued::before { content: ''; position: absolute; inset: 0; border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 50%; animation: margin-thread-spin 3s linear infinite; }
+@keyframes margin-thread-spin { to { rotate: 360deg; } }
+.margin-thread-dot.unread { background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+.margin-tab { position: relative; }
+@media (prefers-reduced-motion: reduce) { .margin-thread-dot.working, .margin-thread-dot.queued::before { animation-duration: 3s; } }
+
+/* The inline chat, refined (the user's choices, 2026-12-02): no taller than it needs, at most 460px;
+   no line over the box to write in, what scrolls fading out as it goes under it; the box a rounded
+   field with its send button inside; an earlier suggestion kept as it was, faded and marked
+   replaced; a message waiting to go, faded. */
+.margin-opened.chat { max-height: min(60vh, 460px); }
+.margin-opened.chat .margin-opened-body { padding-bottom: 18px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
+.margin-opened.chat .margin-opened-foot { border-top: 0; padding: 0 10px 10px; }
+.item-thread-compose { flex: 1 0 100%; display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--subtle-bg); }
+.item-thread-compose:focus-within { border-color: var(--accent); }
+.item-thread-compose .item-thread-input { flex: 1; min-width: 0; padding: 5px 0; border: 0; border-radius: 0; background: transparent; line-height: 18px; max-height: 104px; overflow-y: auto; }
+.item-thread-compose .item-thread-input:focus { border: 0; }
+.item-thread-send { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
+.item-thread-send:disabled { background: var(--border); color: var(--muted); cursor: default; }
+.finding-message.replaced { opacity: 0.6; }
+.finding-replaced { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-style: italic; }
+.item-thread-message.waiting { opacity: 0.55; }
+/* The AI's answers are written inline, as the chat's are, not in bubbles (the user's choice,
+   2026-12-02): only what's to decide (a finding's offer) is a card, and the user's own messages
+   bubbles. */
+.item-thread-message.by-ai:not(.finding-message) { align-self: stretch; max-width: none; padding: 0; border-radius: 0; background: none; font-size: 13px; line-height: 1.5; }
+/* An archived finding or comment, shown again by Show Archived (margin-review.js's cardMenu). */
+.margin-tab.archived { opacity: 0.5; border-style: dashed; }
+
+/* A suggested change, read in its card (margin-review.js's changeWords): the switch over the
+   wording, coloured text rather than highlighting. */
+.change-block { display: grid; gap: 8px; }
+.change-text { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); line-height: 1.5; white-space: pre-line; user-select: text; }
+.change-text :is(ins, del) { text-decoration: none; }
+.change-text .change-added { color: light-dark(#16803c, #5fd38a); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.change-text .change-after { color: inherit; }
+.change-text .change-removed { color: light-dark(#c0262d, #ff8a8a); text-decoration: line-through; }
+
+/* The pages beside an item's open chat (margin-review.js's makeRoom): slid along, their edge
+   handles hidden meanwhile, as they'd be out of place. */
+.pages-wrap.making-room { transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.document.room-made ~ .page-resizer { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .pages-wrap.making-room { transition: none; } }
+/* The switch as wide as its buttons, centred over the wording (not stretched across the card). */
+.change-block > .change-switch { justify-self: center; width: max-content; }
+/* A system line at the top of a chat: what a new question is about (margin-review.js's askBody). */
+.item-thread-system { margin: 0; padding: 8px 10px; border-left: 3px solid var(--item-color, var(--accent)); border-radius: 4px; background: var(--subtle-bg); color: var(--muted); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+/* An AI's answer in an item's chat, from Markdown (markdown.js): its blocks spaced as the chat's. */
+.item-thread-message.markdown { white-space: normal; }
+.item-thread-message.markdown > :first-child { margin-top: 0; }
+.item-thread-message.markdown > :last-child { margin-bottom: 0; }
+.item-thread-message.markdown :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 8px; }
+.item-thread-message.markdown :is(ul, ol) { padding-left: 20px; }
+.item-thread-message.markdown li + li { margin-top: 2px; }
+.item-thread-message.markdown :is(h1, h2, h3, h4) { margin: 10px 0 6px; font-size: 13px; font-weight: 600; }
+.item-thread-message.markdown code { padding: 1px 4px; border-radius: 4px; background: var(--subtle-bg); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.item-thread-message.markdown pre { padding: 8px 10px; border-radius: 8px; background: var(--subtle-bg); overflow-x: auto; }
+.item-thread-message.markdown pre code { padding: 0; background: none; }
+.item-thread-message.markdown blockquote { padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.item-thread-message.markdown a { color: var(--accent); }
+.item-thread-message.markdown table { border-collapse: collapse; font-size: 12px; }
+.item-thread-message.markdown :is(th, td) { padding: 4px 8px; border: 1px solid var(--border); text-align: left; }
+.margin-thread-dot.decide { background: #e0a100; box-shadow: 0 0 0 2px var(--bg); }
+/* The chat panel (margin-review.js): resizable from its edges and corners, as a window is; sized,
+   it keeps that size, its conversation filling it. */
+.margin-opened.sized { max-height: none; }
+.margin-opened.chat.sized { max-height: none; }
+.margin-opened.resizing { user-select: none; }
+/* The chat panel's resize grips (margin-review.js's addResizers), each centred on the panel's border
+   (positions are from its padding box, inside the 1px border: the border's middle is at -0.5px),
+   reaching 5px either side of it, the corners 22px squares over the rounded corner. */
+.panel-grip { position: absolute; z-index: 2; }
+.panel-grip-n, .panel-grip-s { left: 12px; right: 12px; height: 11px; cursor: ns-resize; }
+.panel-grip-n { top: -6px; }
+.panel-grip-s { bottom: -6px; }
+.panel-grip-e, .panel-grip-w { top: 12px; bottom: 12px; width: 11px; cursor: ew-resize; }
+.panel-grip-e { right: -6px; }
+.panel-grip-w { left: -6px; }
+.panel-grip-ne, .panel-grip-nw, .panel-grip-se, .panel-grip-sw { width: 22px; height: 22px; }
+.panel-grip-ne { top: -8px; right: -8px; cursor: nesw-resize; }
+.panel-grip-sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.panel-grip-nw { top: -8px; left: -8px; cursor: nwse-resize; }
+.panel-grip-se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+/* Pointed at a moment (the user's choice, 2026-12-02: not at once, as the pointer passes over), an
+   edge shows a blue line along it and a corner a blue bracket round it, 3px with a glow, as the
+   family's drop lines are; at once while dragged. Each lies on the border, centred on it. */
+.panel-grip::after { content: ''; position: absolute; opacity: 0; pointer-events: none; transition: opacity 0.12s; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.panel-grip:hover::after { opacity: 1; transition: opacity 0.15s 0.35s; }
+.panel-grip.active::after { opacity: 1; transition: none; }
+/* An edge lights its two corners with it, as one side of the panel (the user's choice, 2026-12-08);
+   a corner lights only itself. */
+.margin-opened:has(> .panel-grip-n:hover) :is(.panel-grip-nw, .panel-grip-ne)::after,
+.margin-opened:has(> .panel-grip-s:hover) :is(.panel-grip-sw, .panel-grip-se)::after,
+.margin-opened:has(> .panel-grip-e:hover) :is(.panel-grip-ne, .panel-grip-se)::after,
+.margin-opened:has(> .panel-grip-w:hover) :is(.panel-grip-nw, .panel-grip-sw)::after { opacity: 1; transition: opacity 0.15s 0.35s; }
+.margin-opened:has(> .panel-grip-n.active) :is(.panel-grip-nw, .panel-grip-ne)::after,
+.margin-opened:has(> .panel-grip-s.active) :is(.panel-grip-sw, .panel-grip-se)::after,
+.margin-opened:has(> .panel-grip-e.active) :is(.panel-grip-ne, .panel-grip-se)::after,
+.margin-opened:has(> .panel-grip-w.active) :is(.panel-grip-nw, .panel-grip-sw)::after { opacity: 1; transition: none; }
+.panel-grip-n::after, .panel-grip-s::after { left: -2px; right: -2px; height: 3px; border-radius: 2px; background: var(--accent); }
+.panel-grip-n::after { top: 4px; }
+.panel-grip-s::after { bottom: 4px; }
+.panel-grip-e::after, .panel-grip-w::after { top: -2px; bottom: -2px; width: 3px; border-radius: 2px; background: var(--accent); }
+.panel-grip-e::after { right: 4px; }
+.panel-grip-w::after { left: 4px; }
+.panel-grip-ne::after, .panel-grip-nw::after, .panel-grip-se::after, .panel-grip-sw::after { width: 22px; height: 22px; border: 0 solid var(--accent); box-sizing: border-box; }
+.panel-grip-nw::after { top: 6px; left: 6px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 13px; }
+.panel-grip-ne::after { top: 6px; right: 6px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 13px; }
+.panel-grip-sw::after { bottom: 6px; left: 6px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 13px; }
+.panel-grip-se::after { bottom: 6px; right: 6px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 13px; }
+/* An offer in a chat: what the AI says as its message, then a card of only the choices, headed by
+   its kind and, once decided, what was decided. */
+.offer-group { display: flex; flex-direction: column; gap: 8px; }
+.offer-card.margin-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle-bg); display: grid; gap: 8px; }
+.margin-opened-body .offer-card.margin-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle-bg); }
+.offer-head { display: flex; align-items: baseline; gap: 8px; }
+.offer-head .margin-kind { flex: 1; color: var(--item-kind-color, var(--item-color)); }
+.offer-head .margin-status { color: var(--muted); font-size: 12px; }
+.offer-card.replaced, .replaced-text { opacity: 0.6; }
+.offer-card .decision { margin: 0; }
+/* A card in a chat with a title saying what it's for: what a question is about (margin-review.js's
+   quoteCard while it's written, referenceCard once sent). */
+.ref-card { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle-bg); overflow: hidden; }
+.ref-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); line-height: 16px; }
+.ref-card-title { color: var(--item-color, var(--accent)); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.ref-card-hint { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.ref-card .quote-card { border-radius: 0; background: transparent; }
+.ref-card-quote { margin: 0; padding: 10px 12px; color: var(--text); font-size: 12.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.ref-card.folds .ref-card-quote { cursor: pointer; }
+.ref-card.open .ref-card-quote { display: block; }
+/* A new question's quote card (margin-review.js's quoteCard): the page's text, faded, the words
+   asked about strong, with a handle at each end to drag. */
+.quote-card { position: relative; max-height: 168px; overflow-y: auto; padding: 14px 14px; border-radius: 8px; background: var(--subtle-bg); color: color-mix(in srgb, var(--text) 38%, transparent); font-size: 12.5px; line-height: 1.6; user-select: none; -webkit-user-select: none; overscroll-behavior: contain; }
+.quote-card.dragging { cursor: grabbing; }
+.quote-word { white-space: nowrap; } /* its handle wraps with it */
+.quote-chosen { color: var(--text); background: color-mix(in srgb, var(--item-color, var(--accent)) 22%, transparent); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.quote-handle { position: relative; display: inline-block; width: 0; height: 1.2em; vertical-align: -0.2em; }
+.quote-handle::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--item-color, var(--accent)); }
+.quote-handle::after { content: ''; position: absolute; left: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--item-color, var(--accent)); box-shadow: 0 0 0 2px var(--bg); }
+.quote-handle.start::after { top: -8px; }
+.quote-handle.end::after { bottom: -8px; }
+/* Taken hold of by its knob, with a ring of room round it wider than what's drawn. */
+.quote-handle { cursor: grab; touch-action: none; }
+.quote-handle::after { border: 5px solid transparent; background-clip: padding-box; left: -10px; width: 10px; height: 10px; box-sizing: content-box; box-shadow: none; }
+.quote-handle.start::after { top: -13px; }
+.quote-handle.end::after { bottom: -13px; }
+.quote-handle::before { pointer-events: none; }

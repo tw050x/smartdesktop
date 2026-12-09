@@ -119,7 +119,14 @@ export const APP_MARKUP = `
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
   </div>
+  <!-- Buttons that belong beside the drafts menu, left-aligned after it (Switch to draft preview: the
+       user's choice, 2026-12-09); placed by app-shell.js's placeDraftNav. -->
+  <div class="toolbar-beside" id="toolbar-beside"></div>
   <div class="top-bar-end">
+    <!-- What can be done about the view showing (Ask your AI, Compare, Discard, Accept…), right-aligned
+         on the drafts' row (the user's choice, 2026-12-08: they were in the bar under the pages; put
+         here by margin-review.js's renderBar). -->
+    <div class="toolbar-actions" id="toolbar-actions"></div>
     <!-- Document | List, for a highlights review (see app-shell.js). -->
     <div class="view-switch" id="view-switch" role="group" aria-label="View" hidden>
       <button type="button" data-view="document">Document</button>

@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildServer } from './mcp-tools.js';
+import { callerSession } from '@smartdesktop/ui/main/thread-session.js';
 
 // Fixed, so AI apps always know where to find it. A development copy uses another, so it can run
 // beside the installed app, and tests another again (SMARTAD_PORT; ignored in packaged builds).
@@ -41,7 +42,7 @@ export async function startMcpServer(ai, userData) {
     if (!req.url?.startsWith('/mcp')) return deny(404, 'Not found.');
     if (req.method !== 'POST') return deny(405, 'Only POST is supported.');
     // SmartDesktop's chat also names the window its AI works in, and says when each of its messages starts.
-    const caller = { session: req.headers['x-smartad-session'], client: req.headers['x-smartad-client'], startedApp: req.headers['x-smartad-started-app'] === '1', window: req.headers['x-smartad-window'] || null, turn: req.headers['x-smartad-turn'] === '1' };
+    const caller = { ...callerSession(req.headers['x-smartad-session']), client: req.headers['x-smartad-client'], startedApp: req.headers['x-smartad-started-app'] === '1', window: req.headers['x-smartad-window'] || null, turn: req.headers['x-smartad-turn'] === '1' };
     // From the launcher, about the session itself.
     if (req.url.startsWith('/mcp/alive') || req.url.startsWith('/mcp/end')) {
       req.resume();

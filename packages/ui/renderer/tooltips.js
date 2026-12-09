@@ -18,9 +18,13 @@ const GAP = 6;
 
 //
 // `root`: where it listens (the page, or a home module's shadow root in SmartDesktop's Home);
-// `layer`: where the card goes (in the shadow root too, so the app's own styles draw it). `stop()`
+// `layer`: where the card goes (in the shadow root too, so the app's own styles draw it); `own`:
+// false for a page showing none of its own (SmartDoc's, the user's choice, 2026-12-08), its titles
+// still taken off so the browser's never show, and the top bar's still drawn (`showAt`); there an
+// element marked `data-tip-always` still has its own (an icon with no words, such as home's New
+// buttons: the user's choice, 2026-12-09). `stop()`
 // lets go of what it set up.
-export function installTooltips(root = document, { present = null, layer = document.body } = {}) {
+export function installTooltips(root = document, { present = null, layer = document.body, own = true } = {}) {
   const tip = document.createElement('div');
   tip.className = 'tooltip';
   tip.setAttribute('role', 'tooltip');
@@ -45,6 +49,7 @@ export function installTooltips(root = document, { present = null, layer = docum
         if (text) el.dataset.tip = text;
         else delete el.dataset.tip;
       }
+      if (!own && !el.hasAttribute('data-tip-always')) continue;
       if (el.dataset.tip) return { el, text: el.dataset.tip, side: el.dataset.tipSide };
       // A button with no words of its own is named by its label.
       if (el.matches('button, [role="button"]')) {

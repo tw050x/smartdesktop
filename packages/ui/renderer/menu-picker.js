@@ -1,7 +1,8 @@
 // A choice of one from a few, as a button naming the one chosen and a small menu of them all (the
 // family's own, the sort's on home's columns; not the system's select: the user's choice,
 // 2026-11-26). Used by home's columns for their sort, and by the first column's type
-// (home-type.js). `options`: [{ id, label, title? }]; `value`: the id chosen; `onChoose(id)`; `icon`:
+// (home-type.js). `options`: [{ id, label, title?, detail? }], `detail` shown as a pill at the
+// item's end (home's types name their app so: the user's choice, 2026-12-09, over a tooltip); `value`: the id chosen; `onChoose(id)`; `icon`:
 // an SVG after the label; `align`: the menu's edge under the button ('left' or 'right');
 // `ariaLabel(label)`: the button's name. Gives { el, set(value), setOptions(options, value) }.
 import { arrowKeysIn } from './menu-keys.js';
@@ -20,6 +21,10 @@ const STYLE = `
 .menu-picker-menu button { padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 400; letter-spacing: normal; text-transform: none; text-align: left; white-space: nowrap; cursor: pointer; }
 .menu-picker-menu button:hover, .menu-picker-menu button:focus-visible { background: var(--subtle-bg); outline: none; }
 .menu-picker-menu button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 10%, var(--bg)); color: var(--accent); font-weight: 600; }
+.menu-picker-menu button.has-detail { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.menu-picker-detail { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--subtle-bg); color: var(--muted); font-size: 10.5px; font-weight: 500; line-height: 16px; }
+.menu-picker-menu button:hover .menu-picker-detail { background: var(--bg); }
+.menu-picker-menu button[aria-checked="true"] .menu-picker-detail { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); }
 `;
 const addStyle = () => shareStyle(STYLE);
 
@@ -51,6 +56,13 @@ export function createMenuPicker({ options, value, onChoose = () => {}, icon = '
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
       item.textContent = option.label;
+      if (option.detail) {
+        item.classList.add('has-detail');
+        const pill = document.createElement('span');
+        pill.className = 'menu-picker-detail';
+        pill.textContent = option.detail;
+        item.append(pill);
+      }
       if (option.title) {
         item.title = option.title;
         item.dataset.tipSide = 'right';

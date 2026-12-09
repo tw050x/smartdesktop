@@ -946,7 +946,7 @@ export function createDirector({ api }) {
           { say: REDRAFT_SAYS[1] },
         ]),
         wait(400),
-        ...click(() => button('.review-bar', 'Accept as Draft 1')),
+        ...click(() => button('.toolbar-actions', 'Accept as Draft 1')),
         note(OPENED_DRAFT_1),
         wait(1200),
       ],
@@ -1161,7 +1161,7 @@ export function createDirector({ api }) {
       async build(id) {
         await onDocument(0, 'improve', { decided: 4, reviews: { improve: ALL_FINDINGS }, made: 0 }, id);
         await api.showPreview(1);
-        (await waitFor(() => button('.review-bar', 'Compare with Original'), id)).click();
+        (await waitFor(() => button('.toolbar-actions', 'Compare with Original'), id)).click();
         await waitFor(() => document.querySelector('.compare-mark'), id, 15000);
       },
       focus: () => WINDOW,

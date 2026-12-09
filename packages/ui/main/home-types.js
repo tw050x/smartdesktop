@@ -16,13 +16,16 @@ export const HOME_TYPES = [
   { app: 'smartspec', name: 'SmartSpec', type: 'Domains' },
   { app: 'smartplan', name: 'SmartPlan', type: 'Boards' },
   { app: 'smartprep', name: 'SmartPrep', type: 'Topics' },
-  { app: 'smartad', name: 'SmartAd', type: 'Ads' },
-  { app: 'smartstudio', name: 'SmartStudio', type: 'Projects', accepts: [{ label: 'Audio, video and pictures', mime: ['audio/*', 'video/*', 'image/*'] }] },
+  // `hidden`: not offered for now (the user's choice, 2026-12-09: Ads and Projects), even installed
+  // or running, nor given dropped files.
+  { app: 'smartad', name: 'SmartAd', type: 'Ads', hidden: true },
+  { app: 'smartstudio', name: 'SmartStudio', type: 'Projects', hidden: true, accepts: [{ label: 'Audio, video and pictures', mime: ['audio/*', 'video/*', 'image/*'] }] },
 ];
 
 const bundleOf = (id) => `com.tw050x.${id}`;
 const installedAt = (name, dirs) => dirs.some((dir) => fs.existsSync(path.join(dir, `${name}.app`)));
 // A development app's folder in this repository (packages/ui is beside apps/).
+export const isHidden = (id) => Boolean(HOME_TYPES.find((one) => one.app === id)?.hidden);
 export const devAppDir = (id) => fileURLToPath(new URL(`../../../apps/${id}/packages/app/`, import.meta.url));
 const inRepo = (id) => fs.existsSync(path.join(devAppDir(id), 'package.json'));
 const APP_DIRS = () => [process.env.SMARTDESKTOP_INSTALL_DIR, '/Applications', path.join(os.homedir(), 'Applications')].filter(Boolean);
@@ -32,7 +35,7 @@ const APP_DIRS = () => [process.env.SMARTDESKTOP_INSTALL_DIR, '/Applications', p
 export function homeTypes({ packaged, running = [], current, dirs = APP_DIRS() }) {
   const serving = new Set(running.filter((entry) => entry.serving).map((entry) => entry.app));
   return HOME_TYPES
-    .filter((one) => one.app === current || serving.has(one.app) || (packaged ? installedAt(one.name, dirs) : inRepo(one.app)))
+    .filter((one) => one.app === current || (!one.hidden && serving.has(one.app)) || (!one.hidden && (packaged ? installedAt(one.name, dirs) : inRepo(one.app))))
     .map((one) => ({ ...one, current: one.app === current }));
 }
 

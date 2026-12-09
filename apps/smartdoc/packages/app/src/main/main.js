@@ -13,6 +13,7 @@ import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
 import { createDesktop } from './desktop.js';
 import { iconFor } from '@smartdesktop/ui/main/icons.js';
 import { createItemIcons } from './item-icons.js';
+import { createThreadReads } from './thread-reads.js';
 import { firstTodo, todoOf } from './home-review-state.js';
 import { readPdfText } from './pdf-text.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
@@ -24,7 +25,7 @@ import { buildMenu } from './menu.js';
 import { createUpdates } from './updates.js';
 import { WaitRefused, createWaits } from './waits.js';
 import { createShared, createWorkspace } from './workspace.js';
-import { acceptWarning } from './comments.js';
+import { openConversations } from './comments.js';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const SWEEP_MS = 15 * 1000;
@@ -72,11 +73,14 @@ function moveLegacyUserData() {
 // One copy of the app runs at a time (per data folder). Every AI app connects to it, and opening
 // it again just brings its window forward.
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// A tab in SmartDesktop's window has no window of its own here: opened again then, the app does
+// as when it's activated (its tabs brought forward there, or a window of its own).
 app.on('second-instance', () => {
   if (!app.isReady()) return;
-  if (!lastFocused) return createWindow();
-  if (lastFocused.win.isMinimized()) lastFocused.win.restore();
-  lastFocused.win.focus();
+  const own = lastFocused?.win;
+  if (!own || own.isDestroyed()) return app.emit('activate');
+  if (own.isMinimized()) own.restore();
+  own.focus();
 });
 
 // Each window has its own workspace, kept in a context with it. Whatever a window asks for, and
@@ -263,12 +267,6 @@ const newTabBeside = (ctx) => createTab(ctx?.host?.guest ? null : ctx?.host ?? n
 
 // Something gone wrong, said over the tab it's about (or the window showing it, for a guest tab).
 const warn = (message, detail) => messageBox(current(), { type: 'warning', message, detail, buttons: ['OK'] });
-// A right-click menu of SmartDoc's own (`template`: { label, enabled, click } and { type:
-// 'separator' }), over the tab's window (a guest tab's too): the item chosen does its click.
-async function chooseFrom(template) {
-  const chosen = await popupMenu(current(), template.map((item, i) => (item.type === 'separator' ? { separator: true } : { id: i, label: item.label, enabled: item.enabled !== false })));
-  if (chosen !== null && chosen !== undefined) await template[chosen]?.click?.();
-}
 // Asking whether to open a file the AI asked for (it was a window of SmartDoc's own,
 // confirm-replace.js; the family's sheet now): 'replace' or 'cancel'.
 const replaceQuestion = ({ current: open, next, source }) => ({
@@ -301,7 +299,7 @@ function setupTab(ctx, { workspace: given = null } = {}) {
   ctx.workspace.events.on('tool', inTab((tool) => !(ctx.home && ctx.workspace.document) && send('tool', tool)));
   ctx.workspace.events.on('review', inTab((review) => {
     if (ctx.home && ctx.workspace.document) return;
-    send('review', review);
+    send('review', ctx.workspace.shown(review));
     updateMenu();
   }));
 }
@@ -370,6 +368,7 @@ async function openIn(tab, open) {
 }
 
 // Each document's icon, set by the user or the AI (see item-icons.js), on its tab and on home.
+const threadReads = createThreadReads(app.getPath('userData'));
 const itemIcons = createItemIcons(app.getPath('userData'), {
   onChange: () => {
     sendAllTabs();
@@ -461,7 +460,7 @@ async function sendDraft() {
   if (ctx.draftTicket !== ticket) return;
   noteWhatShows(ctx, view);
   // The draft's review comes with it, so the window never shows a draft with another draft's review.
-  send(view ? 'draft-opened' : 'document-closed', view && { ...view, review: workspace.review, tool: workspace.tool });
+  send(view ? 'draft-opened' : 'document-closed', view && { ...view, review: workspace.shown(), tool: workspace.tool });
   // Back on the home screen, its cards show where each document now stands.
   if (!view) send('recent-documents', await recentForWindow());
   if (current()?.host?.active === current()) win()?.setRepresentedFilename?.(view ? workspace.currentDraftPdfPath() : '');
@@ -506,7 +505,7 @@ async function sendEverything() {
   if (session) send('ai-control', clientLabel(session.client));
   if (workspace.document) {
     await sendDraft();
-    send('review', workspace.review);
+    send('review', workspace.shown());
   }
   updateMenu();
 }
@@ -913,20 +912,33 @@ function aiAtWork(ctx) {
   const t = Date.now();
   return sessionsOn(ctx)
     .filter((s) => t - (s.busyAt ?? 0) < AT_WORK_MS)
-    .map((s) => ({ who: clientLabel(s.client), step: s.step && t - s.step.at < AT_WORK_MS ? describeStep(s.step.name, s.step.args) : null, chat: chatOf(s), here: s.ctx === ctx }));
+    // `until`: when it stops counting as at work, unless it calls again: the next check (the tab
+    // counts down to it; the user's choice, 2026-12-09).
+    .map((s) => ({ who: clientLabel(s.client), step: s.step && t - s.step.at < AT_WORK_MS ? describeStep(s.step.name, s.step.args) : null, chat: chatOf(s), here: s.ctx === ctx, until: (s.busyAt ?? 0) + AT_WORK_MS }));
+}
+// Looks again at the moment the first of these stops counting as at work (rather than every few
+// seconds), so the line goes when its countdown ends.
+function checkAtWorkAt(work) {
+  const next = Math.min(...work.map((w) => w.until));
+  if (!Number.isFinite(next)) return;
+  if (sendAtWork.at && sendAtWork.at <= next && sendAtWork.at > Date.now()) return; // one sooner is due
+  clearTimeout(sendAtWork.timer);
+  sendAtWork.at = next;
+  sendAtWork.timer = setTimeout(sendAtWork, Math.max(100, next - Date.now() + 50));
 }
 function sendAtWork() {
-  let anyone = false;
+  const all = [];
   for (const ctx of windows.values()) {
     const work = aiAtWork(ctx);
-    if (work.length) anyone = true;
+    all.push(...work);
     const next = JSON.stringify(work);
     if (next === ctx.sentAtWork) continue;
     ctx.sentAtWork = next;
     ctx.contents.send('ai-at-work', work);
   }
   clearTimeout(sendAtWork.timer);
-  if (anyone) sendAtWork.timer = setTimeout(sendAtWork, 3000);
+  sendAtWork.at = null;
+  checkAtWorkAt(all);
 }
 
 function setSessionWindow(session, ctx) {
@@ -1181,6 +1193,9 @@ const desktop = createDesktop({
   onEvent(event) {
     // A shortcut in the chat that's an action here (the go-ahead to an AI waiting in another app).
     if (event.type === 'action') [...windows.values()].find((c) => c.id === event.windowId)?.contents.send('chat-action', event.id);
+    // A sub thread's conversation as it goes (a comment's, a finding's): every window, for its item.
+    // All of what SmartDesktop says of it: its place in line and its step too (they were dropped here).
+    if (event.type === 'thread') broadcast('thread', { key: event.key, messages: event.messages, running: event.running, queued: event.queued ?? null, step: event.step ?? null, stepsDone: event.stepsDone ?? 0 });
     // The chat opened or closed: each window's chat button says so.
     if (event.type === 'chat-open') broadcast('chat-open', event.open);
     // Which chat owns which tab (each tab at most one chat's): marked on the tab.
@@ -1296,7 +1311,7 @@ async function confirmAddToClaudeDesktop() {
 // Downloads is offered a move to Applications (which opens it again from there).
 async function offerMoveToApplications() {
   if (!app.isPackaged || process.platform !== 'darwin' || app.isInApplicationsFolder()) return;
-  const { response } = await dialog.showMessageBox(win() ?? undefined, {
+  const { response } = await messageBox(current(), {
     type: 'question',
     message: 'Move SmartDoc to your Applications folder?',
     detail: 'Your agent opens SmartDoc from where it’s installed, so it works best in Applications.',
@@ -1317,7 +1332,10 @@ async function offerMoveToApplications() {
 const updates = createUpdates({ report: (status) => broadcast('updates', status) });
 // As the app quits, an AI waiting on the user (`wait`) is told, and whether it's restarting to
 // install an update, so it carries on once the app is back rather than thinking it's gone.
-app.on('before-quit', () => mcp?.endWaits(updates.restarting));
+app.on('before-quit', () => {
+  mcp?.endWaits(updates.restarting);
+  try { threadReads.flush(); } catch {}
+});
 
 // --- Window requests ---------------------------------------------------------------------
 
@@ -1389,20 +1407,29 @@ handle('open-draft', async (docId, variationId, draftId, tool, { preview = false
   }
   activateTab(tab);
 });
+// A right-click menu on home drawn by the page (the family's own menu, the user's choice,
+// 2026-12-03: these were the system's): asked without `choose`, its items as data for the page to
+// show; asked again with the id chosen, that item done.
+async function homeMenu(choose, entries) {
+  if (!choose) return entries.map((e) => (e.type === 'separator' ? { separator: true } : { id: e.id, label: e.label, enabled: e.enabled !== false }));
+  const entry = entries.find((e) => e.id === choose && e.enabled !== false);
+  await entry?.click();
+  return null;
+}
 // A draft's right-click menu on the home screen: a new variation from it (the window's variation
 // card), a new document from it, or deleting it (not the original, or a draft another variation
 // uses).
-handle('draft-menu', async ({ docId, variationId, draftId, draft }) => {
-  if (!workspace.isRecent(docId)) return;
+handle('draft-menu', async ({ docId, variationId, draftId, draft, choose }) => {
+  if (!workspace.isRecent(docId)) return [];
   const { name, variations } = await workspace.variationsOf(docId);
   const variation = variations.find((v) => v.id === variationId);
-  if (!variation) return;
-  await chooseFrom([
-    { label: 'New Variation…', click: () => send('variation-requested', { docId, docName: name, variationId, variationName: variation.name, draft }) },
-    { label: 'New Document from Draft', click: () => documentFromDraft(docId, variationId, draftId) },
-    { label: 'Add Label…', click: () => send('label-requested', [docId, variationId, draftId]) },
+  if (!variation) return [];
+  return homeMenu(choose, [
+    { id: 'variation', label: 'New Variation…', click: () => send('variation-requested', { docId, docName: name, variationId, variationName: variation.name, draft }) },
+    { id: 'document', label: 'New Document from Draft', click: () => documentFromDraft(docId, variationId, draftId) },
+    { id: 'label', label: 'Add Label…', click: () => send('label-requested', [docId, variationId, draftId]) },
     { type: 'separator' },
-    { label: 'Delete this draft', enabled: await workspace.canDeleteDraft(docId, variationId, draftId), click: () => deleteDraft(docId, variationId, draftId, draft) },
+    { id: 'delete', label: 'Delete this draft', enabled: await workspace.canDeleteDraft(docId, variationId, draftId), click: () => deleteDraft(docId, variationId, draftId, draft) },
   ]);
 });
 // Asks first, since a deleted draft can't be got back.
@@ -1423,18 +1450,18 @@ async function deleteDraft(docId, variationId, draftId, number) {
   if (response === 1) await workspace.deleteDraft(docId, variationId, draftId);
 }
 // A variation's right-click menu on the home screen: a new variation from its latest draft.
-handle('variation-menu', async ({ docId, variationId }) => {
-  if (!workspace.isRecent(docId)) return;
+handle('variation-menu', async ({ docId, variationId, choose }) => {
+  if (!workspace.isRecent(docId)) return [];
   const { name, variations } = await workspace.variationsOf(docId);
   const variation = variations.find((v) => v.id === variationId);
-  if (!variation) return;
+  if (!variation) return [];
   // Drafts come newest first, numbered from the original (0).
   const draft = variation.drafts.length - 1;
-  await chooseFrom([
-    ...(variationId === 'original' ? [] : [{ label: 'Rename', click: () => send('rename-variation', { docId, variationId }) }]),
-    { label: 'New Variation from Latest Draft…', click: () => send('variation-requested', { docId, docName: name, variationId, variationName: variation.name, draft }) },
-    { label: 'Add Label…', click: () => send('label-requested', [docId, variationId]) },
-    ...(variationId === 'original' ? [] : [{ type: 'separator' }, { label: 'Delete Variation…', click: () => deleteVariation(docId, variationId) }]),
+  return homeMenu(choose, [
+    ...(variationId === 'original' ? [] : [{ id: 'rename', label: 'Rename', click: () => send('rename-variation', { docId, variationId }) }]),
+    { id: 'variation', label: 'New Variation from Latest Draft…', click: () => send('variation-requested', { docId, docName: name, variationId, variationName: variation.name, draft }) },
+    { id: 'label', label: 'Add Label…', click: () => send('label-requested', [docId, variationId]) },
+    ...(variationId === 'original' ? [] : [{ type: 'separator' }, { id: 'delete', label: 'Delete Variation…', click: () => deleteVariation(docId, variationId) }]),
   ]);
 });
 // Asks first, since a deleted variation can't be got back. Not while a tab shows it (an AI may
@@ -1515,35 +1542,54 @@ handle('delete-document', async (docId) => {
   if (await askToDeleteDocument(entry.name)) await workspace.deleteDocument(docId);
 });
 handle('page-texts', (docId, draftId, texts, details) => workspace.setPageTexts(docId, draftId, texts, details));
-handle('add-request', (request) => workspace.addRequest(request));
+// A new comment goes to its own sub thread in SmartDesktop to be answered (while SmartDesktop's
+// there): its conversation is the comment's (see desktop.js's thread).
+// A question on no text, the whole document (a long press off the pages): asked for a review or for
+// ideas, each idea is a finding of its own, so a card and a chat of its own, which the user talks
+// over or chooses from (the user's choice, 2026-12-08), never offers inside this one's chat.
+const wholeDocumentPrompt = (added, before) => `My request about the whole document (comment ${added.id}${before}): ${added.note}
+
+If I'm asking for a review, ideas or improvements, raise each idea as its own finding with add_finding, without in_response_to, so each shows as a card and a conversation of its own: on the text it's about (anchors), or the whole document if it's about all of it. One idea a finding. Use kind options when there are ways to choose between, question when it's something to talk over with me before anything changes, and change for a specific rewrite of a passage. Add them as you go (I can open and decide each one while you work), and don't apply anything or write a draft until I've decided. Then reply to this comment with reply_to_comment, in a line or two: what you looked at and how many ideas you raised. If I want to understand the document rather than change it (what matters in it for some purpose, what someone would notice), pick out the key information with add_highlight, with about set to ${added.id}, and answer my question in a few sentences with reply_to_comment. If I'm asking something else, just answer it with reply_to_comment.`;
+handle('add-request', async (request) => {
+  const added = await workspace.addRequest(request);
+  const doc = workspace.document;
+  // One carried on by itself from an earlier version is the chat it was: nothing new is said in it.
+  if (added?.kind === 'comment' && !added.carried && doc && desktop.status === 'connected') {
+    const quote = added.anchors.map((a) => a.text.replace(/\s+/g, ' ')).join(' … ');
+    // One carried on from an earlier version's is the same chat (its thread), said again here.
+    const before = added.from ? `, carrying on from my comment ${added.from} on an earlier version (this chat), now on the version showing` : '';
+    const prompt = added.anchors.length ? `My comment${quote ? ` on “${quote}”` : ''} (${added.id}${before}): ${added.note}` : wholeDocumentPrompt(added, before);
+    desktop.thread(current().id, { key: `${doc.id}/${added.thread ?? added.id}`, kind: 'comment', label: added.note.slice(0, 80) || 'Comment' }, added.note, prompt).catch(() => {});
+  }
+  return added;
+});
 handle('update-request', (id, changes) => workspace.updateRequest(id, changes));
 handle('set-no-further-action', (id, on) => workspace.setNoFurtherAction(id, on));
 handle('remove-request', (id) => workspace.removeRequest(id));
 handle('decide', (itemId, decision) => workspace.decide(itemId, decision));
+handle('archive-item', (id, archived) => workspace.archiveItem(id, archived !== false));
 handle('open-preview', () => workspace.openPreview());
 handle('close-preview', () => workspace.closePreview());
 handle('preview-comparison', () => workspace.previewComparison());
-// Asks first if the user hasn't decided on every finding: the AI wrote the preview without their
-// say on those, and it's easy to miss them from the preview, where the cards step aside.
+// Asks first while conversations are left open (the user's choice, 2026-12-03: chats left open,
+// listed in the family's sheet, each a row that opens its chat, one with a decision waiting marked;
+// only each one's latest decision counts: openConversations in comments.js).
 handle('accept-preview', async () => {
-  const uncommented = workspace.review && acceptWarning(workspace.review);
-  const undecided = (workspace.review?.items ?? []).filter((i) => i.decision.status === 'pending');
-  if (undecided.length) {
-    const titles = undecided.slice(0, 5).map((i) => `• ${i.title}`);
-    if (undecided.length > titles.length) titles.push(`and ${undecided.length - titles.length} more`);
-    const { response } = await messageBox(current(), {
-      type: 'warning',
-      message: undecided.length === 1 ? 'You haven’t decided on 1 finding. Accept anyway?' : `You haven’t decided on ${undecided.length} findings. Accept anyway?`,
-      detail: `Your AI wrote this draft preview without your decision on:\n${titles.join('\n')}\n\nCheck the draft preview to see what it did with them.`,
-      buttons: ['Cancel', 'Accept Anyway'],
-      defaultId: 0,
-      cancelId: 0,
+  const ctx = current();
+  const rows = openConversations(workspace.review);
+  if (rows.length) {
+    const chat = desktop.installed();
+    const n = rows.length;
+    const word = chat ? (n === 1 ? 'chat' : 'chats') : n === 1 ? 'comment' : 'comments';
+    const deciding = rows.filter((row) => row.deciding).length;
+    const choice = await confirmSheet(ctx, {
+      title: `You have ${n === 1 ? `a ${word}` : `${n} ${word}`} still open`,
+      message: `${deciding ? `${deciding === 1 ? 'One has a decision' : `${deciding} have decisions`} you haven’t made. ` : ''}Accepting makes the draft preview a draft as it is now, without anything still to come from ${n === 1 ? 'it' : 'them'}. Choose one to open it.`,
+      points: rows.map((row) => ({ label: row.title, detail: row.why, choice: `open:${row.id}`, marked: row.deciding })),
+      buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Accept Anyway', choice: 'accept' }],
     });
-    if (response !== 1) return;
-  }
-  if (uncommented) {
-    const { response } = await messageBox(current(), { type: 'warning', ...uncommented, buttons: ['Cancel', 'Accept Anyway'], defaultId: 0, cancelId: 0 });
-    if (response !== 1) return;
+    if (choice.startsWith('open:')) ctx?.contents.send('open-item', choice.slice(5));
+    if (choice !== 'accept') return;
   }
   await workspace.acceptPreview();
 });
@@ -1633,7 +1679,19 @@ handle('ask-ai', async (text) => {
   return { copied: true, to: other ? clientLabel(other.client) : null };
 });
 handle('desktop-installed', () => desktop.installed());
-handle('ai-at-work', () => aiAtWork(current()));
+handle('thread-send', (about, text, prompt) => desktop.thread(current().id, about, text, prompt));
+handle('threads-get', async (keys) => (await desktop.threads(Array.isArray(keys) ? keys : []))?.threads ?? {});
+handle('thread-reads', (keys, now) => threadReads.get(Array.isArray(keys) ? keys : [], now && typeof now === 'object' ? now : {}));
+handle('thread-read', (key, count) => threadReads.set(key, count));
+// (Kept as what this tab was last sent, and looked at again in a few seconds: answered here and not
+// noted, a page loaded while an AI was busy kept saying it was at work, as the next send saw no change.)
+handle('ai-at-work', () => {
+  const ctx = current();
+  const work = aiAtWork(ctx);
+  if (ctx) ctx.sentAtWork = JSON.stringify(work);
+  if (work.length) checkAtWorkAt(work);
+  return work;
+});
 handle('open-chat', () => desktop.chat(current().id, true));
 
 // The user's choice of a document's icon, which the AI never replaces.

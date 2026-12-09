@@ -112,6 +112,8 @@ export function createHistoryPanel({ api, button, onOpened = () => {} }) {
     if (chat.open) top.append(div('history-tag', chat.open === 'here' ? 'Open' : 'In another window'));
     top.append(div('history-when', when(chat.usedAt, now)));
     node.append(top);
+    // A sub thread (one item's own conversation, under a chat): whose it is, and set aside once done.
+    if (chat.parent) node.append(div('history-thread', `Sub thread of “${chat.parentTitle ?? 'a chat'}”${chat.setAside ? ' · set aside' : ''}`));
     if (chat.preview) node.append(marked(div('history-preview'), chat.preview, words));
     node.addEventListener('click', () => choose(chat.id, 'open'));
     node.addEventListener('contextmenu', async (event) => {
