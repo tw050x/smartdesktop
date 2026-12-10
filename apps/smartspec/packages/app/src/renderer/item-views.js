@@ -778,6 +778,7 @@ function tableView(item, onLink, diff = null) {
     if (['added', 'removed'].includes(diff?.status.get(row.id))) line.className = `change-${diff.status.get(row.id)}`;
     for (const column of item.columns) {
       const cell = line.insertCell();
+      cell.dataset.column = column.id; // for a comment on cells (see cellsIn in comments.js)
       inlineMarkdown(cell, row.cells?.[column.id] ?? '');
       // A column that's new or gone is marked down its cells; a cell that changed shows what it held,
       // struck through, before what it holds now.

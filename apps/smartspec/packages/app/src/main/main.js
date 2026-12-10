@@ -424,7 +424,7 @@ const schemasFor = (session, tab) => ({
     return {
       made, ...(alreadySet.length ? { already_set: alreadySet } : {}), ...(notRandom.length ? { not_random: notRandom } : {}),
       still_missing: missing,
-      message: missing.length ? `Still not set: ${missing.join(', ')}. Only the user can enter ${missing.length === 1 ? 'it' : 'them'}, in Test mode under Implementation › Secrets, or have it use a shared secret there: ask them to.` : 'Every secret is set, so its checks can be run.',
+      message: missing.length ? `Still not set: ${missing.join(', ')}. Only the user can enter ${missing.length === 1 ? 'it' : 'them'}, on the Secrets card of the schematic's board, or have it use a shared secret there: ask them to.` : 'Every secret is set, so its checks can be run.',
     };
   },
   // The AI asking to start a workspace again (start_workspace_again): the user is asked first, in
@@ -617,6 +617,8 @@ const desktop = createDesktop({
       }
       sendAllTabs();
     }
+    // A comment's thread as it goes (what's said, whether its AI is at work): every window, for it.
+    if (event.type === 'thread') broadcast('thread', { key: event.key, messages: event.messages, running: event.running, queued: event.queued ?? null, step: event.step ?? null, stepsDone: event.stepsDone ?? 0 });
   },
   onStatus: (status) => {
     broadcast('desktop-status', status);
@@ -634,7 +636,7 @@ async function chatWhere(chatId = 'home') {
   const schema = await store.getSchema(schemaId).catch(() => null) ?? await store.getProposal(schemaId).catch(() => null);
   const name = schema?.name ? `“${schema.name}”` : 'a schematic';
   return draft === 'new'
-    ? `The window shows ${name} (schematic_id ${schemaId}), a new schematic proposed and waiting for the user to accept it.`
+    ? `The window shows ${name} (schematic_id ${schemaId}), a new schematic's draft preview, waiting for the user to accept it.`
     : `The window shows the schematic ${name} (schematic_id ${schemaId}). “This schematic” means this one.`;
 }
 
@@ -790,8 +792,8 @@ async function discardProposal(ctx, schemaId) {
   if (!proposal) return;
   const { response } = await messageBox(ctx, {
     type: 'warning',
-    message: proposal.total ? 'Discard this proposed change?' : `Discard “${proposal.name}”?`,
-    detail: proposal.total ? 'The schematic stays as it is. Your AI would have to propose the change again.' : 'It has no accepted draft, so the schematic goes with it. Your AI would have to propose it again.',
+    message: proposal.total ? 'Discard this draft preview?' : `Discard “${proposal.name}”?`,
+    detail: proposal.total ? 'The schematic stays as it is. Your AI would have to write the changes again.' : 'It has no accepted draft, so the schematic goes with it. Your AI would have to write it again.',
     buttons: ['Cancel', 'Discard'],
     defaultId: 0,
     cancelId: 0,
@@ -810,8 +812,8 @@ const QUOTE = 90;
 async function acceptProposal(ctx, schemaId) {
   const proposal = await store.getProposal(schemaId);
   if (!proposal) return 'cancel';
-  const what = proposal.total ? `these changes to ${proposal.name}` : proposal.name;
-  const draftLine = proposal.total ? `They become draft ${proposal.total + 1} of ${proposal.name}.` : `It becomes ${proposal.name}’s first draft.`;
+  const what = proposal.total ? `this draft preview of ${proposal.name}` : proposal.name;
+  const draftLine = proposal.total ? `It becomes draft ${proposal.total + 1} of ${proposal.name}.` : `It becomes ${proposal.name}’s first draft.`;
   const { waiting, sent } = proposal.forTheAi ?? { waiting: 0, sent: 0 };
   const open = waiting ? (await store.listComments(schemaId, { proposal: true })).filter((comment) => !comment.noFurtherAction && !comment.replies?.length) : [];
   const quoted = open.slice(0, MOST_LISTED).map((comment) => {
@@ -823,14 +825,6 @@ async function acceptProposal(ctx, schemaId) {
   // Ask: the chat's AI is asked to answer them, straight away (the window sends it the request).
   const ask = { label: `Ask the AI to answer ${waiting === 1 ? 'it' : 'them'}`, choice: 'ask' };
   const aiWaits = waits.active().includes(proposal.proposalId);
-  // Changes the user hasn't approved are accepted as proposed, as a SmartDoc review goes on with
-  // sensible defaults: said, never in the way (the user's choice).
-  const changes = proposal.changes;
-  const keys = [...Object.keys(changes.items), ...changes.removed.map((one) => one.id), ...(changes.contract ? ['contract'] : []), ...(changes.implementation ? ['@implementation'] : [])];
-  const unapproved = keys.filter((key) => !proposal.approved?.includes(key));
-  const titleOf = (key) => (key === 'contract' ? 'the contract' : key === '@implementation' ? 'the implementation' : proposal.items.find((item) => item.id === key)?.title ?? changes.removed.find((one) => one.id === key)?.title ?? key);
-  const named = unapproved.slice(0, MOST_LISTED).map((key) => `“${titleOf(key)}”`.replace('“the contract”', 'the contract').replace('“the implementation”', 'the implementation'));
-  if (unapproved.length > MOST_LISTED) named.push(`${unapproved.length - MOST_LISTED} more`);
   const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
   // What embeds it following its latest draft changes with it (uses follow the latest unless
   // pinned), so accepting says so, and where a parameter a use sets would no longer be declared.
@@ -847,15 +841,12 @@ async function acceptProposal(ctx, schemaId) {
   const alsoChanges = !usedBy.length ? ''
     : ` ${list(followers)} ${usedBy.length === 1 ? 'embeds' : 'embed'} its latest draft, so ${usedBy.length === 1 ? 'it changes' : 'they change'} with it.${unset.length ? ` ${unset.join(' ')}` : ''}`;
   const becomes = `${draftLine}${alsoChanges}`;
-  const notApproved = !unapproved.length ? ''
-    : unapproved.length === keys.length ? `You haven’t approved ${keys.length === 1 ? 'the change' : `any of the ${keys.length} changes`}: ${unapproved.length === 1 ? 'it is' : 'they are'} accepted as proposed. `
-      : `You haven’t approved ${unapproved.length === 1 ? 'the change to' : `${unapproved.length} of the ${keys.length} changes:`} ${list(named)}${unapproved.length === 1 ? ', which is' : ', which are'} accepted as proposed. `;
   // How its checks stand: said, never in the way (the user's choice: a contract can be written
   // ahead of its code, so failing checks don't stop it being accepted).
   const standing = await testRuns.proposalStanding(schemaId).catch(() => ({ state: 'none' }));
   const checks = {
     none: '',
-    'not-run': `Its checks haven’t been run on this proposal. `,
+    'not-run': `Its checks haven’t been run on this draft preview. `,
     running: `Its checks are running now, against ${standing.code}. `,
     'didnt-run': `Its checks couldn’t be run against ${standing.code}${standing.detail ? `: ${standing.detail.replace(/\.$/, '')}` : ''}. `,
     failing: `${[standing.failed && `${standing.failed} of its ${standing.total} checks fail`, standing.unchecked && `${standing.unchecked} couldn’t be run`, standing.missing && `${standing.missing} haven’t been run`].filter(Boolean).join(', ')} against ${standing.code}. `.replace(/^./, (one) => one.toUpperCase()),
@@ -874,14 +865,14 @@ async function acceptProposal(ctx, schemaId) {
   const checksLine = `${checks}${dependents}`;
   const warned = ['not-run', 'running', 'didnt-run', 'failing'].includes(standing.state) || (standing.dependents ?? []).some((one) => one.status !== 'passing');
   const question = !waiting
-    ? { title: `Accept ${what}?`, message: `${checksLine}${notApproved}${becomes}`, buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: warned ? 'Accept anyway' : 'Accept', choice: 'accept', kind: 'primary' }] }
+    ? { title: `Accept ${what}?`, message: `${checksLine}${becomes}`, buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: warned ? 'Accept anyway' : 'Accept', choice: 'accept', kind: 'primary' }] }
     : sent === waiting
       // Sent to an AI in another app, which may be at work on them, or may have stopped.
       ? {
         title: `Accept ${what}?`,
         message: `The AI hasn’t answered the ${many(sent)} you sent it yet. If it isn’t working on ${sent === 1 ? 'it' : 'them'}, ask the AI here.`,
         points: quoted,
-        after: `${checksLine}${notApproved}${becomes}`,
+        after: `${checksLine}${becomes}`,
         buttons: [{ label: 'Accept anyway', choice: 'accept', apart: true }, ask, { label: 'Keep waiting', choice: 'cancel', kind: 'primary' }],
       }
       : aiWaits
@@ -889,7 +880,7 @@ async function acceptProposal(ctx, schemaId) {
           title: `Accept ${what}?`,
           message: `You have ${many(waiting)} the AI hasn’t answered. Send ${waiting === 1 ? 'it' : 'them'} to the AI, to deal with before you accept?`,
           points: quoted,
-          after: `${checksLine}${notApproved}${alsoChanges}`.trim() || null,
+          after: `${checksLine}${alsoChanges}`.trim() || null,
           buttons: [{ label: 'Cancel', choice: 'cancel', apart: true }, { label: 'Accept anyway', choice: 'accept' }, { label: 'Send to AI', choice: 'send', kind: 'primary' }],
         }
         // No AI in another app is waiting to be sent them: the chat's AI is asked.
@@ -897,7 +888,7 @@ async function acceptProposal(ctx, schemaId) {
           title: `Accept ${what}?`,
           message: `You have ${many(waiting)} the AI hasn’t answered.`,
           points: quoted,
-          after: `${checksLine}${notApproved}${becomes}`,
+          after: `${checksLine}${becomes}`,
           buttons: [{ label: 'Accept anyway', choice: 'accept', apart: true }, { label: 'Cancel', choice: 'cancel' }, { ...ask, kind: 'primary' }],
         };
   const choice = await confirmSheet(ctx, question);
@@ -947,7 +938,7 @@ async function deleteGroup(ctx, id) {
   const { response } = await messageBox(ctx, {
     type: 'warning',
     message: `Delete the domain “${group.name}” and ${count}?`,
-    detail: `${listed} ${inside.length === 1 ? 'is' : 'are'} deleted with it: drafts, proposals and comments too. This can't be undone.${embedded} To keep ${inside.length === 1 ? 'it' : 'them'}, move ${inside.length === 1 ? 'it' : 'them'} to another domain first.`,
+    detail: `${listed} ${inside.length === 1 ? 'is' : 'are'} deleted with it: drafts, draft previews and comments too. This can't be undone.${embedded} To keep ${inside.length === 1 ? 'it' : 'them'}, move ${inside.length === 1 ? 'it' : 'them'} to another domain first.`,
     buttons: ['Move Schematics Elsewhere', 'Delete Domain and Schematics'],
     defaultId: 0,
     cancelId: 0,
@@ -975,7 +966,6 @@ handle('move-folder', (_ctx, id, parentId) => store.moveFolder(id, parentId ?? n
 handle('move-group', (_ctx, groupId, folderId) => store.moveGroup(groupId, folderId ?? null));
 // A right-click menu on home, as SmartDoc's: the chosen item's id, or null if none was chosen.
 handle('home-menu', (ctx, items) => popupMenu(ctx, Array.isArray(items) ? items : []));
-handle('list-focuses', (_ctx, id, options) => store.listFocuses(id, options));
 handle('copy-text', (_ctx, text) => clipboard.writeText(String(text)));
 handle('list-drafts', (_ctx, id) => store.listDrafts(id));
 handle('get-schema', (_ctx, id, draftId) => store.getSchema(id, { draftId: draftId ?? undefined }));
@@ -984,8 +974,34 @@ handle('get-item', (_ctx, id, itemId, options) => store.getItem(id, itemId, opti
 handle('get-connections', (_ctx, id, options) => store.getConnections(id, options));
 handle('list-comments', (_ctx, id, options) => store.listComments(id, options));
 handle('list-earlier-comments', (_ctx, id, options) => store.listEarlierComments(id, options));
-handle('add-comment', (_ctx, id, comment) => store.addComment(id, comment));
-handle('approve-change', (_ctx, id, key, flag) => store.approveChange(id, key, flag));
+// A new comment is a thread: it goes to its own sub thread in SmartDesktop to be answered (while
+// SmartDesktop's there), the comment its first message. One said again from an earlier draft is the
+// same conversation (its `thread`).
+handle('add-comment', async (ctx, id, comment) => {
+  const added = await store.addComment(id, comment);
+  if (desktop.status === 'connected') {
+    const record = (await store.listComments(id, comment.proposal ? { proposal: true } : { draftId: added.on }).catch(() => [])).find((one) => one.id === added.id);
+    const about = record ? commentAbout(record.target) : 'the schematic';
+    const where = added.on === 'proposal' ? 'the draft preview' : 'this draft';
+    const before = added.from ? `, carrying on from my comment ${added.from} on an earlier draft (this thread)` : '';
+    const prompt = `My comment on ${about} in ${where} of schematic ${id} (comment ${added.id}${before}): ${added.text}\n(If I'm asking for a change, make it in the draft preview with propose_schematic, revising the one waiting and keeping its other changes, with from_comments including ${added.id}, then say what you changed here. Record how you dealt with it with reply_to_comment. Otherwise just answer.)`;
+    desktop.thread(ctx.id, { key: `${id}/${added.thread ?? added.id}`, kind: 'comment', label: added.text.slice(0, 80) }, added.text, prompt).catch(() => {});
+  }
+  return added;
+});
+// What a comment is on, in words, for the AI.
+function commentAbout(target) {
+  if (!target || target.schematic) return 'the whole schematic';
+  const title = target.title ? `“${target.title}”` : `item ${target.item}`;
+  if (target.card) return `the card of ${title}`;
+  if (target.quote) return `the words “${target.quote}” in ${title}`;
+  if (target.part) return `${target.partName ? `“${target.partName}”` : `part ${target.part}`} in ${title}`;
+  return title;
+}
+handle('desktop-installed', () => desktop.installed());
+// The user writing in a comment's thread, and what its threads have said so far.
+handle('thread-send', (ctx, about, text, prompt) => desktop.thread(ctx.id, about, text, prompt));
+handle('threads-get', async (_ctx, keys) => (await desktop.threads(Array.isArray(keys) ? keys : []))?.threads ?? {});
 handle('decision-log', (_ctx, id) => store.decisions(id));
 handle('discarded-proposal', (_ctx, id, proposalId) => store.discardedProposal(id, proposalId));
 handle('set-no-further-action', (_ctx, id, commentId, flag) => store.setNoFurtherAction(id, commentId, flag));

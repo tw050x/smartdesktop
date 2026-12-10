@@ -171,8 +171,6 @@ body:not(.platform-darwin) .top-bar {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
 }
 .tooltip[hidden] { display: none; }
-/* The window's top bar's tooltips: blue (the user's choice), hanging over the content below it. */
-.tooltip.strip-tip { background: var(--accent); color: #fff; }
 
 /* Dragging a tab (tab-strip.js): it fades where it was, and a line shows where it would go in the
    top bar it's over. */

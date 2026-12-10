@@ -1,12 +1,15 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { CONTRACT, IMPLEMENTATION, connectedPairs, isInternalLink, neighboursOf, parseLink, partName, TABLE_ROWS_SHOWN, tableSummary } from '../main/items.js';
+import { CONTRACT, IMPLEMENTATION, cellsOf, cellsText, connectedPairs, isInternalLink, neighboursOf, parseLink, partName, TABLE_ROWS_SHOWN, tableSummary } from '../main/items.js';
 import { makeCanvas } from '@smartdesktop/ui/renderer/canvas-view.js';
 import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, focusOf, layoutToSave, placeNew, setFocusWidth } from '@smartdesktop/ui/renderer/board.js';
 import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
 import { watchPage } from '@smartdesktop/ui/renderer/page-view.js';
 import { drawOverview, watchOverview } from './overview-view.js';
-import { againButton, commentCard, earlierLine, keyOf, targetAt, watchComments } from '@smartdesktop/ui/renderer/comments.js';
-import { closeThread, openThread, refreshThread } from '@smartdesktop/ui/renderer/comment-overlay.js';
+import { about, againButton, cellsIn, commentCard, markCells, earlierLine, keyOf, noFurtherActionButton, targetAt, watchComments } from '@smartdesktop/ui/renderer/comments.js';
+import { closeThread as closeCommentBox, openThread as openCommentBox, refreshThread as refreshCommentBox } from '@smartdesktop/ui/renderer/comment-overlay.js';
+import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
+import { statePill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
+import { threadCompose, threadMessages, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
 import { shadeScrolling } from '@smartdesktop/ui/renderer/scroll-shade.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
@@ -15,7 +18,6 @@ import { markInline, markSides, readText } from './diff-marks.js';
 import { markScrolling } from './scroll-marks.js';
 import { diffOf, sideDiff } from './item-diffs.js';
 import { CROSS, openCompare } from './compare-view.js';
-import { CHEVRON, createModeSwitcher } from './mode-switcher.js';
 import { plainText, renderMarkdown } from './markdown.js';
 import { levelOf } from './home-level.js';
 import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
@@ -49,6 +51,8 @@ const pill = (text, kind = '') => h('span', { className: `pill ${kind}` }, text)
 // Status pills come from the app, for what needs the user's attention. They sit on the title row if
 // they all fit, else all of them go beneath it (see .status-pills). The normal state shows nothing.
 const WAITING = () => pill('Waiting for you', 'proposed');
+// An item's threads still needing something, on its card at the side (see boardView).
+const threadsPill = (count) => count > 0 && pill(`${count} open thread${count === 1 ? '' : 's'}`, 'threads');
 const statusPills = (...pills) => (pills.some(Boolean) ? h('span', { className: 'status-pills' }, ...pills) : null);
 // What a schematic's checks show against its default branch (its `status`, see main/test-runs.js):
 // only what needs attention has a pill (the brief's Failing and Out of date, and Can't run when its
@@ -90,14 +94,31 @@ const withinPill = (within) => {
 // The kind of item on a small card at the sides, as an icon rather than a pill, so the card's
 // title has the room. Its name is still there, for pointing at and for screen readers.
 const KIND_ICONS = {
+  // What's tested, each a card of its own on the board (see testParts): Lucide's package, key,
+  // folder with a commit, fork, link, history and scroll.
+  'test-implementation': '<path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/>',
+  'test-secrets': '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/>',
+  'test-workspace': '<circle cx="12" cy="13" r="2"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M14 13h3"/><path d="M7 13h3"/>',
+  'test-relied-on': '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/>',
+  'test-relies': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  'test-history': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  'test-log': '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
   // The Markdown mark: an M and a down arrow in a rounded box.
   document: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 15V9l3 3 3-3v6M17 9v6M14.5 12.5L17 15l2.5-2.5"/>',
   flow: '<rect x="8.5" y="3" width="7" height="5" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/><rect x="14" y="16" width="7" height="5" rx="1"/><path d="M12 8v4M6.5 16v-4h11v4"/>',
   sequence: '<rect x="3" y="2.5" width="6" height="4" rx="1"/><rect x="15" y="2.5" width="6" height="4" rx="1"/><path d="M6 6.5V22M18 6.5V22" stroke-dasharray="2 2.5"/><path d="M6 11.5h11M15 9.5l2 2-2 2M18 17H7M9 15l-2 2 2 2"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 9.5V20"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  // The contract, in its card's title row (Lucide's shield-check: what it promises, and checks).
+  contract: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   schematic: '<rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M10 6h4M6.5 9v3h5.5v3M17.5 9v3H12"/>',
 };
+// The same, small, before a card's title in its title row: no tooltip, only its name for screen readers.
+function titleIcon(kind, label) {
+  const icon = h('span', { className: 'title-kind-icon', role: 'img', 'aria-label': label });
+  icon.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KIND_ICONS[kind] ?? KIND_ICONS.document}</svg>`;
+  return icon;
+}
 function kindIcon(kind, label) {
   const icon = h('span', { className: 'kind-icon', role: 'img', 'aria-label': label, title: label });
   icon.innerHTML = `<svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KIND_ICONS[kind] ?? KIND_ICONS.document}</svg>`;
@@ -169,7 +190,7 @@ const smoothly = () => typeof document.startViewTransition === 'function' && doc
 // `layer`: where its cards, menus and dialogs go, and whose class says a schematic is open (the
 // page's body; the home's own element in SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`:
 // `ready` once first drawn, `stop()` letting go of what it listens to on the page.
-export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focusMenu, viewSwitch, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
+export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // A level: { schemaId, draftId (null for the latest), proposal (showing the proposed change),
   // label, item (what's selected in it), focus (a part of it to bring into view) }.
   let path = [];
@@ -183,7 +204,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     target.addEventListener(type, callback, options);
     listening.push(() => target.removeEventListener(type, callback, options));
   };
-  const modes = createModeSwitcher({ card: modeCard, onChange: () => render(), listen });
   let rendering = 0;
   let aiWaiting = []; // the proposals an AI in another app is waiting on (`smartspec wait`)
   // Each schematic's contract check runs (see main/test-runs.js): by schematic, each version's (a
@@ -264,7 +284,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     if (sameView && was && now && was.schemaId === now.schemaId && was.item !== now.item && !now.full) now.bring = true;
     moving = Boolean(sameView && was && now && was.schemaId === now.schemaId && Boolean(was.full) !== Boolean(now.full));
     if (path.length) selected = path[0].schemaId;
-    closeFocus();
     render();
   }
   api.onHistoryStep?.((delta) => travel(delta));
@@ -283,7 +302,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   let showingPlace = null;
   const placeShowing = () => {
     const here = top();
-    return here ? [here.schemaId, here.item, Boolean(here.full), layout, modes.mode()].join(':') : 'home';
+    return here ? [here.schemaId, here.item, Boolean(here.full), layout].join(':') : 'home';
   };
 
   const KEYS = ['data-folder', 'data-group', 'data-schema', 'data-draft', 'data-proposal']; // home's rows
@@ -336,10 +355,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       // What scrolls inside each item keeps its place when the same thing is drawn again (a comment
       // flagged or written again redraws the page).
       const scrolled = place === showingPlace ? itemScrolls() : new Map();
-      // Test mode's page scrolls in a box of its own: drawn again (a run ending, the code switched),
-      // it keeps its place.
-      const testScroll = place === showingPlace ? el.querySelector('.test-page')?.scrollTop ?? 0 : 0;
-      focusMenu.hidden = true;
       // Home arriving (at launch, or back from a schematic): its columns rise in, as SmartDoc's do.
       if (!path.length && !homeShowing) view.classList.add('arriving');
       homeShowing = !path.length;
@@ -351,9 +366,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       crumbs.title = path.map((one) => one.label).join(' › ');
       draftNav.replaceChildren(...(view.draftNav ?? []));
       draftNav.hidden = !view.draftNav;
-      viewSwitch.hidden = !path.length || modes.mode() !== 'design';
+      viewSwitch.hidden = !path.length;
       for (const button of viewSwitch.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.view === layout));
-      placeDraftNav();
       if (focused) el.ownerDocument.querySelector(focused)?.focus({ preventScroll: true });
       el.scrollTop = scroll;
       showingPlace = place;
@@ -366,8 +380,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         watchComments(overview?.comments ? overview : null, overview?.comments);
       }
       restoreItemScrolls(scrolled);
-      const testPage = el.querySelector('.test-page');
-      if (testPage && testScroll) testPage.scrollTop = testScroll;
       // A box of comments open before the page was drawn again opens again on the same thing.
       const full = el.querySelector('.focus-full[data-item]');
       if (full?.comments) watchComments(full, full.comments);
@@ -636,7 +648,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         empty: 'No schematics in this domain yet',
       }, ...schemas.map((each) => {
         const one = row({
-          attributes: { 'data-schema': each.id, 'aria-pressed': String(each.id === schema.id) },
+          attributes: { 'data-schema': each.id, 'aria-pressed': String(each.id === schema?.id) },
           onclick: () => { selected = each.id; render(); },
           title: each.name,
           icon: each.icon,
@@ -881,7 +893,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       h('div', { className: 'prompt-buttons' },
         h('button', { className: 'secondary-button', type: 'button', id: 'new-schema-close', onclick: () => dialog.close() }, 'Close'),
         copyButton('primary-button', 'Copy the prompt', 'new-schema-copy', () => [
-          field.value.trim() ? `Design a new schematic in SmartSpec for: ${field.value.trim()}` : 'Ask me what to design, then propose a new schematic in SmartSpec.',
+          field.value.trim() ? `Design a new schematic in SmartSpec for: ${field.value.trim()}` : 'Ask me what to design, then write the new schematic in SmartSpec as a draft preview.',
           api.windowId && `Take over SmartSpec window ${api.windowId} with use_window first.`,
         ].filter(Boolean).join(' '))));
     dialog.addEventListener('close', () => dialog.remove());
@@ -934,7 +946,16 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     }
     hadSchema = true;
     here.label = shown.name;
-    const opened = here.proposal ? (shown.total ? `Reviewing the proposed changes to “${shown.name}”` : `Reviewing the new schematic “${shown.name}”`) : `Opened “${shown.name}”, draft ${shown.number} of ${shown.total}`;
+    here.name = shown.name;
+    // The threads whose changes the draft preview makes (propose_schematic's from_comments): on the
+    // draft, each thread links to the preview; on the preview, each change links back to its thread.
+    here.raisedFrom = new Set(here.proposal ? shown.fromComments ?? [] : shown.proposal?.fromComments ?? []);
+    here.askedIn = here.proposal && shown.fromComments?.length && shown.basedOn
+      ? (await api.listComments(here.schemaId, { draftId: shown.basedOn }).catch(() => [])).filter((comment) => here.raisedFrom.has(comment.id) || here.raisedFrom.has(comment.thread))
+      : [];
+    here.askedDraft = here.proposal ? shown.total : null;
+    here.askedBase = here.proposal ? shown.basedOn : null;
+    const opened = here.proposal ? (shown.total ? `Reviewing the draft preview of “${shown.name}”` : `Reviewing the new schematic “${shown.name}”`) : `Opened “${shown.name}”, draft ${shown.number} of ${shown.total}`;
     onShown({ chatId: `${here.schemaId}/${here.proposal ? shown.basedOn ?? 'new' : shown.draftId}`, name: shown.name, line: { text: opened, detail: `${opened} (schematic_id ${here.schemaId})` } });
 
     const uses = new Map(shown.uses.map((use) => [use.id, use]));
@@ -968,19 +989,13 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
 
     here.choices = { shown };
     here.embeds = new Set([...uses.values()].map((use) => use.schemaId));
-    approvals = new Set(here.proposal ? shown.approved ?? [] : []);
     if (!testRuns.has(here.schemaId)) testRuns.set(here.schemaId, new Map(((await api.testState?.(here.schemaId).catch(() => null)) ?? []).map((run) => [run.id, run])));
     here.runVersion = versionOf(here, shown);
     here.paintRun = null;
     here.workspace = shown.implementation && WORKSPACE_KINDS.includes(shown.implementation.source.kind)
       ? (await api.workspace?.(here.schemaId, shown.name).catch(() => null)) ?? null : null;
     here.secrets = shown.implementation?.secrets?.length ? (await api.secrets?.(here.schemaId, here.runVersion).catch(() => null)) ?? null : null;
-    if (modes.mode() === 'test') {
-      const page = testView(here, shown, uses);
-      page.draftNav = draftControls(here, shown);
-      page.bottomBar = reviewBar(here, shown);
-      return page;
-    }
+    here.test = testParts(here, shown, uses);
 
     // Full screen from the overview is the same as from Focus; leaving it goes back to the overview.
     if (layout === 'overview' && !here.full) {
@@ -998,12 +1013,24 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     return page;
   }
 
-  // Test mode: what the contract is tested against (the schematic's implementation, and what each
-  // schematic it embeds is tested against), and the contract with how each part stands, run from
-  // here: all of it (Run checks), or a branch or clause (its own run button), with the run's log and
-  // the history beside it. As a run goes on only the contract's, log's and history's cards are drawn
-  // again (`here.paintRun`), so the canvas keeps its place.
-  const testView = (here, shown, uses) => {
+  // What's tested, as cards on the board beside the items (the user's choice, 2026-12-09: Test mode
+  // went, and its cards came to the board): what the contract is tested against (the schematic's
+  // implementation, its secrets and workspace, and what each schematic it embeds is tested against),
+  // what's relied on, the history and the run's log; and on the contract item, how it stands and its
+  // Run (all of it), each branch and clause with its own. As a run goes on, only these are drawn
+  // again, in place (`here.paintRun`), so the board keeps its place.
+  const testParts = (here, shown, uses) => {
+    // What's drawn of them now, each with how it's made, for drawing again in place (`paintRun`).
+    here.painting = [];
+    here.paintRun = () => {
+      for (const one of here.painting) {
+        if (!one.el.isConnected) continue;
+        const next = one.make();
+        if (!next) continue;
+        one.el.replaceWith(next);
+        one.el = next;
+      }
+    };
     const change = here.proposal && shown.changes?.implementation ? 'changed' : null;
     const own = shown.implementation
       ? renderImplementation(shown.implementation)
@@ -1023,39 +1050,31 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     };
     const nameOf = (id) => contractPartName(shown.contract, id);
 
-    const contractCard = () => {
+    const canRunAll = () => {
       const state = runOf(here, shown);
-      const viewing = Boolean(here.viewRun);
-      const running = runningKeys(state);
-      const busy = Boolean(state?.running);
-      const overall = contractStanding(shown.contract, state?.results ?? {}, running);
-      // A run that never got to its checks (the code didn't start) says so in the header, once.
-      if (state && !busy && state.outcome === 'error' && !Object.keys(state.results).length) Object.assign(overall, { status: 'error', label: 'Didn’t run' });
+      const overall = contractStanding(shown.contract, state?.results ?? {}, runningKeys(state));
       const missing = (here.secrets ?? []).filter((one) => !one.set).map((one) => one.name);
-      const canRun = Boolean(shown.implementation) && overall.total > 0 && !viewing && !branchUnknown(here, shown) && !missing.length;
-      const contract = h('div', { className: state?.stale ? 'run-stale' : '' });
-      renderContract(contract, shown.contract, {
-        titleOf: (link) => {
-          const { target, part } = parseLink(link);
-          return part ? `${titleOf(target, shown, uses)} › ${part}` : titleOf(target, shown, uses);
-        },
-        results: state?.results ?? {},
-        running,
-        onRun: canRun ? (id) => run(id) : null,
-        busy,
-        folded: here.contractFolded,
-        onFold: (id, shut) => (shut ? here.contractFolded.add(id) : here.contractFolded.delete(id)),
-      });
+      return { state, overall, missing, can: Boolean(shown.implementation) && overall.total > 0 && !here.viewRun && !branchUnknown(here, shown) && !missing.length };
+    };
+    // Over the contract item: how its checks stand, Run (or Stop), the code they run against, and
+    // what the last run did.
+    const contractRun = () => {
+      const { state, overall, missing, can: canRun } = canRunAll();
+      const viewing = Boolean(here.viewRun);
+      const busy = Boolean(state?.running);
+      // A run that never got to its checks (the code didn't start) says so, once.
+      if (state && !busy && state.outcome === 'error' && !Object.keys(state.results).length) Object.assign(overall, { status: 'error', label: 'Didn’t run' });
       const action = viewing ? null : busy
         ? h('button', { type: 'button', className: 'run-all', disabled: state.phase === 'stopping', onclick: () => api.testStop(here.schemaId, state.id) }, state.phase === 'stopping' ? 'Stopping…' : 'Stop')
         : h('button', { type: 'button', className: 'run-all primary', disabled: !canRun, title: canRun ? `Run every check against ${targetLabel(targetFor(here, shown), state?.code)}` : missing.length ? `Set its ${missing.length === 1 ? 'secret' : 'secrets'} first: ${missing.join(', ')}` : branchUnknown(here, shown) ? 'Pick the branch to run first: its repository doesn’t say which is its default' : shown.implementation ? 'The contract has no checks to run yet' : 'It has no implementation to run the checks against', onclick: () => run() }, state ? 'Run again' : 'Run checks');
       const said = runSentence(state, here.runError, nameOf)
-        ?? (missing.length && !viewing ? `It needs ${missing.length === 1 ? 'a secret' : 'secrets'} not set on this Mac yet (${missing.join(', ')}): set ${missing.length === 1 ? 'it' : 'them'} under Implementation, then run its checks.` : null);
-      return h('section', { className: 'test-card test-contract' },
-        h('header', {}, h('h2', {}, 'Contract'), h('span', { className: `run-standing ${busy ? 'running' : overall.status}` }, busy ? 'Running…' : state ? overall.label : overall.total ? `${overall.total} ${overall.total === 1 ? 'check' : 'checks'}, not run` : 'No checks yet'), action),
-        viewing ? viewingLine(here, shown, state) : codeSwitch(here, shown, version, workspace),
-        said && h('p', { className: `run-line${state?.outcome === 'error' || here.runError || (missing.length && !state) ? ' trouble' : ''}` }, said),
-        contract);
+        ?? (missing.length && !viewing ? `It needs ${missing.length === 1 ? 'a secret' : 'secrets'} not set on this Mac yet (${missing.join(', ')}): set ${missing.length === 1 ? 'it' : 'them'} on the Secrets card, then run its checks.` : null);
+      return h('div', { className: `contract-run${state?.stale ? ' run-stale' : ''}` },
+        h('div', { className: 'contract-run-head' },
+          h('span', { className: `run-standing ${busy ? 'running' : overall.status}` }, busy ? 'Running…' : state ? overall.label : overall.total ? `${overall.total} ${overall.total === 1 ? 'check' : 'checks'}, not run` : 'No checks yet'),
+          shown.implementation && (viewing ? viewingLine(here, shown, state) : codeSwitch(here, shown, version, workspace)),
+          action),
+        said && h('p', { className: `run-line${state?.outcome === 'error' || here.runError || (missing.length && !state) ? ' trouble' : ''}` }, said));
     };
 
     // The run's log and the history of runs, each a card of its own beside the contract (the
@@ -1107,7 +1126,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
           const results = strip(prefix, state?.results ?? {});
           return reliance({
             title: one.ownerName,
-            line: one.version === 'proposal' ? 'From its proposal, not yet accepted.' : null,
+            line: one.version === 'proposal' ? 'From its draft preview, not yet accepted.' : null,
             expects: one.use.expects,
             results,
             running: new Set([...running].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))),
@@ -1153,23 +1172,10 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         }));
     };
 
-    // As a run goes on, only its cards are drawn again, in place, so the canvas keeps its place.
-    const painted = { contract: contractCard(), log: logCard(), history: historyCard(), reliedOn: reliedOnCard() };
-    const makers = { contract: contractCard, log: logCard, history: historyCard, reliedOn: reliedOnCard };
-    here.paintRun = () => {
-      for (const [name, make] of Object.entries(makers)) {
-        const next = make();
-        if (!painted[name] || !next) continue;
-        painted[name].replaceWith(next);
-        painted[name] = next;
-      }
-    };
-    const unset = (here.secrets ?? []).filter((one) => !one.set).length;
-    const implementation = h('section', { className: 'test-card test-implementation' },
+    const implementationCard = () => h('section', { className: 'test-card test-implementation' },
       h('header', {},
         h('h2', {}, 'Implementation'),
-        change && statusPills(...marker(change, approvals.has(IMPLEMENTATION))),
-        change && approveButton(here, shown, IMPLEMENTATION, change, 'the implementation')),
+        change && statusPills(...marker(change))),
       // Why the proposal changes it, as the AI said (`reasons`' `@implementation`), as an item's drawer says.
       change && here.proposal && shown.reasons?.[IMPLEMENTATION] && h('div', { className: 'impl-why' },
         h('strong', { className: 'card-drawer-title' }, 'Why it changes'), h('p', {}, shown.reasons[IMPLEMENTATION])),
@@ -1181,165 +1187,23 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
           ? ` its implementation here: ${SOURCE_LABELS[use.implementation.source.kind]} `
           : use.implemented ? ' its own implementation' : ' nothing yet: neither it nor this schematic says where its code is'),
         use.implementation && h('code', {}, sourceLine(use.implementation.source))))));
-    const secrets = here.secrets?.length > 0 && h('section', { className: `test-card test-secrets${unset ? ' wanting' : ''}` },
+    const secretsCard = () => here.secrets?.length > 0 && (() => {
+      const unset = here.secrets.filter((one) => !one.set).length;
+      return h('section', { className: `test-card test-secrets${unset ? ' wanting' : ''}` },
       h('header', {}, h('h2', {}, 'Secrets'), h('span', { className: unset ? 'run-standing trouble' : 'muted' }, unset ? `${unset} not set` : 'All set')),
       secretsView(here, shown));
-    const workspaceCard = workspace && h('section', { className: 'test-card test-workspace' },
+    })();
+    const workspaceCard = () => workspace && h('section', { className: 'test-card test-workspace' },
       h('header', {}, h('h2', {}, 'Workspace'), h('span', { className: 'muted' }, workspace.cloned ? (workspace.changes ? `${workspace.changes} not committed` : 'Clean') : 'Not cloned yet')),
       workspaceView(here, shown, workspace));
 
-    // Cards side by side, each a column of its own (the user's choice: one column was hard to take
-    // in and pushed what matters down the page, and there's no need to be compact), on a canvas that
-    // pans and zooms: what it runs against, the contract, the history and the log. Dragging on a card's text or controls selects or uses them; anywhere
-    // else it pans. Where it was left is kept per tab while the app is open.
-    // A handle after each card widens or narrows it (the user's choice); see sizedColumns below.
-    const world = h('div', { className: 'test-world' }, ...sizedColumns([
-      ['implementation', implementation], ['secrets', secrets], ['workspace', workspaceCard],
-      ['contract', painted.contract], ['relied-on', painted.reliedOn], ['relies', reliesCard()], ['history', painted.history], ['log', painted.log],
-    ], () => Number(/scale\(([\d.]+)\)/.exec(world.style.transform)?.[1] ?? 1)));
-    const size = { width: 1600, height: 1000 };
-    new ResizeObserver(() => {
-      size.width = world.offsetWidth;
-      size.height = world.offsetHeight;
-    }).observe(world);
-    const holder = makeCanvas(h('div', { className: 'diagram test-canvas' }, world), {
-      drawing: world,
-      size,
-      minScale: 0.2,
-      rubber: true,
-      saved: here.views?.test ?? { x: 24, y: 20, scale: 1 },
-      panFrom: (event) => !event.target.closest('button, a[href], input, textarea, select, summary, pre, code, p, li, h2, h3, h4, .branch-menu'),
-      onChange: (kept) => {
-        here.views ??= {};
-        here.views.test = kept;
-      },
-    });
-    return h('div', { className: 'page test-page' }, holder);
+    return {
+      // In the order they're first placed down the board's sides.
+      cards: { implementation: implementationCard, secrets: secretsCard, workspace: workspaceCard, 'relied-on': reliedOnCard, relies: reliesCard, history: historyCard, log: logCard },
+      contractRun,
+      onRun: () => (canRunAll().can ? (id) => run(id) : null),
+    };
   };
-
-  // Test mode's columns, each a card with a handle after it that widens or narrows it (the user's
-  // choice; as wide as wanted, never narrower than 280px), and a grip above it, centred, that drags
-  // it along the row to put the cards in another order (the user's choice), the others gliding out of
-  // its way. Widths and order are kept on this Mac for every schematic alike (localStorage, as the
-  // board's focus width is); a double-click on a width handle gives the column its own width back.
-  // A card drawn again as a run goes on (paintRun) takes its column's width from the column.
-  const TEST_WIDTHS = 'test-column-widths';
-  const TEST_ORDER = 'test-column-order';
-  const LEAST_COLUMN = 280;
-  const kept = (key, empty) => {
-    try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? empty; } catch { return empty; }
-  };
-  const keepIt = (key, value) => {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not kept */ }
-  };
-
-  // The kept order, with any card it doesn't know put after the one it follows by default.
-  function inKeptOrder(names) {
-    const saved = kept(TEST_ORDER, []);
-    const order = Array.isArray(saved) ? saved.filter((name) => names.includes(name)) : [];
-    names.forEach((name, index) => {
-      if (order.includes(name)) return;
-      const before = names.slice(0, index).reverse().find((other) => order.includes(other));
-      order.splice(before ? order.indexOf(before) + 1 : 0, 0, name);
-    });
-    return order;
-  }
-
-  function sizedColumns(cards, scaleOf) {
-    const widths = kept(TEST_WIDTHS, {});
-    const present = cards.filter(([, card]) => card);
-    const byName = new Map(present);
-    const units = [];
-    const columns = inKeptOrder(present.map(([name]) => name)).flatMap((name) => {
-      const card = byName.get(name);
-      const grip = h('div', { className: 'test-move', role: 'button', 'aria-label': `Move the ${name} card`, title: 'Drag to move this card' }, h('span'));
-      const column = h('div', { className: `test-column test-column-${name}` }, grip, card);
-      column.dataset.name = name;
-      if (widths[name]) column.style.width = `${widths[name]}px`;
-      const handle = h('div', { className: 'test-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `Widen or narrow the ${name} card`, title: 'Drag to widen or narrow it; double-click for its own width' }, h('span'));
-      const unit = { name, column, handle };
-      units.push(unit);
-      dragging(handle, (from) => ({ width: column.getBoundingClientRect().width / scaleOf(), x: from.clientX }), (moved, start) => {
-        const width = Math.round(Math.max(LEAST_COLUMN, start.width + (moved.clientX - start.x) / scaleOf()));
-        column.style.width = `${width}px`;
-        widths[name] = width;
-      }, () => keepIt(TEST_WIDTHS, widths));
-      handle.addEventListener('dblclick', () => {
-        delete widths[name];
-        column.style.width = '';
-        keepIt(TEST_WIDTHS, widths);
-      });
-      dragging(grip, (from) => {
-        column.classList.add('moving');
-        return { x: from.clientX, left: column.offsetLeft };
-      }, (moved, start) => moveAlong(unit, start.left + (moved.clientX - start.x) / scaleOf()), () => {
-        column.classList.remove('moving');
-        glide(column, column.style.transform);
-        keepIt(TEST_ORDER, units.map((each) => each.name));
-      });
-      return [column, handle];
-    });
-
-    // The column being moved follows the pointer (`left`, where it'd be in the row); once its middle
-    // passes a neighbour's, it takes that one's place, the neighbour gliding to where it was.
-    function moveAlong(unit, left) {
-      const middle = left + unit.column.offsetWidth / 2;
-      for (;;) {
-        const at = units.indexOf(unit);
-        const next = units[at + 1];
-        const before = units[at - 1];
-        if (next && next.column.offsetLeft + next.column.offsetWidth / 2 < middle) swap(at, at + 1);
-        else if (before && before.column.offsetLeft + before.column.offsetWidth / 2 > middle) swap(at - 1, at);
-        else break;
-      }
-      unit.column.style.transform = `translateX(${left - unit.column.offsetLeft}px)`;
-    }
-
-    // Puts units[first] after units[first + 1], in the list and in the row.
-    function swap(first, second) {
-      const [a, b] = [units[first], units[second]];
-      const moved = a.column.classList.contains('moving') ? b : a;
-      const was = moved.column.offsetLeft;
-      b.handle.after(a.column, a.handle);
-      units[first] = b;
-      units[second] = a;
-      glide(moved.column, `translateX(${was - moved.column.offsetLeft}px)`);
-    }
-
-    return columns;
-  }
-
-  // Shows a column moved by `from` (a transform), then glides it to where it now is.
-  function glide(column, from) {
-    column.style.transition = 'none';
-    column.style.transform = from;
-    column.getBoundingClientRect();
-    column.style.transition = '';
-    column.style.transform = '';
-  }
-
-  // A drag on a handle of Test mode's, kept from the canvas (which would pan).
-  function dragging(element, begin, move, end) {
-    element.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const start = begin(event);
-      element.setPointerCapture(event.pointerId);
-      element.classList.add('dragging');
-      const onMove = (moved) => move(moved, start);
-      const onEnd = () => {
-        element.removeEventListener('pointermove', onMove);
-        element.removeEventListener('pointerup', onEnd);
-        element.removeEventListener('pointercancel', onEnd);
-        element.classList.remove('dragging');
-        end();
-      };
-      element.addEventListener('pointermove', onMove);
-      element.addEventListener('pointerup', onEnd);
-      element.addEventListener('pointercancel', onEnd);
-    });
-  }
 
   // Its secrets: what its code needs that isn't in its repository, each set or not on this Mac (see
   // main/secrets.js). Only the user enters a value (the user's choice), in a field that never shows
@@ -1502,7 +1366,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const when = new Date(state.endedAt ?? state.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const took = state.endedAt ? ` in ${Math.max(1, Math.round((state.endedAt - state.startedAt) / 1000))} s` : '';
     const by = state.by === 'ai' ? ' by your AI' : state.by === 'auto' ? ' by itself' : '';
-    const stale = state.stale ? ' The proposal has changed since, so these results are out of date.' : '';
+    const stale = state.stale ? ' The draft preview has changed since, so these results are out of date.' : '';
     if (state.outcome === 'error' && state.detail) return `At ${when}${by ? `,${by}` : ''}, tried${against}: ${state.detail}${stale}`;
     if (!state.consumers?.length) {
       const { passed = 0, failed = 0, error: unchecked = 0 } = state.counts ?? {};
@@ -1613,7 +1477,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       here.viewRun = null;
       render();
     });
-    const of = run.version === 'proposal' ? 'the proposal' : run.version === shown.draftId ? 'this draft' : `another draft${shown.line?.includes(run.version) ? ` (draft ${shown.line.indexOf(run.version) + 1})` : ''}`;
+    const of = run.version === 'proposal' ? 'the draft preview' : run.version === shown.draftId ? 'this draft' : `another draft${shown.line?.includes(run.version) ? ` (draft ${shown.line.indexOf(run.version) + 1})` : ''}`;
     return h('div', { className: 'run-viewing' },
       h('span', {}, `A run of ${of} against ${run.code?.label ?? targetLabel(run.target)}${run.version === versionOf(here, shown) ? '' : ', shown on this one’s contract'}, from the history.`),
       back);
@@ -1677,7 +1541,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   }
   const LOG_WRAP = 'test-log-wrap';
 
-  // Something that scrolls inside a Test mode card (the log, the history) has the wheel to itself
+  // Something that scrolls inside a test card (the log, the history) has the wheel to itself
   // while the pointer is over it (the user's choice): it never passes on to the canvas, which would
   // pan once it reached its end; there it rubber-bands instead, sliding within what holds it (which
   // clips it), to say it goes no further. ⌘ or a pinch still zooms the canvas.
@@ -1747,47 +1611,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     place();
   }
 
-  // In the toolbar, with a schema open: the mode, and the focus: what the AI's work on this draft is
-  // for.
+  // In the toolbar, before the drafts: nothing now (the user's choice, 2026-12-09: the mode and the
+  // focus went, as SmartDoc's did; what's tested is on the board).
   function breadcrumb() {
-    if (!path.length) return [];
-    // (Home is a tab of its own, in the window's top bar.)
-    const list = [modes.button];
-    // A focus is what the AI's design work is for, so it belongs to Design.
-    if (modes.mode() === 'design' && top().choices) list.push(focusButton(top()));
-    return list;
+    return [];
   }
-
-  // The focus: what this draft was written for. Clicking it opens the card to set the AI a new one.
-  function focusButton(here) {
-    const { shown } = here.choices;
-    const focus = shown.focus;
-    const label = focus?.title ?? 'No focus yet';
-    const button = h('button', { className: 'tool-button crumb-focus', type: 'button', id: 'focus-button', title: focus?.goal ?? label, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': focusMenu.id },
-      h('span', { className: 'crumb-here' }, label));
-    button.insertAdjacentHTML('beforeend', CHEVRON);
-    button.addEventListener('click', async () => {
-      if (!focusMenu.hidden) return setFocusMenuOpen(false);
-      focusMenu.style.left = `${button.getBoundingClientRect().left}px`;
-      await fillFocusMenu(here);
-      return setFocusMenuOpen(true);
-    });
-    return button;
-  }
-
-  const closeFocus = () => { focusMenu.hidden = true; };
-
-  function setFocusMenuOpen(open) {
-    focusMenu.hidden = !open;
-    document.getElementById('focus-button')?.setAttribute('aria-expanded', String(open));
-  }
-
-  // The prompt to send the AI. It names the window, so the AI that gets it works in this one.
-  const focusPrompt = (shown, goal, title) => [
-    `Work on the design of “${shown.name}” (schematic ${shown.id}) in SmartSpec${goal ? `, focusing on: ${goal}` : ', and suggest improvements.'}`,
-    title && `Call this focus “${title}”.`,
-    api.windowId && `Take over SmartSpec window ${api.windowId} with use_window first.`,
-  ].filter(Boolean).join(' ');
 
   function copyButton(kind, text, id, getPrompt) {
     const button = h('button', { className: `${kind} focus-copy`, type: 'button', id });
@@ -1802,34 +1630,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     return button;
   }
 
-  // This draft's focus, earlier drafts' to run again, and a new one.
-  async function fillFocusMenu(here) {
-    const { shown } = here.choices;
-    const { current, earlier } = await api.listFocuses(here.schemaId, here.proposal ? { proposal: true } : { draftId: shown.draftId });
-    const heading = (text) => h('h2', { className: 'focus-heading' }, text);
-    const field = h('textarea', { className: 'focus-goal-input', id: 'focus-goal', rows: 2, 'aria-label': 'What the AI should focus on', placeholder: 'What should your AI focus on? Leave empty for general improvements. For example: what happens when the ledger is down' });
-    focusMenu.replaceChildren(
-      heading(here.proposal ? 'On this proposal' : 'On this draft'),
-      current
-        ? h('div', { className: 'tool-option focus-option focus-current' }, h('span', { className: 'tool-option-text' },
-          h('strong', {}, current.title),
-          current.goal !== current.title && h('span', { className: 'focus-goal' }, current.goal)))
-        : h('p', { className: 'focus-empty' }, 'No focus on this draft.'),
-      ...(earlier.length ? [heading('From earlier drafts')] : []),
-      ...earlier.map((focus, index) => h('div', { className: 'tool-option focus-option focus-earlier' },
-        h('span', { className: 'tool-option-text' },
-          h('strong', {}, focus.title),
-          focus.goal !== focus.title && h('span', { className: 'focus-goal' }, focus.goal),
-          h('span', { className: 'focus-meta' }, `From ${focus.draft}`)),
-        copyButton('secondary-button', 'Copy the prompt to run it again', `focus-again-${index}`, () => focusPrompt(shown, focus.goal, focus.title)))),
-      heading('New focus'),
-      h('div', { className: 'focus-new' }, field, copyButton('primary-button', 'Copy the prompt', 'focus-copy', () => focusPrompt(shown, field.value.trim()))),
-      api.windowId && h('p', { className: 'take-over-note' }, 'Your AI will take over this window when you send it the prompt.'),
-    );
-  }
-
-  // The draft controls: the draft showing, with arrows to the ones either side, and its note on
-  // hover. A proposal counts as the draft it would become.
+  // The draft controls: the draft showing, with no tooltip (the user's choice, 2026-12-10: its note
+  // showed on hover; it's in the drafts' card). A proposal counts as the draft it would become.
   // The drafts, in the top bar just after the focus, as SmartDoc's: the draft showing (or the next
   // draft's preview, for a proposal), opening a card of the schematic's drafts, newest first, each
   // with when it was made and its note, the proposal waiting on it first as the next draft's preview,
@@ -1843,7 +1645,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   function draftControls(here, shown) {
     const label = here.proposal ? `Draft ${shown.total + 1} preview` : `Draft ${shown.number} of ${shown.total}`;
-    const button = h('button', { className: 'tool-button draft-button', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: shown.note ?? null, onclick: () => openDrafts(here, shown, button) },
+    const button = h('button', { className: 'tool-button draft-button', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => openDrafts(here, shown, button) },
       h('span', { className: 'draft-label' }, label));
     button.insertAdjacentHTML('beforeend', CHEVRON);
     draftButton = button;
@@ -1856,8 +1658,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   }
   async function openDrafts(here, shown, button) {
     if (!draftCard.hidden) return closeDrafts();
+    // Above the button, in the bottom bar, as tall as there's room for.
     const at = button.getBoundingClientRect();
     draftCard.style.left = `${Math.max(8, Math.min(innerWidth - 320 - 8, at.left))}px`;
+    draftCard.style.bottom = `${innerHeight - at.top + 6}px`;
+    draftCard.style.maxHeight = `${Math.max(160, at.top - 16)}px`;
     draftCard.replaceChildren(h('p', { className: 'focus-empty' }, 'Loading drafts…'));
     draftCard.hidden = false;
     button.setAttribute('aria-expanded', 'true');
@@ -1868,7 +1673,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       h('span', { className: 'tool-option-text' }, h('strong', {}, name), about && h('span', { className: 'draft-about' }, about)));
     const waiting = here.proposal ? shown : shown.proposal;
     draftCard.replaceChildren(
-      waiting && option(`Draft ${shown.total + 1} preview`, [when(waiting.createdAt), 'Proposed by the AI, for you to review'].filter(Boolean).join(' · '), Boolean(here.proposal), () => { here.proposal = true; here.draftId = null; remember(); render(); }),
+      waiting && option(`Draft ${shown.total + 1} preview`, [when(waiting.createdAt), 'Written by the AI, for you to review'].filter(Boolean).join(' · '), Boolean(here.proposal), () => { here.proposal = true; here.draftId = null; remember(); render(); }),
       ...drafts.map((draft) => option(`Draft ${draft.number}`, [when(draft.createdAt), draft.note].filter(Boolean).join(' · '), !here.proposal && draft.id === shown.draftId,
         () => { here.proposal = false; here.draftId = draft.latest ? null : draft.id; remember(); render(); })),
     );
@@ -1893,55 +1698,23 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     if (event.key === 'Escape' && !draftCard.hidden) closeDrafts();
   });
 
-  // Left-aligned, just after the breadcrumb (its mode and focus), as SmartDoc's: when that leaves no
-  // room before the right-hand controls, the label goes, then the control too. Each time starts from
-  // everything shown.
-  const DRAFT_NAV_GAP = 12;
-  function placeDraftNav() {
-    if (draftNav.hidden) return;
-    draftNav.classList.remove('compact', 'collapsed');
-    const bar = draftNav.parentElement.getBoundingClientRect();
-    const end = draftNav.parentElement.querySelector('.top-bar-end').getBoundingClientRect().left - DRAFT_NAV_GAP - bar.left;
-    const fits = () => {
-      const last = crumbs.lastElementChild?.getBoundingClientRect().right ?? bar.left;
-      const start = last + DRAFT_NAV_GAP - bar.left;
-      draftNav.classList.add('pushed');
-      draftNav.style.left = `${start}px`;
-      return start + draftNav.offsetWidth <= end;
-    };
-    if (fits()) return;
-    draftNav.classList.add('compact');
-    if (fits()) return;
-    draftNav.classList.add('collapsed');
-  }
-
-
-  // The bottom bar is about this view. It shows everywhere but home, so it always has something to
-  // say: the app's own short sentence on what's being done now or what needs doing, not the AI's note
-  // and not what each button does, on one line that never wraps (the full sentence is on hover).
-  // What there is to decide is a card in the chat's conversation, saying what it is, with its
-  // buttons, not in the bar (the user wants the chat to be where they work, the AI leading):
-  // `{ said, cards }`, each card as chat-panel.js takes them, its actions with `run`. The first of
-  // these that applies is what it says.
-  const reviewLine = (said) => h('p', { className: 'review-bar-text', title: said }, said);
-  // The bottom bar is the actions bar: what there is to decide about the view (a card from
-  // reviewBar), what it is and a line on what's happening now and what deciding does, on the left,
-  // with its buttons on the right (the user's choice: it was a sentence, then a banner across the
-  // top); with nothing to decide, its sentence on what's going on. It explains, and no more: what's
-  // in a proposal, and the AI's note on it, are for the board and the chat (the user's choice).
+  // The bottom bar holds the view's buttons, and nothing to read (the user's choice, 2026-12-10: the
+  // buttons floated over the top of the board, where a card filling the middle ran under them; the
+  // bar's sentence and its card's lines went with the move). At its left the drafts, in its middle
+  // Focus | Overview (the user's choice), at its right what there is to decide (Discard, Accept; Review; Go to the latest).
+  // reviewBar still works out what the view is and what deciding does (`said`, the card's title and
+  // lines), which the bar no longer shows.
   function showBar(view) {
     bottomBar.hidden = !view;
     if (!view) return bottomBar.replaceChildren();
     const card = view.cards?.[0];
-    if (!card) return bottomBar.replaceChildren(reviewLine(view.said));
-    const line = [...(card.lines ?? []), card.decide].filter(Boolean).join(' ');
     bottomBar.replaceChildren(
-      h('div', { className: 'review-bar-card' },
-        h('div', { className: 'review-bar-title' }, card.title),
-        line && h('div', { className: 'review-bar-line', title: line }, line),
-      ),
-      h('div', { className: 'review-bar-actions' }, ...(card.actions ?? []).map((action) => h('button', {
-        className: action.kind === 'primary' ? 'primary-button' : 'secondary-button',
+      h('div', { className: 'review-bar-start' }, draftNav),
+      viewSwitch,
+      // As SmartDoc's toolbar buttons (the user's choice, 2026-12-10): in a capsule, each as the draft
+      // picker is, the one to press in the accent.
+      card?.actions?.length > 0 && h('div', { className: 'review-bar-actions toolbar-group' }, ...card.actions.map((action) => h('button', {
+        className: `tool-button toolbar-action${action.kind === 'primary' ? ' toolbar-primary' : ''}`,
         type: 'button',
         'data-action': action.id,
         title: action.title ?? null,
@@ -1962,21 +1735,21 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       const unsent = waiting - sent;
       const aiWaits = aiWaiting.includes(shown.proposalId);
       const isNew = !shown.total;
-      const askText = `I’ve commented on the ${isNew ? 'proposed new schematic' : 'proposed changes to'} ${name} (schematic ${here.schemaId}). Read my comments, answer each one, and propose again if they need changes.`;
+      const askText = `I’ve commented on the draft preview of ${isNew ? 'the new schematic ' : ''}${name} (schematic ${here.schemaId}). Read my comments, answer each one, and update the draft preview if they need changes.`;
       // Comments sent to an AI in another app that has stopped waiting may be with it, or not: the
       // chat's AI can still be asked.
       const shortcut = unsent > 0 && aiWaits
-        ? { id: 'send-comments', key: `send-comments:${shown.proposalId}:${unsent}`, kind: 'primary', label: `Send ${many(unsent, 'comment')} to your AI`, title: 'Ask the AI to answer your comments, and change what it proposed if it needs to', run: () => answer(() => api.sendComments(here.schemaId)) }
-        : waiting > 0 && !aiWaits && { id: 'ask-comments', key: `ask-comments:${shown.proposalId}:${waiting}`, label: `Ask the AI to answer ${waiting === 1 ? 'your comment' : `your ${waiting} comments`}`, title: 'Asks the AI in the chat to answer your comments, and change what it proposed if they need it', text: askText };
+        ? { id: 'send-comments', key: `send-comments:${shown.proposalId}:${unsent}`, kind: 'primary', label: `Send ${many(unsent, 'comment')} to your AI`, title: 'Ask the AI to answer your comments, and change the draft preview if it needs to', run: () => answer(() => api.sendComments(here.schemaId)) }
+        : waiting > 0 && !aiWaits && { id: 'ask-comments', key: `ask-comments:${shown.proposalId}:${waiting}`, label: `Ask the AI to answer ${waiting === 1 ? 'your comment' : `your ${waiting} comments`}`, title: 'Asks the AI in the chat to answer your comments, and change the draft preview if they need it', text: askText };
       // An item full screen: the bar is about it.
       const item = here.full ? fullItem(here, shown) : null;
       const reviewed = bar(sent && !unsent ? `The AI is dealing with your ${many(sent, 'comment')} on ${name}.`
-        : isNew ? `You're reviewing ${name}, a new schematic the AI has proposed.` : `You're reviewing changes the AI has proposed to ${name}.`, {
+        : isNew ? `You're reviewing the draft preview of ${name}, a new schematic the AI has written.` : `You're reviewing the AI's draft preview of ${name}.`, {
         id: `proposal-${shown.proposalId}`,
         at: shown.createdAt ?? null,
-        title: item ? `${item.title}, ${isNew ? `in the new schematic ${name}` : `in the proposed changes to ${name}`}` : isNew ? `New schematic: ${name}` : `Proposed changes to ${name}`,
+        title: item ? `${item.title}, ${isNew ? `in the new schematic ${name}` : `in the draft preview of ${name}`}` : isNew ? `New schematic: ${name}` : `Draft ${shown.total + 1} preview of ${name}`,
         lines: [
-          item?.line ?? approvedLine(shown),
+          item?.line,
           sent && !unsent ? `The AI is dealing with your ${many(sent, 'comment')}.`
             : unsent ? `You have ${many(unsent, 'comment')} the AI hasn’t answered${aiWaits ? ', and it’s waiting for the go-ahead' : ''}.` : null,
         ].filter(Boolean),
@@ -1984,10 +1757,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         actions: [
           { id: 'proposal-discard', label: 'Discard', run: () => answer(async () => {
             await api.discardProposal(here.schemaId);
-            // The chat stays the draft's, so it knows what became of the proposal.
-            onNote({ text: `Discarded the proposed ${isNew ? 'new schematic' : 'changes to'} ${name}`, detail: `Discarded the proposed ${isNew ? 'new schematic' : 'changes to'} ${name} (schematic ${here.schemaId})` });
+            // The chat stays the draft's, so it knows what became of the draft preview.
+            onNote({ text: `Discarded the draft preview of ${isNew ? 'the new schematic ' : ''}${name}`, detail: `Discarded the draft preview of ${isNew ? 'the new schematic ' : ''}${name} (schematic ${here.schemaId})` });
           }) },
-          { id: 'proposal-accept', label: 'Accept', kind: 'primary', run: () => answer(async () => {
+          // Named with the draft it makes, as SmartDoc's (a new schematic's first is Draft 1).
+          { id: 'proposal-accept', label: `Accept as Draft ${shown.total + 1}`, kind: 'primary', run: () => answer(async () => {
             if (await api.acceptProposal(here.schemaId) === 'ask') onAsk(askText);
           }) },
         ],
@@ -1997,24 +1771,15 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       if (item) Object.assign(reviewed.cards[0], { decide: null, actions: [] });
       return reviewed;
     }
-    // A proposal waiting on this schematic.
+    // A draft preview waiting on this schematic.
     if (shown.proposal) {
-      return bar(`The AI has proposed changes to ${name} for you to review.`, {
+      return bar(`The AI has written a draft preview of ${name} for you to review.`, {
         id: `proposal-${shown.proposal.id}`,
         at: shown.proposal.createdAt ?? null,
-        title: `Proposed changes to ${name}`,
-        decide: 'Review them to accept or discard them.',
-        actions: [{ id: 'view-proposal', label: 'Review', kind: 'primary', run: () => { here.proposal = true; modes.set('design'); render(); } }],
+        title: `Draft ${shown.total + 1} preview of ${name}`,
+        decide: 'Review it to accept or discard it.',
+        actions: [{ id: 'view-proposal', label: 'Review', kind: 'primary', run: () => { here.proposal = true; render(); } }],
       });
-    }
-    if (modes.mode() === 'test') {
-      const state = runOf(here, shown);
-      if (!shown.implementation) return bar(`${name} has no implementation yet, so there's nothing to run its checks against.`);
-      if (!state) return bar(`Run the checks to fetch the code of ${name}, start it and test it against its contract.`);
-      if (state.running) return bar(`Running the checks of ${name}${state.code?.label ? ` against ${state.code.label}` : ''}. Stop tidies up whatever was started.`);
-      const overall = contractStanding(shown.contract, state.results);
-      if (state.outcome === 'error' && !Object.keys(state.results).length) return bar(`The checks for ${name} couldn't be run: the contract card says why.`);
-      return bar(state.outcome === 'error' && state.detail ? `The checks for ${name} couldn't all be run.` : `The contract of ${name}${state.code?.label ? ` against ${state.code.label}` : ''}: ${overall.label.toLowerCase()}.${state.stale ? ' The proposal has changed since it was run.' : ''}`);
     }
     // An earlier draft, with the way back to the latest.
     if (shown.number < shown.total) {
@@ -2036,23 +1801,12 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     return bar(`You're looking at ${what}, full screen.`);
   }
 
-  // How many of the proposal's changes the user has approved, for the bar.
-  function approvedLine(shown) {
-    const changes = shown.changes;
-    if (!changes) return null;
-    const total = Object.keys(changes.items).length + changes.removed.length + (changes.contract ? 1 : 0);
-    const done = approvals.size;
-    if (!total) return null;
-    if (!done) return `Approve each change as you go, or accept them all as proposed.`;
-    return done >= total ? `You’ve approved all ${total === 1 ? 'of it' : `${total} changes`}.` : `You’ve approved ${done} of ${total} changes; the rest are accepted as proposed.`;
-  }
-
   // The item showing full screen while a proposal is reviewed: its title, and a line on how it shows
   // (or what the proposal does to it). Its controls are in its own drawer (see cardDrawer).
   const SHOWING = {
-    changes: () => 'Showing what the proposal changes in it: new in green, removed in red, changed in amber.',
-    before: (number) => `Showing it as it is in draft ${number}, what the proposal removes in red.`,
-    after: () => 'Showing it as it would be once accepted, what the proposal adds in green.',
+    changes: () => 'Showing what the draft preview changes in it: new in green, removed in red, changed in amber.',
+    before: (number) => `Showing it as it is in draft ${number}, what the draft preview removes in red.`,
+    after: () => 'Showing it as it would be once accepted, what the draft preview adds in green.',
   };
   function fullItem(here, shown) {
     const use = shown.uses.find((one) => one.id === here.item);
@@ -2062,7 +1816,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       : shown.changes?.removed?.some((one) => one.id === here.item) ? 'removed' : shown.changes?.items?.[here.item];
     const diff = here.fullDiff;
     const line = diff?.showing ? SHOWING[diff.showing](diff.basedOn)
-      : mark === 'added' ? 'New in this proposal.' : mark === 'removed' ? 'The proposal removes it.' : mark === 'changed' ? 'The proposal changes it.' : 'The proposal doesn’t change it.';
+      : mark === 'added' ? 'New in this draft preview.' : mark === 'removed' ? 'The draft preview removes it.' : mark === 'changed' ? 'The draft preview changes it.' : 'The draft preview doesn’t change it.';
     return { title, line };
   }
 
@@ -2097,10 +1851,32 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   const moves = (id) => `view-transition-name: item-${id}`;
   // A comment on the whole schematic has a place on the board like an item's, under this and its id.
   const WHOLE = 'comment:';
-  // What the proposal does to an item, until the user approves it: then Accepted (the user's choice).
-  const marker = (mark, approved = false) => (!mark ? [] : approved ? [pill('Accepted', 'item-change accepted')] : [pill(CHANGE_LABELS[mark], `item-change ${mark}`)]);
-  // The changes the user has approved in the proposal showing (see approveButton).
-  let approvals = new Set();
+  const THREAD = 'thread:';
+  // What's tested, on the board beside the items (see testParts): `test:<name>`, never an item's id
+  // (those are the AI's, and the layout keeps both).
+  const TEST = 'test:';
+  const TEST_TITLES = { implementation: 'Implementation', secrets: 'Secrets', workspace: 'Workspace', 'relied-on': 'Relied on by', relies: 'Relies on', history: 'History', log: 'Log' };
+  // Its card at a side: its icon, title and how it stands (what its header says, open).
+  function testFace(here, name) {
+    const said = here.test?.cards[name]?.()?.querySelector(':scope > header > span')?.textContent ?? '';
+    return h('div', { className: 'focus-neighbour board-card test-face' },
+      kindIcon(`test-${name}`, TEST_TITLES[name]),
+      h('span', { className: 'title-row' }, h('strong', {}, TEST_TITLES[name])),
+      said && h('span', { className: 'focus-meta' }, said));
+  }
+  // Open: its title bar, as an item's, over what Test mode's card held, drawn again in place as a
+  // run goes on.
+  function testFull(here, name) {
+    const make = here.test?.cards[name];
+    const card = make?.();
+    if (!card) return null;
+    here.painting.push({ el: card, make });
+    return h('article', { className: 'focus-card test-full', 'aria-label': TEST_TITLES[name] },
+      paneHead(TEST_TITLES[name], null, null, [`test-${name}`, TEST_TITLES[name]]),
+      h('div', { className: 'focus-body' }, card));
+  }
+  // What the proposal does to an item.
+  const marker = (mark) => (!mark ? [] : [pill(CHANGE_LABELS[mark], `item-change ${mark}`)]);
 
   // Where the user has placed each schematic's items on the board, as loaded, or as changed here
   // since (see board.js). Kept on this computer a moment after the user stops moving things, never
@@ -2175,6 +1951,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const everything = [...comments, ...earlier];
     const groups = groupComments(everything.filter((comment) => !comment.target.schematic && !comment.target.missing && ids.includes(comment.target.item)));
     const onWhole = everything.filter((comment) => comment.target.schematic);
+    here.wholeComments = onWhole;
+    // How many threads on each item still need something (a comment on this draft not marked No
+    // further action), for its card: its threads don't show while it's at a side (the user's choice,
+    // 2026-12-09: to tell from looking alone).
+    const openThreads = (id) => groups.filter((group) => group.target.item === id && group.comments.some((comment) => !comment.earlier && !comment.noFurtherAction)).length;
 
     let layout = await layoutOf(here.schemaId);
     // Where items start to shrink is the focus area's edge, for the layout's decisions below too.
@@ -2194,10 +1975,14 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const into = neighboursOf(centre, shown.links).left.map((entry) => entry.id).filter((id) => ids.includes(id));
     const showsFull = (id) => (fresh ? id === centre : layout.boxes[id] && !isCard(layout.boxes[id]));
 
-    const build = async (id) => (id.startsWith(WHOLE) ? null : fullView(here, id, views));
-    const items = await Promise.all(ids.map(async (id) => {
-      const card = await boardCard(id, { ...views, removed });
-      const element = h('article', { className: `board-item${isRemoved(id) ? ' removed' : ''}`, 'data-item': id, style: moves(id), 'aria-label': titleOf(id, shown, uses, removed) }, card);
+    // What's tested, as cards of their own beside the items (see testParts), those it has.
+    const tested = Object.entries(here.test?.cards ?? {}).filter(([, make]) => make()).map(([name]) => `${TEST}${name}`);
+    const placed = [...ids, ...tested];
+    const build = async (id) => (id.startsWith(WHOLE) || id.startsWith(THREAD) ? null : id.startsWith(TEST) ? testFull(here, id.slice(TEST.length)) : fullView(here, id, views));
+    const items = await Promise.all(placed.map(async (id) => {
+      const test = id.startsWith(TEST);
+      const card = test ? testFace(here, id.slice(TEST.length)) : await boardCard(id, { ...views, removed, openThreads });
+      const element = h('article', { className: `board-item${isRemoved(id) ? ' removed' : ''}${test ? ' board-test' : ''}`, 'data-item': id, style: moves(id), 'aria-label': test ? TEST_TITLES[id.slice(TEST.length)] : titleOf(id, shown, uses, removed) }, card);
       // What shows at full size is drawn now, so it doesn't arrive a moment after.
       if (showsFull(id)) {
         const full = await build(id);
@@ -2209,9 +1994,15 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     // Comments on the whole schematic, as cards on the board.
     const wholeCards = onWhole.map((comment) => h('article', { className: 'board-item board-comment', 'data-item': `${WHOLE}${comment.id}`, 'aria-label': 'Comment on the whole schematic' },
       h('div', { className: 'board-card comment-board-card' }, wholeCommentCard(here, on, comment))));
-    const board = h('div', { className: 'board' }, ...items, ...wholeCards);
+    // With SmartDesktop, the threads on items are cards too, as SmartDoc's beside its pages are (the
+    // user's choice, 2026-12-09: no markers): each tied to its item (`data-with`), showing only while
+    // that item is open in the middle, dragged about as any card.
+    const itemThreads = desktopThere ? groups : [];
+    const threadCards = itemThreads.map((group) => h('article', { className: 'board-item board-comment board-thread', 'data-item': `${THREAD}${group.key}`, 'data-with': group.target.item, 'aria-label': `Thread on ${titleOf(group.target.item, shown, uses, removed)}` },
+      h('div', { className: 'board-card comment-board-card' }, groupTab(here, group))));
+    const board = h('div', { className: 'board' }, ...items, ...wholeCards, ...threadCards);
     const threads = threadsFor(here, on, groups, (id) => titleOf(id, shown, uses, removed));
-    board.watch = { schemaId: here.schemaId, ids: [...ids, ...onWhole.map((comment) => `${WHOLE}${comment.id}`)], centre, left: into, right: ids.filter((id) => id !== centre && !into.includes(id)), build, groups, threads, name: shown.name, proposal: Boolean(here.proposal), title: (id) => titleOf(id, shown, uses, removed) };
+    board.watch = { schemaId: here.schemaId, ids: [...placed, ...onWhole.map((comment) => `${WHOLE}${comment.id}`), ...itemThreads.map((group) => `${THREAD}${group.key}`)], markers: !desktopThere, centre, left: into, right: placed.filter((id) => id !== centre && !into.includes(id)), build, groups, threads, name: shown.name, proposal: Boolean(here.proposal), title: (id) => titleOf(id, shown, uses, removed) };
     board.threads = threads.find;
     // A long press on an open item starts a comment on what was pressed; on empty space, a comment
     // on the whole schematic, put where it was pressed.
@@ -2220,7 +2011,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         if (event.target.closest('.board-grip, .comment-marker, button, input, textarea, .comment-thread')) return false;
         const element = event.target.closest('.board-item');
         if (!element) return event.target === board;
-        return !element.classList.contains('is-card') && !element.classList.contains('board-comment') && Boolean(element.querySelector(':scope > .board-full'));
+        return !element.classList.contains('is-card') && !element.classList.contains('board-comment') && !element.classList.contains('board-test') && Boolean(element.querySelector(':scope > .board-full'));
       },
       fire: (event) => {
         const element = event.target.closest('.board-item');
@@ -2247,6 +2038,17 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       const heights = Object.fromEntries([...board.querySelectorAll(':scope > .board-item')].map((one) => [one.dataset.item, one.querySelector(':scope > .board-card')?.offsetHeight || 80]));
       const size = { width: board.clientWidth, height: board.clientHeight };
       if (!Object.keys(layout.boxes).length) layout = { boxes: defaultLayout({ centre, left, right }, heights, size).boxes };
+      // A new thread on an item goes on the right, level with the top of its item, as SmartDoc's
+      // cards go beside what they're on; the side keeps it clear of the rest.
+      const boxes = { ...layout.boxes };
+      for (const element of board.querySelectorAll(':scope > .board-thread')) {
+        const id = element.dataset.item;
+        const owner = boxes[element.dataset.with];
+        if (boxes[id] || !owner) continue;
+        const height = (heights[id] ?? 48) / size.height;
+        boxes[id] = { cx: 0.94, cy: Math.min(1 - height, Math.max(height, owner.cy - owner.h / 2 + height / 2)), w: 0.2, h: 0.2, z: 0, sized: false, ex: 0 };
+      }
+      layout = { boxes };
       layout = placeNew(layout, ids, heights, size);
       keepLayout(schemaId, layout);
     }
@@ -2268,10 +2070,10 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         here.item = id;
         remember();
         const title = board.watch.title(id);
-        onNote({ text: `Looking at “${title}”`, detail: `Looking at the item “${title}” (${id}) of ${board.watch.name}${board.watch.proposal ? ', as the AI has proposed it' : ''}`, focus: true, about: title });
+        onNote({ text: `Looking at “${title}”`, detail: `Looking at the item “${title}” (${id}) of ${board.watch.name}${board.watch.proposal ? ', in the AI’s draft preview' : ''}`, focus: true, about: title });
       },
     });
-    remark = watchComments(board, { groups, open: (group, x, y) => threads.open(group.target, x, y) });
+    remark = watchComments(board, { groups, markers: board.watch.markers, open: (group, x, y) => threads.open(group.target, x, y) });
   }
 
   const titleOf = (id, shown, uses, removed = []) => (id === CONTRACT ? 'Contract' : shown.items.find((one) => one.id === id)?.title ?? removed.find((one) => one.id === id)?.title ?? uses.get(id)?.name ?? id);
@@ -2297,15 +2099,15 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     if (full) here.fullDiff = null;
     const body = h('div', { className: 'focus-body' });
     // Why the proposal changes it, as the AI said (`reasons` in propose_schematic), while it's
-    // reviewed, and what the user does about the change (Before · Changes · After and Approve): in a
-    // drawer along the bottom of the card, so its title row is only its title (see cardDrawer).
+    // reviewed, and how the change shows (Before · Changes · After): in a drawer under the card's
+    // title bar, so its title row is only its title (see cardDrawer).
     // Full screen too (the user's choice); the bottom bar then says what the item is and how it shows.
     const reason = here.proposal ? shown.reasons?.[use ? null : id] : null;
     const foot = [];
     if (use) {
       await useOverview(use, middle, body, openUse);
     } else if (item) {
-      middle.append(paneHead(item.title, item.description, mark(item.id), pill(kindLabel(item), 'kind-pill'), approvals.has(item.id)));
+      middle.append(paneHead(item.title, item.description, mark(item.id), [item.kind, kindLabel(item)]));
       // An item the proposal under review changes shows Before, its Changes (the default) or After,
       // as its card's switch says (the user's choice): see changedView.
       const onLink = (link) => follow(link, id);
@@ -2321,9 +2123,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       };
       const earlier = here.proposal && shown.basedOn && mark(item.id) === 'changed'
         ? await api.getItem(here.schemaId, item.id, { draftId: shown.basedOn }).catch(() => null) : null;
-      // Changes, unless the user has approved it: then After, as it will be (the user's choice). Either
-      // way, until they pick another.
-      const showing = earlier ? here.diffs?.[item.id] ?? (approvals.has(item.id) ? 'after' : 'changes') : 'after';
+      // Changes, until the user picks another.
+      const showing = earlier ? here.diffs?.[item.id] ?? 'changes' : 'after';
       // A flow diagram shows each box's description with Details on, or a box opened on its own (see
       // flowView): Details starts on under review (Before, Changes and After all mark what changed in
       // the descriptions), else off, until the user says (kept per item while the app is open).
@@ -2376,13 +2177,13 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       }
       body.append(canvas);
     } else if (id === CONTRACT) {
-      middle.append(paneHead('Contract', shown.summary, mark(CONTRACT), null, approvals.has(CONTRACT)));
+      middle.append(paneHead('Contract', shown.summary, mark(CONTRACT), ['contract', 'Contract']));
       // Changed by the proposal, its writing shows what changed as an item's writing does (the user
       // found Changed on it and nothing marked): Before, Changes or After, and Side by side.
       const earlier = here.proposal && shown.basedOn && mark(CONTRACT) === 'changed'
         ? await api.getSchema(here.schemaId, shown.basedOn).catch(() => null) : null;
       const was = earlier ? earlier.contract ?? '' : null;
-      const showing = was !== null ? here.diffs?.[CONTRACT] ?? (approvals.has(CONTRACT) ? 'after' : 'changes') : 'after';
+      const showing = was !== null ? here.diffs?.[CONTRACT] ?? 'changes' : 'after';
       // Clauses, their checks and shapes (see contract-view.js), each clause a part comments land on.
       // Which branches are folded, kept per schematic while the app is open; the view folds itself.
       here.contractFolded ??= new Set();
@@ -2394,9 +2195,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         },
         folded: here.contractFolded,
         onFold: (id, shut) => (shut ? here.contractFolded.add(id) : here.contractFolded.delete(id)),
-        // The last run's results show here too, as run from Test mode.
+        // How each check stands after the last run, and a run button on each branch and clause.
         results: runOf(here, shown)?.results ?? {},
         running: runningKeys(runOf(here, shown)),
+        onRun: here.test?.onRun() ?? null,
+        busy: Boolean(runOf(here, shown)?.running),
       };
       const written = (version, marks = {}) => renderContract(h('div', {}), version, { ...titled, marks });
       let contract = written(shown.contract, was !== null ? shown.changes?.contractParts : {});
@@ -2407,26 +2210,23 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
         if (showing === 'before') contract = before;
         contract.classList.add('side-marks');
       }
-      body.append(contract);
-      // Under review, the proposal's checks can be run from here (the user's choice): the window
-      // goes to Test mode, where runs are shown, and runs them there, against the workspace for code
-      // that has one (a draft of the code, tested with the draft of the contract).
-      if (here.proposal && shown.implementation && contractStanding(shown.contract).total > 0 && api.testRun) {
-        const runHere = h('button', { type: 'button', className: 'side-by-side run-from-card', title: 'Run its checks in Test mode' }, 'Run Checks');
-        runHere.addEventListener('click', () => {
-          modes.set('test');
-          here.viewRun = null;
-          api.testRun(here.schemaId, 'proposal', { target: targetFor(here, shown) }).catch((error) => { here.runError = error.message; }).finally(() => render());
-          render();
-        });
-        foot.runHere = runHere;
+      // How its checks stand and Run, over it (see testParts), drawn again in place as a run goes
+      // on; the contract too, while it isn't showing what a proposal changes.
+      if (here.test) {
+        const run = { el: here.test.contractRun(), make: () => here.test.contractRun() };
+        here.painting.push(run);
+        body.append(run.el);
       }
+      if (here.test && was === null) {
+        const again = () => renderContract(h('div', {}), shown.contract, { ...titled, results: runOf(here, shown)?.results ?? {}, running: runningKeys(runOf(here, shown)), onRun: here.test.onRun(), busy: Boolean(runOf(here, shown)?.running) });
+        here.painting.push({ el: contract, make: again });
+      }
+      body.append(contract);
       if (was !== null) {
         foot.push(diffSwitch(here, CONTRACT, showing));
         foot.push(h('button', { type: 'button', className: 'side-by-side', title: 'Open it beside the draft it changes, across the window', onclick: () => openCompareOf(here, shown, { id: CONTRACT, title: 'Contract', markdown: contractText(shown.contract) }, contractText(was)) }, 'Side by side'));
         if (full) here.fullDiff = { showing, basedOn: shown.line.indexOf(shown.basedOn) + 1 };
       }
-      if (foot.runHere) foot.push(foot.runHere);
       if (shown.parameters.length) {
         body.append(h('h3', { className: 'pane-subhead' }, 'Parameters'), h('dl', { className: 'parameters' }, ...shown.parameters.flatMap((parameter) => [
           h('dt', {}, parameter.name),
@@ -2438,13 +2238,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       body.append(h('p', { className: 'muted' }, 'This item couldn’t be read.'));
     }
     middle.append(body);
-    // What's removed says so across it, or Accepted once the user has approved the removal.
-    if (isRemoved?.(id)) middle.append(h('span', { className: 'removed-over', 'aria-hidden': 'true' }, approvals.has(id) ? 'Accepted' : 'Removed'));
-    // Each change is the user's to approve, as a SmartDoc finding is to decide (see approveButton);
-    // full screen, in the bottom bar with the item's switch.
-    const change = here.proposal && !use ? mark(id) : null;
-    if (change && actionsOf(middle)) foot.push(approveButton(here, shown, id, change, item?.title));
-    if (foot.length || reason) middle.append(full ? floatingCard(middle, foot, reason) : cardDrawer(here, id, middle, foot, reason, change));
+    // What's removed says so across it.
+    if (isRemoved?.(id)) middle.append(h('span', { className: 'removed-over', 'aria-hidden': 'true' }, 'Removed'));
+    // The threads on the draft that asked for this change (see askedLines).
+    const asked = full ? [] : askedLines(here, id);
+    if (foot.length || reason || asked.length) middle.append(full ? floatingCard(middle, foot, reason) : cardDrawer(here, id, middle, foot, reason, asked));
     // An embedded schematic has no full screen (the user's choice: its overview there was only to
     // look at): it opens in a tab of its own instead (see useOverview).
     if (!use) actionsOf(middle).append(fullButton(here, id));
@@ -2482,13 +2280,13 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
 
   // An item's compact card, for the edges of the board: its kind, title and description, and below a
   // line what the AI wrote for it, or a look inside.
-  async function boardCard(id, { shown, uses, content, mark, removed }) {
+  async function boardCard(id, { shown, uses, content, mark, removed, openThreads = () => 0 }) {
     const gone = removed.find((one) => one.id === id);
     if (gone) {
       return h('div', { className: 'focus-neighbour board-card removed' },
         kindIcon(gone.kind, kindLabel(gone)),
         h('span', { className: 'title-row' }, h('strong', {}, gone.title)),
-        h('span', { className: 'removed-over', 'aria-hidden': 'true' }, approvals.has(id) ? 'Accepted' : 'Removed'));
+        h('span', { className: 'removed-over', 'aria-hidden': 'true' }, 'Removed'));
     }
     const use = uses.get(id);
     if (use) {
@@ -2507,7 +2305,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       : await previewOf(id, shown, uses, content).catch(() => null));
     return h('div', { className: 'focus-neighbour board-card' },
       !contract && item && kindIcon(item.kind, kindLabel(item)),
-      h('span', { className: 'title-row' }, h('strong', {}, contract ? 'Contract' : item?.title ?? id), statusPills(...marker(mark(id), approvals.has(id)), contract && !shown.proposalId && testPill(shown.status))),
+      h('span', { className: 'title-row' }, h('strong', {}, contract ? 'Contract' : item?.title ?? id), statusPills(...marker(mark(id)), contract && !shown.proposalId && testPill(shown.status), threadsPill(openThreads(id)))),
       h('span', { className: 'focus-meta' }, contract ? 'What it promises and needs' : item?.description),
       preview);
   }
@@ -2562,35 +2360,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const side = sideDiff(item, earlier, showing);
     return side ? itemView(side.item, onLink, side, options) : itemView(showing === 'before' ? earlier : item, onLink, null, options);
   }
-  // Approving a change: the user's say on it before the proposal is accepted. Accepting doesn't wait
-  // for it: what isn't approved is accepted as proposed, and the confirmation says so (the user's
-  // choice, as SmartDoc goes on with sensible defaults). The chat is told, as a line of context.
-  const APPROVE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  // `onChange`, called once it's been approved or taken back, for a button outside the board (side by
-  // side), which the board's redrawing doesn't reach.
-  function approveButton(here, shown, key, change, title, { onChange = null } = {}) {
-    const approved = approvals.has(key);
-    const what = key === CONTRACT ? 'the contract' : `“${title ?? key}”`;
-    const doing = change === 'added' ? `adding ${what}` : change === 'removed' ? `removing ${what}` : `the change to ${what}`;
-    const button = h('button', {
-      className: 'approve-button',
-      type: 'button',
-      'aria-pressed': String(approved),
-      title: approved ? `You’ve approved ${doing}. Click to take it back.` : `Approve ${doing}`,
-      onclick: () => answer(async () => {
-        await api.approveChange(here.schemaId, key, !approved);
-        if (approved) approvals.delete(key);
-        else approvals.add(key);
-        const said = `${approved ? 'Took back approving' : 'Approved'} ${doing}`;
-        onNote({ text: said, detail: `${said} in the proposal for ${shown.name} (schematic ${here.schemaId})` });
-      }).then(() => onChange?.()),
-    });
-    button.innerHTML = APPROVE_ICON;
-    button.append(approved ? 'Approved' : 'Approve');
-    return button;
-  }
-
-  const DIFF_WAYS = [['before', 'Before', 'As it is in the draft, with what the proposal removes in red'], ['changes', 'Changes', 'What the proposal changes, removed and added together'], ['after', 'After', 'As it would be once accepted, with what the proposal adds in green']];
+  const DIFF_WAYS = [['before', 'Before', 'As it is in the draft, with what the draft preview removes in red'], ['changes', 'Changes', 'What the draft preview changes, removed and added together'], ['after', 'After', 'As it would be once accepted, with what the draft preview adds in green']];
   // The drawer along the bottom of a card under review: its controls in a row (or, with none, a
   // heading), and below them why the item changes, scrolling. A handle on its top edge drags it
   // taller or shorter; double-clicking the handle opens or closes it (the user's choice: it doesn't
@@ -2598,26 +2368,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // screen, it's a floating card instead (see floatingCard).
   const DRAWER_OPEN = 140;
   const RUBBER = 40; // px: the most a drawer gives past its limits
-  // What a change is, beside its Approve: an icon and a few words, coloured as the change marks are
-  // (the user's choice: Approve was alone on the row, and the start of why it changes repeated
-  // what's below).
-  const CHANGE_WORDS = { added: 'New in this proposal', changed: 'Changed in this proposal', removed: 'Removed in this proposal' };
-  const CHANGE_SHAPES = { added: 'M8 4v8M4 8h8', changed: 'M3.5 9.2c1.5-2.4 3-2.4 4.5 0s3 2.4 4.5 0', removed: 'M4 8h8' };
-  function changeLine(change) {
-    if (!CHANGE_WORDS[change]) return null;
-    const line = h('span', { className: `card-drawer-change ${change}` });
-    line.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="${CHANGE_SHAPES[change]}"/></svg>`;
-    line.append(CHANGE_WORDS[change]);
-    return line;
-  }
-
-  function cardDrawer(here, key, card, controls, reason, change = null) {
+  function cardDrawer(here, key, card, controls, reason, asked = []) {
     here.drawers ??= {};
     const kept = (here.drawers[key] ??= { open: false, height: null });
     const row = h('div', { className: 'card-drawer-row' }, ...(controls.length ? controls : [h('strong', { className: 'card-drawer-title' }, 'Why it changes')]));
-    const what = controls.length ? changeLine(change) : null;
-    if (what) row.insertBefore(what, row.querySelector(':scope > .approve-button'));
-    const more = reason && h('div', { className: 'card-drawer-more' }, controls.length > 0 && h('strong', { className: 'card-drawer-title' }, 'Why it changes'), h('p', {}, reason));
+    const more = (reason || asked.length > 0) && h('div', { className: 'card-drawer-more' }, reason && controls.length > 0 && h('strong', { className: 'card-drawer-title' }, 'Why it changes'), reason && h('p', {}, reason), ...asked);
     const drawer = h('div', { className: 'card-drawer' }, row, more);
     // Pressing in it never picks up the card or starts a comment.
     drawer.addEventListener('pointerdown', (event) => event.stopPropagation());
@@ -2714,16 +2469,12 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // scrolling, which the user drags anywhere by any part of it but its buttons (the user's choice:
   // across the bottom it was mostly empty). Where it was put is kept while the app is open.
   let floatPlace = null;
-  // Approve goes underneath why it changes (the user's choice: alone in the top row it left an
-  // empty strip above the reason); the switch, if there is one, stays at the top.
+  // The switch, if there is one, at the top, then why it changes.
   function floatingCard(card, controls, reason) {
-    const approve = controls.filter((c) => c?.classList?.contains('approve-button'));
-    const others = controls.filter((c) => !approve.includes(c));
     const float = h('div', { className: 'change-float' },
       h('div', { className: 'change-float-grip', 'aria-hidden': 'true' }),
-      others.length > 0 && h('div', { className: 'card-drawer-row' }, ...others),
-      reason && h('div', { className: 'change-float-why' }, h('strong', { className: 'card-drawer-title' }, 'Why it changes'), h('p', {}, reason)),
-      approve.length > 0 && h('div', { className: 'card-drawer-row change-float-foot' }, ...approve));
+      controls.length > 0 && h('div', { className: 'card-drawer-row' }, ...controls),
+      reason && h('div', { className: 'change-float-why' }, h('strong', { className: 'card-drawer-title' }, 'Why it changes'), h('p', {}, reason)));
     const place = (left, top) => {
       const room = card.getBoundingClientRect();
       const x = Math.min(Math.max(0, left), Math.max(0, room.width - float.offsetWidth));
@@ -2775,16 +2526,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // `was`, the writing it changes, if it isn't an item's (the contract's).
   async function openCompareOf(here, shown, item, was = null) {
     const earlier = was !== null ? { markdown: was } : await api.getItem(here.schemaId, item.id, { draftId: shown.basedOn }).catch(() => null);
-    // Its Approve, as in its card's drawer, kept up to date as it's clicked.
-    const approve = h('span', { className: 'compare-approve' });
-    const draw = () => approve.replaceChildren(approveButton(here, shown, item.id, 'changed', item.title, { onChange: draw }));
-    draw();
     openCompare({
       title: item.title,
       beforeLabel: `Draft ${shown.line.indexOf(shown.basedOn) + 1}`,
-      afterLabel: 'Proposed',
+      afterLabel: `Draft ${shown.total + 1} preview`,
       render: (element, which) => renderMarkdown(element, which === 'before' ? earlier?.markdown ?? '' : item.markdown),
-      actions: [approve],
     });
   }
 
@@ -2815,12 +2561,12 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // An embedded schema in the middle: what it is, as this schema uses it, before going into it.
   async function useOverview(use, middle, body, openUse) {
     if (use.missing) {
-      middle.append(paneHead(use.id, null, null, pill('Embedded schematic', 'kind-pill schema-pill')));
+      middle.append(paneHead(use.id, null, null, ['schematic', 'Embedded schematic']));
       body.append(h('p', { className: 'muted' }, 'This schematic is no longer available.'));
       return;
     }
     const inner = await api.getSchema(use.schemaId, use.draftId).catch(() => null);
-    const head = paneHead(use.name, useDraft(use), null, pill('Embedded schematic', 'kind-pill schema-pill'));
+    const head = paneHead(use.name, useDraft(use), null, ['schematic', 'Embedded schematic']);
     head.querySelector('.title-row').append(...[statusPills(use.newerDraftId && pill('Newer draft available', 'proposed'), testPill(use.status), withinPill(use.within))].filter(Boolean));
     // Opened on its own, in a tab of its own (the user's choice: in place of full screen, and of
     // going into it within this tab; see openUse).
@@ -2983,6 +2729,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const orphans = comments.filter((comment) => comment.target.missing).map((comment) => commentCard(comment, { onNoFurtherAction: flagComment(here) }));
     // Comments on the whole schematic: where they were put on the overview, else laid out with the rest.
     const onWhole = everything.filter((comment) => comment.target.schematic);
+    here.wholeComments = onWhole;
     const pinned = onWhole.filter((comment) => comment.target.at).map((comment) => ({ card: wholeCommentCard(here, on, comment), at: comment.target.at }));
     const loose = onWhole.filter((comment) => !comment.target.at).map((comment) => wholeCommentCard(here, on, comment));
     const items = [...(await Promise.all(ids.map(fullItem))), ...shown.uses.map(useCard), ...orphans, ...loose];
@@ -3059,6 +2806,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     if (target.schematic) return { schematic: true, ...(target.at && { at: target.at }) };
     if (target.card) return { item: target.item, card: true };
     if (target.point && !target.part && !target.quote) return { item: target.item, point: target.point };
+    if (target.cells) return { item: target.item, cells: target.cells };
     return { item: target.item, ...(target.part && !target.partMissing && { part: target.part }), ...(target.quote && { quote: target.quote }) };
   };
 
@@ -3077,41 +2825,354 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // The boxes of comments for the board: `open(target, x, y, writing)` opens the box on what
   // `target` is on, with the comments already there; `find(key)` gives what opens it again after the
   // page is drawn again (see comment-overlay.js).
+  // With SmartDesktop on this Mac, each is a thread (the user's choice, 2026-12-09, as SmartDoc's
+  // cards are): a conversation with the AI, the comment its first message, what's written after it
+  // going on in the same conversation (see chatFor).
   function threadsFor(here, on, groups, titleFor) {
     const heading = (target) => {
       const title = target.title ?? titleFor(target.item);
-      return target.card ? `On the title and description of ${title}` : `Comments on ${title}`;
+      return target.card ? `On the title and description of ${title}` : `${desktopThere ? 'Thread' : 'Comments'} on ${title}`;
     };
     const options = (target, comments = []) => ({
       heading: heading(target),
+      title: target.title ?? titleFor(target.item),
       target,
       comments,
+      // The table, for a thread on cells (see cellsCard).
+      table: () => api.getItem(here.schemaId, target.item, on).catch(() => null),
       send: async (text) => {
         await api.addComment(here.schemaId, { ...on, target: bareTarget(target), text });
+        // The thread is now the comment's, on the cells as they were when it was sent.
+        if (panelKey && target.cells) panelKey = keyOf(target);
         // What the user said there is context for the chat too.
         const title = target.title ?? titleFor(target.item);
-        onNote({ text: `Commented on “${title}”`, detail: `Commented on “${title}”${target.quote ? ` (on the words “${target.quote}”)` : ''}: “${text}”` });
+        const what = target.quote ? ` (on the words “${target.quote}”)` : target.cells ? ` (on the cells “${target.cellsText ?? ''}”)` : '';
+        onNote({ text: `Commented on “${title}”`, detail: `Commented on “${title}”${what}: “${text}”` });
         render();
       },
       flag: flagComment(here),
       again: commentAgain(here, on),
+      ...(desktopThere && { chat: chatFor(here, on, target, comments) }),
     });
     const find = (key) => {
       const group = groups.find((one) => one.key === key);
-      return group && options(group.target, group.comments);
+      if (group) return options(group.target, group.comments);
+      // A comment on the whole schematic, opened from its card (see wholeCommentCard), or just made
+      // from a long press on empty space (see commentOnWhole).
+      const wholeId = key === 'whole-new' ? here.wholeNew : key.startsWith('whole:') ? key.slice(6) : null;
+      const whole = wholeId && here.wholeComments?.find((comment) => comment.id === wholeId);
+      if (whole) return { ...options(whole.target, [whole]), heading: `On ${here.name ?? 'the schematic'} as a whole` };
+      if (key === 'whole-new') return here.wholeOpen ?? null;
+      // A thread on the draft, opened from the change it asked for in the preview (see askedLines).
+      const asked = key.startsWith('asked:') && here.askedIn?.find((comment) => `asked:${comment.id}` === key);
+      return asked ? askedOptions(here, asked) : null;
     };
     const open = (target, x, y, writing = false) => {
       const key = keyOf(target);
       const group = groups.find((one) => one.key === key);
       openThread({ key, x, y, writing, ...options(group?.target ?? target, group?.comments ?? []) });
     };
+    threadFind = find;
     return { find, open };
+  }
+
+  // A thread opens in the family's card panel, as SmartDoc's cards do (thread-panel.js; the user's
+  // choice, 2026-12-09: the same card): its kind and outcome along its head with No further action
+  // and its minimise button, what it's on and the conversation, and the box to write in at its foot.
+  // Moved by its head and resized from its edges, kept where it was put; it stays open until
+  // minimised (Escape too). Without SmartDesktop, comments keep their box (comment-overlay.js).
+  let threadPanel = null;
+  let panelKey = null;
+  function showThreadPanel(key, options, at = null) {
+    threadPanel ??= createThreadPanel({
+      layer,
+      key: 'thread-card',
+      floor: () => (bottomBar && !bottomBar.hidden ? bottomBar.getBoundingClientRect().top : innerHeight),
+    });
+    panelKey = key;
+    const { chat, target } = options;
+    const root = chat.root;
+    const whole = target?.schematic || key === 'whole-new' || key.startsWith('whole:');
+    threadPanel.show({
+      id: key,
+      color: 'var(--comment)',
+      kind: `${chat.name ?? 'New thread'}${whole ? ' · whole schematic' : ''}`,
+      status: root?.earlier && !root.replies?.length ? `From Draft ${root.earlier.draft}` : root?.outcome ?? '',
+      chat: true,
+      // Not yet made (nothing sent), it's closed, not minimised: there's no card to minimise it to
+      // (the user's choice, 2026-12-10), as SmartDoc's new thread.
+      minimise: Boolean(root),
+      label: options.heading,
+      extra: root && !root.earlier ? noFurtherActionButton(root, options.flag) : null,
+      onClose: closeThread,
+      body: [threadAbout(target, options), ...chat.nodes],
+      foot: [chat.compose],
+      place: () => at && { left: at.x + 12, top: at.y - 24 },
+    });
+  }
+  // What a thread is on, at the top of its chat: the item, and the words, part or place in it; on a
+  // table's cells, the table with them chosen (see cellsCard).
+  function threadAbout(target, options) {
+    if (!target || target.schematic) return null;
+    if (target.cells) return cellsCard(target, options);
+    const detail = about(target)?.textContent;
+    return h('span', { className: 'comment-about' }, options.title ?? target.title ?? target.item, detail ? ` · ${detail}` : '');
+  }
+
+  // A thread on a table's cells shows the table, as SmartDoc's shows the page's text round the words
+  // asked about (the user's choice, 2026-12-10): the cells chosen strong, the rest faded. While the
+  // first message is being written, clicking or dragging over cells adds or takes them out, in any
+  // shape (the user's choice: corners made only rectangles), the table on the board following; once
+  // sent, it's fixed.
+  function cellsCard(target, options) {
+    const editable = !options.comments?.length;
+    const wrap = h('div', { className: `ref-card cells-ref${editable ? '' : ' locked'}` },
+      h('div', { className: 'ref-card-head' },
+        h('span', { className: 'ref-card-title' }, editable ? 'Asking about' : 'Asked about'),
+        editable && h('span', { className: 'ref-card-hint' }, 'Click or drag over cells to change it')));
+    const holder = h('div', { className: 'cells-card' });
+    wrap.append(holder);
+    options.table?.().then((table) => {
+      if (!table || table.kind !== 'table') return;
+      drawCells(holder, table, target, editable);
+    });
+    if (editable) pickCells(target);
+    return wrap;
+  }
+  function drawCells(holder, table, target, editable) {
+    const key = (row, column) => `${row}\n${column}`;
+    const chosen = new Set((cellsOf(table, target.cells) ?? []).map((cell) => key(cell.row, cell.column)));
+    if (!chosen.size) return;
+    const grid = h('table', {},
+      h('thead', {}, h('tr', {}, ...table.columns.map((column) => h('th', {}, column.label ?? column.id)))),
+      h('tbody', {}, ...table.rows.map((row, r) => h('tr', {}, ...table.columns.map((column, c) => h('td', { 'data-r': String(r), 'data-c': String(c) }, plainText(String(row.cells?.[column.id] ?? ''))))))));
+    const isChosen = (r, c) => r >= 0 && c >= 0 && r < table.rows.length && c < table.columns.length && chosen.has(key(table.rows[r].id, table.columns[c].id));
+    // Chosen cells strong, and one line round the shape they make together, drawn over the table:
+    // each side of a chosen cell whose neighbour isn't chosen, on the line between them, its ends
+    // squared so the sides meet at every corner, in or out (the cells' own edges left notches).
+    const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    outline.classList.add('cells-outline');
+    const paint = () => {
+      const box = grid.getBoundingClientRect();
+      const sides = [];
+      for (const cell of grid.querySelectorAll('td')) {
+        const r = Number(cell.dataset.r);
+        const c = Number(cell.dataset.c);
+        const on = isChosen(r, c);
+        cell.classList.toggle('chosen', on);
+        cell.classList.toggle('joins-above', on && isChosen(r - 1, c));
+        if (!on) continue;
+        const at = cell.getBoundingClientRect();
+        const [left, top, right, bottom] = [at.left - box.left, at.top - box.top, at.right - box.left, at.bottom - box.top];
+        if (!isChosen(r - 1, c)) sides.push(`M${left} ${top}H${right}`);
+        if (!isChosen(r + 1, c)) sides.push(`M${left} ${bottom}H${right}`);
+        if (!isChosen(r, c - 1)) sides.push(`M${left} ${top}V${bottom}`);
+        if (!isChosen(r, c + 1)) sides.push(`M${right} ${top}V${bottom}`);
+      }
+      outline.setAttribute('width', String(box.width));
+      outline.setAttribute('height', String(box.height));
+      outline.innerHTML = `<path d="${sides.join('')}"/>`;
+    };
+    holder.replaceChildren(h('div', { className: 'cells-grid' }, grid, outline));
+    paint();
+    // Drawn again as the card's width changes (the panel resized) and once it's laid out.
+    requestAnimationFrame(paint);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => paint()).observe(grid);
+    // Opened at the chosen cells.
+    requestAnimationFrame(() => {
+      const first = grid.querySelector('td.chosen');
+      if (first) holder.scrollTop = Math.max(0, first.offsetTop - holder.clientHeight / 3);
+    });
+    if (!editable) return;
+    holder.classList.add('editable');
+    // A click on a cell adds it or takes it out; dragging over cells does the same to each, as the
+    // first did (adding, or taking out). At least one stays chosen.
+    let adding = null;
+    const apply = (cell) => {
+      if (!cell || !grid.contains(cell)) return;
+      const id = key(table.rows[Number(cell.dataset.r)].id, table.columns[Number(cell.dataset.c)].id);
+      if (adding === chosen.has(id) || (!adding && chosen.size === 1)) return;
+      if (adding) chosen.add(id);
+      else chosen.delete(id);
+      target.cells = cellsOf(table, [...chosen].map((one) => {
+        const [row, column] = one.split('\n');
+        return { row, column };
+      }));
+      target.part = target.cells[0].row;
+      target.cellsText = cellsText(table, target.cells);
+      paint();
+      pickCells(target);
+    };
+    const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('td[data-r]');
+    holder.addEventListener('pointerdown', (event) => {
+      const cell = event.target.closest?.('td[data-r]');
+      if (!cell || event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      adding = !cell.classList.contains('chosen');
+      holder.setPointerCapture(event.pointerId);
+      apply(cell);
+    });
+    holder.addEventListener('pointermove', (event) => {
+      if (adding !== null) apply(cellAt(event.clientX, event.clientY));
+    });
+    const stop = () => { adding = null; };
+    holder.addEventListener('pointerup', stop);
+    holder.addEventListener('pointercancel', stop);
+    holder.addEventListener('lostpointercapture', stop);
+  }
+  // The cells a comment being written is on, chosen on the board's table too (none to clear them).
+  function pickCells(target = null) {
+    for (const cell of el.querySelectorAll('td.picked-cell')) cell.classList.remove('picked-cell', 'joins-below');
+    if (!target?.cells) return;
+    for (const item of el.querySelectorAll(`[data-item="${CSS.escape(target.item)}"]`)) {
+      const body = item.querySelector(':scope > :is(.board-full, .focus-card) .focus-body') ?? (item.matches('.focus-full') ? item.querySelector('.focus-body') : null);
+      markCells(cellsIn(body, target.cells), 'picked-cell');
+    }
+  }
+  // The comment box, or with SmartDesktop the thread's panel.
+  function openThread({ key, x, y, ...options }) {
+    if (!options.chat) {
+      openCommentBox({ key, x, y, ...options });
+      return;
+    }
+    closeCommentBox();
+    showThreadPanel(key, options, { x, y });
+    if (options.writing || !options.chat.nodes.length) options.chat.compose.querySelector('textarea')?.focus();
+  }
+  function closeThread() {
+    pickCells();
+    closeCommentBox();
+    threadPanel?.hide();
+    panelKey = null;
+  }
+  // Drawn again: each opens again on what it was on, if that's still there.
+  function refreshThread(find) {
+    refreshCommentBox(find);
+    if (!panelKey || !threadPanel?.shown) return;
+    const again = find(panelKey);
+    if (again?.chat) showThreadPanel(panelKey, again);
+    else closeThread();
+  }
+  listen(document, 'keydown', (event) => {
+    if (event.key === 'Escape' && threadPanel?.shown && !event.defaultPrevented) closeThread();
+  });
+
+  // Each comment's thread with the AI, with SmartDesktop (see main.js's add-comment): what was said,
+  // by thread key (`<schematic>/<the comment's thread, or its id>`), and whether its AI is at work.
+  // Asked for as a box opens, then kept up to date as it goes (onThread).
+  const threadChats = new Map();
+  const askedThreads = new Set();
+  let desktopThere = false;
+  let threadFind = null; // the view's, to draw an open box again as its thread goes
+  Promise.resolve(api.desktopInstalled?.()).then((there) => {
+    desktopThere = Boolean(there) && Boolean(api.threadSend);
+    if (desktopThere && path.length) render();
+  }).catch(() => {});
+  api.onThread?.((thread) => {
+    if (!thread?.key) return;
+    threadChats.set(thread.key, { name: thread.name ?? null, messages: thread.messages ?? [], running: Boolean(thread.running), queued: thread.queued ?? null, step: thread.step ?? null, stepsDone: thread.stepsDone ?? 0 });
+    if (threadFind) refreshThread(threadFind);
+    repaintTab(thread.key);
+  });
+  const threadKeyOf = (here, comment) => `${here.schemaId}/${comment.thread ?? comment.id}`;
+  // A thread's name, as its AI gave it with its first reply (the user's choice, 2026-12-10: it was
+  // "Your comment"); null till then.
+  const threadNameOf = (here, comment) => (comment && threadChats.get(threadKeyOf(here, comment))?.name) ?? null;
+  const fromReplies = (comment) => [
+    { role: 'user', text: comment.text, at: comment.createdAt },
+    ...(comment.replies ?? []).filter((reply) => reply.text).map((reply) => ({ role: 'assistant', text: reply.text, at: reply.createdAt })),
+  ];
+
+  // A box's thread: its conversation so far, what its AI is doing, a line to the draft preview where
+  // a change asked for here went, and the box to write in. Its comment is the first written on what
+  // it's on (comments from before threads, several on one thing, show as they were, before it).
+  function chatFor(here, on, target, comments) {
+    const sorted = [...comments].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    const current = sorted.filter((comment) => !comment.earlier);
+    const root = current[0] ?? sorted[0] ?? null;
+    const key = root ? threadKeyOf(here, root) : null;
+    if (key && !askedThreads.has(key)) {
+      askedThreads.add(key);
+      api.threadsGet?.([key]).then((found) => {
+        if (found?.[key] && !threadChats.has(key)) {
+          threadChats.set(key, found[key]);
+          if (threadFind) refreshThread(threadFind);
+        }
+      }).catch(() => {});
+    }
+    const thread = (key && threadChats.get(key)) ?? { messages: [], running: false };
+    // Until its thread says otherwise (one from before threads, or one just sent), the comments and
+    // the AI's replies to them.
+    const mine = (comment) => threadKeyOf(here, comment) === key;
+    const messages = thread.messages.length
+      ? [...sorted.filter((comment) => !mine(comment)).flatMap(fromReplies), ...thread.messages]
+      : sorted.flatMap(fromReplies);
+    const nodes = threadMessages(messages, { renderMarkdown });
+    // A change asked for here, made in the draft preview: a line to go there (the user's choice,
+    // 2026-12-09, as SmartDoc's highlights).
+    const raised = !on.proposal && root && (here.raisedFrom?.has(root.id) || here.raisedFrom?.has(root.thread));
+    // Only the latest draft's: the preview builds on it.
+    if (raised) {
+      const go = h('button', { className: 'secondary-button', type: 'button' }, 'Switch to draft preview');
+      go.addEventListener('click', () => {
+        closeThread();
+        here.proposal = true;
+        render();
+      });
+      nodes.push(h('div', { className: 'item-thread-raised' }, h('span', {}, 'Changed in the draft preview'), go));
+    }
+    const working = threadWorking(thread);
+    if (working) nodes.push(working);
+    if (root?.earlier && !current.length) nodes.push(h('p', { className: 'item-thread-note' }, `Asked on Draft ${root.earlier.draft}. Write here to carry it on to this one.`));
+    const compose = threadCompose({
+      placeholder: messages.length ? 'Reply to your AI…' : target?.schematic ? 'Ask about the whole schematic…' : 'Ask your AI about this…',
+      label: 'Write to your AI',
+      onSend: (text) => sendInThread(here, on, target, root, current.length ? key : null, text),
+    });
+    return { nodes, compose, root, name: thread.name ?? null };
+  }
+
+  // What the user writes in a box's thread. The first message on something is a comment (main.js
+  // starts its thread with it); one carrying on an earlier draft's is a comment said again here, the
+  // same conversation; after that it goes on in the thread.
+  async function sendInThread(here, on, target, root, key, text) {
+    if (!key) {
+      const made = await api.addComment(here.schemaId, { ...on, target: target?.schematic ? { schematic: true, ...(target.at && { at: target.at }) } : bareTarget(target), text, ...(root?.earlier && { from: root.id }) }).catch(() => null);
+      if (!made) return;
+      const madeKey = threadKeyOf(here, made);
+      const was = threadChats.get(madeKey)?.messages ?? [];
+      threadChats.set(madeKey, { messages: [...(was.length ? was : (root?.earlier ? fromReplies(root) : [])), { role: 'user', text, waiting: true }], running: true });
+      askedThreads.add(madeKey);
+      // One on the whole schematic: its card goes where it was pressed, and the box stays on it.
+      if (made.target?.schematic) {
+        here.wholeNew = made.id;
+        here.placeWhole?.(made);
+      }
+      render();
+      return;
+    }
+    const thread = threadChats.get(key) ?? { messages: [], running: false };
+    const messages = thread.messages.length ? thread.messages : fromReplies(root);
+    threadChats.set(key, { ...thread, messages: [...messages, { role: 'user', text, waiting: thread.running }], running: true });
+    if (threadFind) refreshThread(threadFind);
+    const where = on.proposal ? 'the draft preview' : 'the draft it\'s on';
+    const prompt = `About my comment ${root.id} in ${where} of schematic ${here.schemaId}: ${text}\n(If I'm asking for a change, make it in the draft preview with propose_schematic, revising the one waiting and keeping its other changes, with from_comments including ${root.id}, then say what you changed here. Otherwise just answer.)`;
+    api.threadSend({ key, kind: 'comment', label: root.text.slice(0, 80) }, text, prompt).catch(() => {});
   }
 
   // A long press on empty space: a box to write a comment on the whole schematic. `placed(comment)`
   // is called once it's written, to put its card where it was pressed on the board; on the overview
   // it's kept with the comment, as `at`.
   function commentOnWhole(here, on, shown, event, placed, at = null) {
+    // With SmartDesktop, a thread: its first message makes the comment, and the box stays on it.
+    if (desktopThere) {
+      here.wholeNew = null;
+      here.placeWhole = placed;
+      here.wholeOpen = { heading: `On ${shown.name} as a whole`, target: null, flag: flagComment(here), chat: chatFor(here, on, { schematic: true, ...(at && { at }) }, []) };
+      openThread({ key: 'whole-new', x: event.clientX, y: event.clientY, writing: true, ...here.wholeOpen });
+      return;
+    }
     openThread({
       key: 'whole-new',
       x: event.clientX,
@@ -3131,13 +3192,121 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // A comment on the whole schematic, as a card: an earlier one, from the draft this came from,
   // dashed, with Comment again.
   function wholeCommentCard(here, on, comment) {
-    if (comment.earlier) {
-      return h('div', { className: 'focus-neighbour comment-card earlier', 'data-comment': comment.id, role: 'note', 'aria-label': 'Earlier comment' },
+    const card = comment.earlier
+      ? h('div', { className: 'focus-neighbour comment-card earlier', 'data-comment': comment.id, role: 'note', 'aria-label': 'Earlier comment' },
         h('span', { className: 'comment-about' }, 'On the whole schematic'),
         h('p', { className: 'comment-text' }, comment.text),
-        h('span', { className: 'comment-earlier-foot' }, earlierLine(comment), againButton(comment, commentAgain(here, on))));
+        h('span', { className: 'comment-earlier-foot' }, earlierLine(comment), againButton(comment, commentAgain(here, on))))
+      : commentCard(comment, { onNoFurtherAction: flagComment(here) });
+    if (!desktopThere) return card;
+    // With SmartDesktop it's a thread, and its card is the family's tab, as SmartDoc's side cards are
+    // (the user's choice, 2026-12-09): its kind and where its thread stands, and a short title; what's
+    // said is in its panel, opened by a click. Dragged about the board as any card (a div, as the
+    // board doesn't pick up its buttons).
+    return commentTab(here, {
+      key: `whole:${comment.id}`,
+      root: comment,
+      comments: [comment],
+      kind: () => (comment.earlier ? `${threadNameOf(here, comment) ?? 'Earlier thread'} · Draft ${comment.earlier.draft}` : `${threadNameOf(here, comment) ?? 'New thread'} · whole schematic`),
+    });
+  }
+
+  // The threads on one thing in an item (its words, a part, a point, its title or all of it), as a
+  // card: what it is and how it stands, its first comment as its title.
+  function groupTab(here, group) {
+    const current = group.comments.filter((comment) => !comment.earlier);
+    const root = current[0] ?? group.comments[0];
+    return commentTab(here, {
+      key: group.key,
+      root,
+      comments: current.length ? current : group.comments,
+      kind: () => (current.length ? threadNameOf(here, root) ?? 'New thread' : `${threadNameOf(here, root) ?? 'Earlier thread'} · Draft ${root.earlier.draft}`),
+    });
+  }
+
+  // A thread's card, the family's tab (thread-tab.js): `key` is what opens it (see threadsFor's
+  // find), `root` its first comment, whose thread it follows. Completed once none of `comments` needs
+  // anything more.
+  // `kind` gives its first line, worked out again when the thread changes (it takes its AI's name).
+  function commentTab(here, { key, root, comments, kind }) {
+    const pillOf = () => {
+      const thread = threadChats.get(threadKeyOf(here, root));
+      return statePill({ running: thread?.running, queued: thread?.queued, done: !root.earlier && comments.every((comment) => comment.noFurtherAction) });
+    };
+    const tab = threadTab({ kind: kind(), title: root.text, pill: pillOf(), color: 'var(--comment)', tag: 'div' });
+    tab.classList.add('comment-tab');
+    if (root.earlier) tab.classList.add('earlier');
+    tab.dataset.comment = root.id;
+    const threadKey = threadKeyOf(here, root);
+    commentTabs.set(threadKey, { tab, pillOf, kind });
+    if (!askedThreads.has(threadKey)) {
+      askedThreads.add(threadKey);
+      api.threadsGet?.([threadKey]).then((found) => {
+        if (!found?.[threadKey] || threadChats.has(threadKey)) return;
+        threadChats.set(threadKey, found[threadKey]);
+        repaintTab(threadKey);
+      }).catch(() => {});
     }
-    return commentCard(comment, { onNoFurtherAction: flagComment(here) });
+    // A click opens it; a drag only moves it.
+    let down = null;
+    tab.addEventListener('pointerdown', (event) => { down = { x: event.clientX, y: event.clientY }; });
+    const open = (event) => {
+      const found = threadFind?.(key);
+      if (found) openThread({ key, x: event.clientX, y: event.clientY, ...found });
+    };
+    tab.addEventListener('click', (event) => {
+      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) return;
+      open(event);
+    });
+    tab.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      const box = tab.getBoundingClientRect();
+      open({ clientX: box.right, clientY: box.top + 24 });
+    });
+    return tab;
+  }
+  // The threads' cards on the board, by thread key, for their pills to follow their threads: at work,
+  // in the queue, or Completed once nothing more's needed.
+  const commentTabs = new Map();
+  function repaintTab(key) {
+    const one = commentTabs.get(key);
+    if (!one?.tab.isConnected) return;
+    const head = one.tab.querySelector('.margin-kind');
+    if (head) head.textContent = one.kind();
+    one.tab.querySelector('.margin-state')?.remove();
+    const pill = one.pillOf();
+    if (pill) one.tab.querySelector('.margin-tab-head').append(pill);
+  }
+
+  // On the draft preview, a change's lines for the threads on the draft that asked for it, each
+  // opening its thread there (the user's choice, 2026-12-09: each links to the other).
+  function askedLines(here, id) {
+    if (!here.proposal) return [];
+    return (here.askedIn ?? []).filter((comment) => !comment.target.schematic && comment.target.item === id).map((comment) => {
+      const open = h('button', { className: 'secondary-button', type: 'button' }, 'Open the thread');
+      open.addEventListener('click', (event) => {
+        openThread({ key: `asked:${comment.id}`, x: event.clientX, y: event.clientY, ...askedOptions(here, comment) });
+      });
+      const said = comment.text.length > 60 ? `${comment.text.slice(0, 59)}…` : comment.text;
+      return h('div', { className: 'item-thread-raised' }, h('span', {}, `From your thread on Draft ${here.askedDraft}: “${said}”`), open);
+    });
+  }
+  // A thread on the draft, opened from the preview: it carries on there, on the draft.
+  function askedOptions(here, comment) {
+    const on = { draftId: here.askedBase };
+    return {
+      heading: `Thread on Draft ${here.askedDraft}`,
+      target: comment.target,
+      comments: [comment],
+      flag: flagComment(here),
+      again: commentAgain(here, on),
+      send: async (text) => {
+        await api.addComment(here.schemaId, { ...on, target: bareTarget(comment.target), text });
+        render();
+      },
+      ...(desktopThere && { chat: chatFor(here, on, comment.target, [comment]) }),
+    };
   }
 
   // The user says an earlier comment again, on what's showing.
@@ -3182,16 +3351,18 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
 
   // The title alone along the top. What it is, and its description, are on a card while pointing at
   // the title, or with it focused from the keyboard.
-  const paneHead = (title, detail, mark, tag = null, approved = false) => {
-    const about = (tag || detail) && h('div', { className: 'title-card', role: 'tooltip', id: 'title-card' }, tag, detail && h('span', { className: 'title-card-detail' }, detail));
+  // A card's title row: what kind it is as an icon before its title (the user's choice, 2026-12-10:
+  // the kind was a pill on the card shown while pointing at the title), `kind` a key of KIND_ICONS
+  // with its name for screen readers; the description on a card while pointing at the title.
+  const paneHead = (title, detail, mark, kind = null) => {
+    const about = detail && h('div', { className: 'title-card', role: 'tooltip', id: 'title-card' }, h('span', { className: 'title-card-detail' }, detail));
     return h('div', { className: 'pane-head' },
       h('div', { className: 'pane-title' },
-        h('div', { className: 'title-row' }, h('h2', about ? { tabIndex: 0, 'aria-describedby': 'title-card' } : {}, title), statusPills(...marker(mark, approved))),
+        h('div', { className: 'title-row' }, kind && titleIcon(...kind), h('h2', about ? { tabIndex: 0, 'aria-describedby': 'title-card' } : {}, title), statusPills(...marker(mark))),
         about),
       h('div', { className: 'pane-actions' }));
   };
 
-  new ResizeObserver(placeDraftNav).observe(draftNav.parentElement);
   for (const button of viewSwitch.querySelectorAll('button')) {
     button.addEventListener('click', () => {
       layout = button.dataset.view;
@@ -3200,15 +3371,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
       render();
     });
   }
-  // Clicking anywhere else, or Escape, closes the list.
-  listen(document, 'pointerdown', (event) => {
-    if (!focusMenu.hidden && !focusMenu.contains(event.target) && !event.target.closest?.('#focus-button')) setFocusMenuOpen(false);
-  });
   listen(document, 'keydown', (event) => {
-    if (event.key === 'Escape' && !focusMenu.hidden) {
-      setFocusMenuOpen(false);
-      document.getElementById('focus-button')?.focus();
-    } else if (event.key === 'Escape' && el.querySelector('.focus-full') && modeCard.hidden && !layer.querySelector('dialog[open]')) {
+    if (event.key === 'Escape' && el.querySelector('.focus-full') && !layer.querySelector('dialog[open]')) {
       setFull(top(), false);
     }
   });
@@ -3219,7 +3383,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     const here = top();
     if (here?.schemaId === schemaId && !here.secretEntering && !here.secretSharing) render();
   });
-  // A run moving on: the contract's card drawn again in Test mode; anywhere else showing that
+  // A run moving on: the contract and the test cards drawn again in place; anywhere else showing that
   // version, drawn again once it ends (and now and then while it runs).
   let runRender = null;
   api.onTestRun?.(({ schemaId, run }) => {
@@ -3229,17 +3393,17 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
     // Home's pills say how each schematic's checks stand: drawn again once a run ends.
     if (!here && !run.running) return render();
     // A run of something this schematic embeds: what it relies on, and that one's status, may have
-    // changed, so drawn again once it ends (and now and then while it runs, in Test mode).
+    // changed, so drawn again once it ends .
     if (here && here.schemaId !== schemaId && here.embeds?.has(schemaId)) {
       if (!run.running) {
         clearTimeout(runRender);
         runRender = null;
         render();
-      } else if (modes.mode() === 'test' && run.consumers?.some((one) => one.schemaId === here.schemaId)) runRender ??= setTimeout(() => { runRender = null; render(); }, 600);
+      }
       return;
     }
     if (!here || here.schemaId !== schemaId) return;
-    if (modes.mode() === 'test' && here.paintRun) {
+    if (here.paintRun) {
       here.paintRun();
       // Once it ends, the bottom bar too.
       if (!run.running) render();
@@ -3252,11 +3416,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // A branch moved on since its checks passed: home, or a schematic's design (its contract's card,
   // what it embeds), drawn again to say so.
   api.onTestStatus?.(() => {
-    if (!top() || modes.mode() === 'design') render();
+    render();
   });
-  // A workspace started again (by the user here or elsewhere, or the AI): Test mode says so.
+  // A workspace started again (by the user here or elsewhere, or the AI): its card says so.
   api.onWorkspaceChanged?.(() => {
-    if (top() && modes.mode() === 'test') render();
+    if (top()) render();
   });
   // While an AI in another app waits on a proposal, the chat offers it the go-ahead.
   const heardWaiting = (list) => {
@@ -3281,11 +3445,9 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, modeCard, focus
   // Home, from the website demo's top bar (in the app it's a tab of its own).
   api.onGoHome?.(() => go([]));
   // An AI's proposal, in the window it works in.
-  // A proposal the AI has just made, shown to review: in Design, where proposals are reviewed (the
-  // user's choice), whichever mode the window was in.
+  // A proposal the AI has just made, shown to review.
   api.onShowSchema(({ schemaId, name }) => {
     selected = schemaId;
-    modes.set('design');
     go([level(schemaId, { proposal: true, label: name })]);
   });
   const ready = render();

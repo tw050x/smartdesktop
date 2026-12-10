@@ -1,8 +1,9 @@
 // A schematic's decision log (see store.decisions), in a panel sliding in over the right of the
 // window as the status panel does: every decision on it, newest first, grouped by day. Kept for
-// auditing (the user's choice): who proposed what and why, what the user approved, accepted (and
-// what they were warned of) or discarded, and when it came to show a new draft of something it
-// embeds. Only to read: nothing in it is changed from here.
+// auditing (the user's choice): who proposed what and why, what the user accepted (and what they
+// were warned of; older entries also what they approved, a step since taken out) or discarded, and
+// when it came to show a new draft of something it embeds. Only to read: nothing in it is changed
+// from here.
 
 function h(tag, props = {}, ...children) {
   const element = document.createElement(tag);
@@ -66,7 +67,7 @@ function describe(entry, { onDraft }) {
   switch (entry.type) {
     case 'proposed':
       return {
-        title: `${entry.revises ? 'Proposal revised' : 'Proposed'}${entry.by ? ` by ${entry.by}` : ''}`,
+        title: `${entry.revises ? 'Draft preview revised' : 'Draft preview written'}${entry.by ? ` by ${entry.by}` : ''}`,
         body: [
           entry.note && h('p', { className: 'log-note' }, entry.note),
           entry.goal && section('Goal', lines([entry.goal])),
@@ -82,11 +83,11 @@ function describe(entry, { onDraft }) {
         go: () => onDraft(entry.draft),
         body: [
           entry.note && h('p', { className: 'log-note' }, entry.note),
-          entry.proposedBy && h('p', { className: 'log-line muted' }, `Proposed by ${entry.proposedBy}`),
+          entry.proposedBy && h('p', { className: 'log-line muted' }, `Written by ${entry.proposedBy}`),
           entry.goal && section('Goal', lines([entry.goal])),
           section('Changes', lines(changeLines(entry.changes))),
           entry.reasons && section('Why', Object.entries(entry.reasons).map(([key, why]) => h('p', { className: 'log-line' }, h('strong', {}, `${reasonTitle(key, entry.changes)}: `), why))),
-          entry.notApproved?.length && section('Not approved', lines([`${quoted(entry.notApproved)}, accepted as proposed`])),
+          entry.notApproved?.length && section('Not approved', lines([`${quoted(entry.notApproved)}, accepted as the AI wrote them`])),
           (entry.warning || entry.unanswered) && section('Accepted anyway',
             entry.unanswered && lines([`${entry.unanswered === 1 ? '1 comment' : `${entry.unanswered} comments`} the AI hadn’t answered`], 'warn'),
             entry.warning && lines([entry.warning], 'warn')),
@@ -96,10 +97,10 @@ function describe(entry, { onDraft }) {
       };
     case 'discarded':
       return {
-        title: `${who} discarded a proposal`,
+        title: `${who} discarded a draft preview`,
         body: [
           entry.note && h('p', { className: 'log-note' }, entry.note),
-          entry.proposedBy && h('p', { className: 'log-line muted' }, `Proposed by ${entry.proposedBy}`),
+          entry.proposedBy && h('p', { className: 'log-line muted' }, `Written by ${entry.proposedBy}`),
           section('It would have', lines(changeLines(entry.changes))),
           entry.comments && lines([`${entry.comments === 1 ? '1 comment' : `${entry.comments} comments`} on it, kept with it`], 'muted'),
         ],
@@ -176,7 +177,7 @@ export async function openDecisionLog({ schemaId, name, api, onDraft }) {
     return;
   }
   if (!log.entries.length) {
-    body.replaceChildren(h('p', { className: 'log-empty' }, 'Nothing decided yet. Decisions are logged from this version of SmartSpec on: what’s proposed, approved, accepted and discarded, and when what this embeds moves to a new draft.'));
+    body.replaceChildren(h('p', { className: 'log-empty' }, 'Nothing decided yet. Decisions are logged from this version of SmartSpec on: each draft preview written, approved, accepted and discarded, and when what this embeds moves to a new draft.'));
     return;
   }
   const go = (draftId) => {

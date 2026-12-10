@@ -12,7 +12,7 @@ export const CROSS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none
 const PADDING = 24;
 
 // `render(element, which)` draws 'before' or 'after' into a page. `actions`, elements for the head
-// beside Close (the change's Approve, the user's choice: it had none here).
+// beside Close.
 export function openCompare({ title, beforeLabel, afterLabel, render, actions = [] }) {
   const overlay = document.createElement('div');
   overlay.className = 'compare-overlay';

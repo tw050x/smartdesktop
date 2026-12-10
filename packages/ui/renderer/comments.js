@@ -162,6 +162,7 @@ function partFor(node, body) {
 
 // What a comment is on, in a line at its top: the words quoted, else the part's name.
 export function about(target) {
+  if (target.cells) return h('span', { className: 'comment-about quote' }, target.cellsText ? `“${target.cellsText}”` : 'These cells');
   if (target.quote) return h('span', { className: 'comment-about quote' }, `“${target.quote}”`);
   if (target.part) return h('span', { className: 'comment-about' }, `→ ${target.partName ?? target.part}`);
   if (target[settings.whole]) return h('span', { className: 'comment-about' }, `${settings.on} the whole ${settings.whole}`);
@@ -225,6 +226,7 @@ export function keyOf(target) {
   if (target[settings.whole]) return settings.whole;
   if (target.card === true) return `${target.item}|card`;
   if (target.quote) return `${target.item}|quote|${target.quote}`;
+  if (target.cells) return `${target.item}|cells|${target.cells.map((cell) => `${cell.row}:${cell.column}`).join('|')}`;
   if (target.part && !target.partMissing) return `${target.item}|part|${target.part}`;
   if (target.point) return `${target.item}|point|${target.point.x.toFixed(3)}|${target.point.y.toFixed(3)}`;
   return `${target.item}|item`;
@@ -289,11 +291,37 @@ export function targetAt(element, event) {
     const quote = squash(selection.toString()).slice(0, MOST_QUOTED);
     if (inside && quote && body.contains(range.commonAncestorContainer)) return { item, part: partFor(range.startContainer, body), quote };
   }
+  // A table's cell: that cell, to which the thread's card can add others (a cell knows its column,
+  // `data-column`, and its row is the part).
+  const cell = event.target.closest('td[data-column]');
+  const row = cell && body.contains(cell) && cell.closest('[data-part]')?.dataset.part;
+  if (row) return { item, part: row, cells: [{ row, column: cell.dataset.column }], cellsText: squash(cell.textContent) };
   const part = event.target.closest('[data-part]');
   if (part && body.contains(part)) return { item, part: part.dataset.part };
   const box = pointRect(body);
   if (!box.width || !box.height) return { item };
   return { item, point: { x: Math.min(1, Math.max(0, (x - box.left) / box.width)), y: Math.min(1, Math.max(0, (y - box.top) / box.height)) } };
+}
+
+// The cells a comment is on (its `cells`, a list of { row, column }) as drawn in `body`; those no
+// longer there left out.
+export function cellsIn(body, cells) {
+  if (!body || !Array.isArray(cells)) return [];
+  return cells.map(({ row, column }) => body.querySelector(`tr[data-part="${CSS.escape(row)}"] > td[data-column="${CSS.escape(column)}"]`)).filter(Boolean);
+}
+
+// Marks `cells` with `className`, and each whose cell below is marked too with `joins-below`, so the
+// line between them goes and they read as one shape. Gives back a function taking the marks away.
+export function markCells(cells, className) {
+  const marked = new Set(cells);
+  for (const cell of cells) {
+    cell.classList.add(className);
+    const below = cell.parentElement?.nextElementSibling?.children[cell.cellIndex];
+    if (below && marked.has(below)) cell.classList.add('joins-below');
+  }
+  return () => {
+    for (const cell of cells) cell.classList.remove(className, 'joins-below');
+  };
 }
 
 // Where a group's marker goes, in the window, or null if it can't be placed: by the title for its
@@ -332,6 +360,12 @@ function spotOf(element, group) {
     const last = rects[rects.length - 1];
     return last && { x: last.right + 2, y: last.top, align: 'left', probe: [last.right - 2, last.top + 2] };
   }
+  if (target.cells) {
+    const last = cellsIn(body, target.cells).at(-1);
+    if (!last) return headSpot();
+    const rect = last.getBoundingClientRect();
+    return { x: rect.right, y: rect.top, align: 'right', probe: [rect.right - 2, rect.top + 2] };
+  }
   if (target.part && !target.partMissing) {
     const part = body.querySelector(`[data-part="${CSS.escape(target.part)}"]`);
     if (!part) return headSpot();
@@ -354,7 +388,9 @@ function spotOf(element, group) {
 // finds its board gone a frame later; only the latest may take the marked words away then, or that
 // would take away the new board's (the words asked about lost their marks after each question).
 let latestWatch = 0;
-export function watchComments(root, { groups = [], open = () => {} } = {}) {
+// `markers: false`: no markers, only the marked words (SmartSpec's threads, which are cards of their
+// own on the board).
+export function watchComments(root, { groups = [], open = () => {}, markers: withMarkers = true } = {}) {
   const watch = ++latestWatch;
   if (HIGHLIGHTS) CSS.highlights.delete('comments');
   if (!root) return () => {};
@@ -363,11 +399,17 @@ export function watchComments(root, { groups = [], open = () => {} } = {}) {
   root.stopComments?.();
   let stopped = false;
   let words = []; // { range, group }: the marked words
+  let cellMarks = []; // { cells, group }: the marked cells of tables
   const markers = new Map(); // key -> marker
+  const unmarkCells = () => {
+    for (const cell of root.querySelectorAll('.comment-cell')) cell.classList.remove('comment-cell', 'settled', 'joins-below');
+  };
   const mark = () => {
     for (const marker of markers.values()) marker.remove();
     markers.clear();
     words = [];
+    unmarkCells();
+    cellMarks = [];
     for (const group of groups) {
       // An item on the board, or on the overview, or the one full screen (the root itself).
       const element = root.matches('.focus-full')
@@ -377,6 +419,16 @@ export function watchComments(root, { groups = [], open = () => {} } = {}) {
       if (!element) continue;
       const current = group.comments.filter((comment) => !comment.earlier);
       const waiting = current.filter(isOpen).length;
+      // Cells with comments on this draft are marked, as words are.
+      if (group.target.cells && current.length && body) {
+        const cells = cellsIn(body, group.target.cells);
+        if (cells.length) {
+          markCells(cells, 'comment-cell');
+          if (!waiting) for (const cell of cells) cell.classList.add('settled');
+          cellMarks.push({ cells, group });
+          continue;
+        }
+      }
       // Words with comments on this draft are marked in the text; earlier ones get a marker.
       if (group.target.quote && current.length && body) {
         const at = group.target.part ? body.querySelector(`[data-part="${CSS.escape(group.target.part)}"]`) : null;
@@ -386,6 +438,7 @@ export function watchComments(root, { groups = [], open = () => {} } = {}) {
           continue;
         }
       }
+      if (!withMarkers) continue;
       const label = waiting ? counted(waiting) : current.length ? `${Noun()}s, none needing anything` : `An earlier ${settings.noun}`;
       const marker = h('button', { className: `comment-marker${waiting ? '' : current.length ? ' settled' : ' earlier'}`, type: 'button', title: label, 'aria-label': label });
       marker.innerHTML = !waiting && current.length ? SETTLED : BUBBLE;
@@ -443,7 +496,8 @@ export function watchComments(root, { groups = [], open = () => {} } = {}) {
   const onClick = (event) => {
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
-    const hit = words.find(({ range }) => [...range.getClientRects()].some((rect) => event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom));
+    const hit = words.find(({ range }) => [...range.getClientRects()].some((rect) => event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom))
+      ?? cellMarks.find(({ cells }) => cells.some((cell) => cell.contains(event.target)));
     if (!hit || event.target.closest('a[href]')) return;
     event.stopPropagation();
     open(hit.group, event.clientX, event.clientY);
@@ -451,6 +505,7 @@ export function watchComments(root, { groups = [], open = () => {} } = {}) {
   root.addEventListener('click', onClick);
   root.stopComments = () => {
     stopped = true;
+    unmarkCells();
     for (const marker of markers.values()) marker.remove();
     markers.clear();
     root.removeEventListener('click', onClick);

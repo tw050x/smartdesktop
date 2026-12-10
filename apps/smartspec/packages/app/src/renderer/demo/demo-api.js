@@ -131,7 +131,6 @@ export function createDemoApi() {
     releaseAiControl: async () => emit('ai-control', null),
     // Each with its icon, guessed from its name (or else its summary), as the app's are until one is chosen.
     listSchemas: async () => (await store.list()).map((one) => ({ ...one, icon: guessIcon(one.name, null) ?? guessIcon(one.summary, 'layers') })),
-    listFocuses: (id, options) => store.listFocuses(id, options),
     copyText: async () => {},
     listDrafts: (id) => store.listDrafts(id),
     getSchema: (id, draftId) => store.getSchema(id, { draftId: draftId ?? undefined }),
@@ -157,7 +156,6 @@ export function createDemoApi() {
     addComment: (id, comment) => store.addComment(id, comment),
     setNoFurtherAction: (id, commentId, flag) => store.setNoFurtherAction(id, commentId, flag),
     acceptProposal: (id) => store.accept(id),
-    approveChange: (id, key, flag) => store.approveChange(id, key, flag),
     decisionLog: (id) => store.decisions(id),
     discardedProposal: (id, proposalId) => store.discardedProposal(id, proposalId),
     sendComments: (id) => store.sendComments(id),

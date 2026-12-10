@@ -1,6 +1,6 @@
 import { SOURCE_LABELS, baseUrlOf, readyTimeout, sourceLine } from '../main/implementation.js';
 
-// A schematic's implementation, drawn for Test mode (see implementation.js): where its code comes
+// A schematic's implementation, drawn on its board's Implementation card (see implementation.js): where its code comes
 // from, how it's started, how it's known to be ready, how it's tidied up, the logins it needs, and
 // where the checks reach it.
 

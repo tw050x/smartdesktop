@@ -5,7 +5,7 @@ import path from 'node:path';
 import * as folders from './folders.js';
 import { brokenParts, checkContract, contractPartName, contractParts, contractText, shapeIds, shapesNamed } from './contract.js';
 import { checkImplementation } from './implementation.js';
-import { CONTRACT, IMPLEMENTATION, checkItem, checkLinks, connectionDetails, itemChanges, linkGraph, parseLink, partName, partsOf } from './items.js';
+import { CONTRACT, IMPLEMENTATION, cellsOf, cellsText, checkItem, checkLinks, connectionDetails, itemChanges, linkGraph, parseLink, partName, partsOf } from './items.js';
 
 // Schemas live in the app's data folder, one folder each:
 //
@@ -45,11 +45,12 @@ import { CONTRACT, IMPLEMENTATION, checkItem, checkLinks, connectionDetails, ite
 // comments: the user can comment again with the same words (a new comment, `from` the old one), and
 // they count for nothing on what's showing.
 //
-// The decision log is kept for auditing (the user's choice): what was proposed and by whom, what the
-// user approved, what they accepted (why each change was made, what wasn't approved, comments left
-// unanswered and what the confirmation warned of) or discarded (kept whole, with its comments), and,
-// on each schematic that follows another's latest draft, when it moved to a new one of it. Only ever
-// added to, never in a draft, and never seen by what embeds the schematic.
+// The decision log is kept for auditing (the user's choice): what was proposed and by whom, what they
+// accepted (why each change was made, comments left unanswered and what the confirmation warned of;
+// entries from before 2026-12-10 also say which changes the user approved, a step since taken out)
+// or discarded (kept whole, with its comments), and, on each schematic that follows another's latest
+// draft, when it moved to a new one of it. Only ever added to, never in a draft, and never seen by
+// what embeds the schematic.
 
 const USE_ID = /^[a-z0-9][\w-]*$/i;
 const FILE_ID = /^[\w-]+$/;
@@ -174,7 +175,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     return result;
   };
 
-  const brief = (proposal) => proposal && { id: proposal.id, note: proposal.note, createdAt: proposal.createdAt };
+  const brief = (proposal) => proposal && { id: proposal.id, note: proposal.note, createdAt: proposal.createdAt, ...(proposal.fromComments?.length && { fromComments: proposal.fromComments }) };
   const itemBrief = ({ id, kind, title, description, mediaType, card }) => ({ id, kind, title, ...(description && { description }), ...(mediaType && { mediaType }), ...(card && { card }) });
 
   // What a schema shows for a record (a draft or a proposal): its items listed but not their
@@ -391,7 +392,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
 
   // Who relies on a version of a schematic (a draft's id, or 'proposal'): those of its dependents
   // (see dependentsOf) whose use shows that version, each once (an owner's accepted draft rather
-  // than its proposal), for its Test mode: [{ ownerId, ownerName, version, use }].
+  // than its proposal), for its Relied on by card: [{ ownerId, ownerName, version, use }].
   async function dependentsShowing(schemaId, version, latestId) {
     const chosen = new Map();
     for (const one of await dependentsOf(schemaId)) {
@@ -525,22 +526,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
       ...(uses.length && { uses }),
     };
   }
-  // A change's key (an item's id, `contract` or `@implementation`) with what to call it.
-  const keyed = (key, proposal, before) => ({
-    key,
-    title: key === CONTRACT ? 'The contract' : key === IMPLEMENTATION ? 'The implementation' : proposal.items.find((item) => item.id === key)?.title ?? before?.items.find((item) => item.id === key)?.title ?? key,
-  });
-
-  // Each change a proposal makes, as the user approves it: an item's id, or `contract`.
+  // Each change a proposal makes: an item's id, `contract` or `@implementation`.
   const changeKeys = (changes) => [...Object.keys(changes.items), ...changes.removed.map((one) => one.id), ...(changes.contract ? [CONTRACT] : []), ...(changes.implementation ? [IMPLEMENTATION] : [])];
-  // Whether a change is as it was in the proposal replaced (an item the same, or still gone).
-  const sameChange = (before, after, key) => {
-    if (key === CONTRACT) return JSON.stringify(before.contract ?? '') === JSON.stringify(after.contract ?? '');
-    if (key === IMPLEMENTATION) return JSON.stringify(before.implementation ?? null) === JSON.stringify(after.implementation ?? null);
-    const was = before.items.find((item) => item.id === key);
-    const is = after.items.find((item) => item.id === key);
-    return JSON.stringify(was ?? null) === JSON.stringify(is ?? null);
-  };
   const finished = (schemaId, proposalId) => {
     events.emit('changed', schemaId);
     if (proposalId) events.emit('proposal', proposalId);
@@ -549,7 +536,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
   // What a new comment is on, checked against `record`: the whole schematic (`schematic`, with where
   // it was put on the overview, `at`, as fractions of it), or an item: its card (`card`, its title,
   // description and card lines), a part of it (`part`), words in it (`quote`, with the part they're
-  // in), a point in its content (`point`, as fractions of it), or all of it.
+  // in), cells of a table (`cells`, any of them, kept in the table's order, the first's row as its
+  // part), a point in its content (`point`, as fractions of it), or all of it.
   function commentTarget(record, target) {
     const fraction = (value) => Math.min(1, Math.max(0, Number(value) || 0));
     const at = (value) => value && typeof value === 'object' && { x: fraction(value.x), y: fraction(value.y) };
@@ -557,6 +545,12 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     const item = String(target?.item ?? '');
     if (item !== CONTRACT && !record.items.some((one) => one.id === item) && !record.uses.some((use) => use.id === item)) throw new Error(`There's no ${item} to comment on.`);
     if (target.card) return { item, card: true };
+    if (target.cells) {
+      const table = record.items.find((one) => one.id === item && one.kind === 'table');
+      const cells = table && cellsOf(table, target.cells);
+      if (!cells) throw new Error(`There are no such cells in ${item} to comment on.`);
+      return { item, part: cells[0].row, cells };
+    }
     if (target.point && !target.part && !target.quote) return { item, point: at(target.point) };
     return { item, ...(target.part && { part: String(target.part) }), ...(target.quote?.trim() && { quote: target.quote.trim().slice(0, 500) }) };
   }
@@ -573,6 +567,10 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     if (use) return { ...target, title: use.id };
     const item = record.items.find((one) => one.id === target.item);
     if (!item) return { ...target, missing: true };
+    if (target.cells) {
+      const text = item.kind === 'table' ? cellsText(item, target.cells) : null;
+      return { ...target, title: item.title, ...(text !== null ? { cellsText: text } : { partMissing: true }) };
+    }
     const found = !target.part || partsOf(item).includes(target.part);
     return { ...target, title: item.title, ...(target.part && found && { partName: partName(item, target.part) }), ...(!found && { partMissing: true }) };
   }
@@ -913,8 +911,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         changes,
         // Why each item changes, as the AI said: only for what does change.
         reasons: Object.fromEntries(Object.entries(proposal.reasons ?? {}).filter(([itemId]) => (itemId === CONTRACT ? changes.contract || !schema.line.length : itemId === IMPLEMENTATION ? changes.implementation : changes.items[itemId] || changes.removed.some((one) => one.id === itemId)))),
-        // The changes the user has approved (see approveChange), of those there are.
-        approved: (proposal.approved ?? []).filter((key) => changeKeys(changes).includes(key)),
+        // The comments (threads) whose changes it makes (propose_schematic's from_comments).
+        fromComments: proposal.fromComments ?? [],
         // The schematics that embed this one following its latest draft, which accepting changes too.
         usedBy: schema.line.length ? await followersOf(id, proposal, (await latestRecord(schema))?.contract) : [],
       };
@@ -953,19 +951,25 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         const existing = schemaId ? await requireSchema(schemaId) : null;
         if (groupId && !(await readGroups()).some((group) => group.id === groupId)) throw new Error(`There's no domain ${groupId}. list_domains shows the ones there are.`);
         const replaced = existing ? await readProposal(schemaId) : null;
-        const { reasons: given, ...changes } = change;
+        const { reasons: given, fromComments: answering, ...changes } = change;
         const base = replaced ?? (existing && await latestRecord(existing));
         const record = await buildRecord(base, { ...changes, note });
         // Why each item changes, for the user reviewing it: those given before carry over, those
         // given now replace them. Each is about an item there is, or was, the contract, or the
-        // implementation (`@implementation`, as its approval is keyed).
+        // implementation (`@implementation`).
         const known = new Set([CONTRACT, IMPLEMENTATION, ...record.items.map((item) => item.id), ...(base?.items ?? []).map((item) => item.id)]);
         for (const id of Object.keys(given ?? {})) if (!known.has(id)) throw new Error(`There's no item ${id} for a reason to be about${id === 'implementation' ? `: the implementation's reason is keyed ${IMPLEMENTATION}` : ''}.`);
         const reasons = { ...(replaced?.reasons ?? {}), ...(given ?? {}) };
         if (Object.keys(reasons).length) record.reasons = reasons;
-        // What the user approved stays approved while the AI leaves it as it was.
-        const approved = (replaced?.approved ?? []).filter((key) => sameChange(replaced, record, key));
-        if (approved.length) record.approved = approved;
+        // The comments (threads) whose changes it makes, so each links to the other: the thread on
+        // the draft to the draft preview, and the preview's change back to its thread. Those named
+        // before carry over.
+        if (answering?.length) {
+          const known = existing ? await readComments(existing.id) : [];
+          for (const commentId of answering) if (!known.some((one) => one.id === commentId)) throw new Error(`There's no comment ${commentId} on this schematic for from_comments: get_comments lists them.`);
+        }
+        const fromComments = [...new Set([...(replaced?.fromComments ?? []), ...(answering ?? [])])];
+        if (fromComments.length) record.fromComments = fromComments;
         const focus = goal?.trim() ? { goal: goal.trim(), title: focusTitle(goal, goalTitle) } : replaced?.focus;
         if (focus) record.focus = focus;
         if (existing && await embeds(record, existing.id)) throw new Error(`${record.name} can't embed itself, directly or through another schematic.`);
@@ -997,7 +1001,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         const schema = await requireSchema(schemaId);
         const proposal = await readProposal(schemaId);
         if (!proposal) throw new Error('There is no proposed change to accept.');
-        const { id: proposalId, basedOn, commentsSent, reasons, approved, by, ...record } = proposal; // (why each item changed, what the user approved and who proposed it are for the review and the log)
+        const { id: proposalId, basedOn, commentsSent, reasons, approved: _approved, by, fromComments, ...record } = proposal; // (why each item changed, who proposed it and the threads it answers are for the review and the log; `approved`, from before approving was taken out, isn't kept)
         // Uses follow the latest drafts, so another schematic accepted since it was proposed may have
         // come to embed this one.
         if (await embeds(record, schemaId)) throw new Error(`${record.name} can't embed itself, directly or through another schematic: a schematic it embeds has come to embed it since this was proposed.`);
@@ -1026,8 +1030,6 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
           ...(by && { proposedBy: by }), ...(record.note && { note: record.note }), ...(record.focus && { goal: record.focus.goal }),
           changes: changeSummary(before, record),
           ...(Object.keys(kept).length && { reasons: kept }),
-          approved: keys.filter((key) => approved?.includes(key)).map((key) => keyed(key, record, before)),
-          notApproved: keys.filter((key) => !approved?.includes(key)).map((key) => keyed(key, record, before)),
           ...(unanswered && { unanswered }),
           ...(warning && { warning: String(warning) }),
           ...(followers.length && { followers: followers.map(({ id, name, uses, undeclared, breaks }) => ({ id, name, uses, ...(undeclared && { undeclared }), ...(breaks && { breaks }) })) }),
@@ -1060,25 +1062,6 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         await writeJson(proposalFile(schemaId), { ...proposal, commentsSent: { at: now(), comments: open.map((comment) => comment.id) } });
         finished(schemaId, proposal.id);
         return { schema: schemaId, proposal: proposal.id, comments: open.length };
-      });
-    },
-
-    // The user approves one of the proposal's changes (an item's id, or `contract`), or takes that
-    // back. Like a SmartDoc decision, it's the user's say on it before the whole is accepted; what
-    // isn't approved is accepted as proposed. The AI isn't told: it's the user's own checklist.
-    approveChange(schemaId, key, flag) {
-      return serial(async () => {
-        const schema = await requireSchema(schemaId);
-        const proposal = await readProposal(schemaId);
-        if (!proposal) throw new Error('There is no proposed change to approve.');
-        if (!changeKeys(itemChanges(await latestRecord(schema), proposal)).includes(key)) throw new Error(`The proposal doesn't change ${key}.`);
-        const approved = new Set(proposal.approved ?? []);
-        if (flag) approved.add(key);
-        else approved.delete(key);
-        await writeJson(proposalFile(schemaId), { ...proposal, approved: [...approved] });
-        await logDecision(schemaId, { type: flag ? 'approved' : 'unapproved', by: 'user', proposal: proposal.id, ...keyed(key, proposal, await latestRecord(schema)) });
-        events.emit('changed', schemaId);
-        return { approved: [...approved] };
       });
     },
 
@@ -1157,6 +1140,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
           target: commentTarget(record, target),
           text: said,
           ...(typeof from === 'string' && from && { from }),
+          // Said again from an earlier one, it's the same conversation (its thread, in SmartDesktop).
+          ...(typeof from === 'string' && from && { thread: (await readComments(schemaId)).find((one) => one.id === from)?.thread ?? from }),
           createdAt: now(),
           replies: [],
         };

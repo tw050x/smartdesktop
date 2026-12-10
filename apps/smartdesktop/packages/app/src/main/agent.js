@@ -582,6 +582,12 @@ export function createAgent({ userData, onEvent, trial = null }) {
     const context = contextFor(chat.messages);
     const add = async (message) => {
       const { message: shown, title } = withTitle(withSuggestions({ id: `m-${Date.now().toString(36)}-${chat.messages.length}`, at: new Date().toISOString(), by: provider.id, ...message }));
+      // A sub thread is named by its AI's first reply too (the user's choice, 2026-12-10), as its
+      // card's name in the app; its title stays what the app called it, for the history.
+      if (title && chat.parent && !chat.name) {
+        chat.name = title;
+        onEvent({ chatId: id, type: 'title', title });
+      }
       if (title && chat.titleBy !== 'user' && chat.titleBy !== 'app' && chat.title === NEW_TITLE) {
         chat.title = title;
         chat.titleBy = 'ai';

@@ -9,7 +9,7 @@ export function createSettings({ dialog, api }) {
 
 // Shared secrets (the user's choice, 2026-11-25): named values, each kept once on this Mac and used by
 // any number of schematics' secrets (main/secrets.js). Made, given a new value, renamed and deleted
-// here; a schematic's secret picks one in Test mode. Values go in, never come back out.
+// here; a schematic's secret picks one on its board's Secrets card. Values go in, never come back out.
 function sharedSecrets(dialog, api) {
   const section = dialog.querySelector('#shared-secrets-setting');
   if (!section || !api.sharedSecrets) return null;

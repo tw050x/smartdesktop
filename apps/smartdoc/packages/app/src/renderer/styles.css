@@ -6,6 +6,7 @@
      the website's. The PDF pages stay white either way: they're the document. */
   color-scheme: light dark;
   --top-bar-height: 44px;
+  --bar-height: 48px; /* the bottom bar, the document's toolbar */
   --find-column: clamp(300px, 36vw, 416px); /* the find bar's column: the bar, and the space either side of it */
   /* The chat, docked at the right: as wide as the user dragged it (--chat-chosen, see chat-panel.js),
      else a share of the window, and never more than half of it. */
@@ -49,9 +50,9 @@
 
 body {
   display: grid;
-  /* The window's top bar (only the website's demo draws it here: see tab-strip.js), the document's
-     toolbar, and what's open. */
-  grid-template-rows: auto auto minmax(0, 1fr);
+  /* The window's top bar (only the website's demo draws it here: see tab-strip.js), what's open, and
+     the document's toolbar along the bottom. */
+  grid-template-rows: auto minmax(0, 1fr) auto;
   /* One column, never wider than the window, whatever a row's content would like. */
   grid-template-columns: minmax(0, 1fr);
   background: var(--document-bg);
@@ -65,19 +66,14 @@ body {
 
 .tab[aria-selected="true"] { background: var(--document-bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
-/* The document's toolbar, across the top of what's open, on its background: its tool, focus, draft
-   and view. Not in Home, nor in a tab waiting for its document. */
-.toolbar { grid-row: 2; height: var(--top-bar-height); padding: 0 12px; background: var(--document-bg); -webkit-app-region: no-drag; }
-/* With a document, the toolbar has no background of its own: its buttons float over the pages,
-   which scroll under it (the user's choice, 2026-12-08). The pages start below it. */
-body.has-document .toolbar { grid-row: 2 / 4; grid-column: 1; align-self: start; position: relative; z-index: 20; background: transparent; pointer-events: none; }
-body.has-document .toolbar > * { pointer-events: auto; }
-/* Both in the one column: sharing rows, either would otherwise be put in a column of its own. */
-body.has-document .workspace { grid-row: 2 / 4; grid-column: 1; }
-body.has-document .pages { padding-top: calc(var(--top-bar-height) + 16px); }
+/* The document's toolbar is the bar along the bottom (the user's choice, 2026-12-10, as SmartSpec's:
+   it floated over the top of the pages, then held only buttons): the drafts at its left, Document |
+   List centred, what can be done about the view at its right; nothing to read. Not in Home, nor in
+   a tab waiting for its document. */
+.toolbar { grid-row: 3; height: var(--bar-height); padding: 0 12px; background: var(--top-bar-bg); -webkit-app-region: no-drag; }
 body:not(.has-document) .toolbar { display: none; }
  /* kept for the status panel: the window's top bar shows it */
-.workspace { grid-row: 3; }
+.workspace { grid-row: 2; }
 /* A document's tab with no document yet (an AI's, opening one): it never shows home. */
 
 .document-tab:not(.has-document) .tab-waiting { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
@@ -104,11 +100,11 @@ body:not(.has-document) .toolbar { display: none; }
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
 }
 /* As the draft picker: the toolbar's one button style. */
-.toolbar-action { padding: 0 10px; font-weight: 500; }
-.toolbar-action svg { color: var(--muted); }
+.tool-button.toolbar-action { padding: 0 10px; font-weight: 500; }
+.tool-button.toolbar-action svg { color: var(--muted); }
 /* The one to press: the accent as text on a tint of it, as a pressed toggle is (zoom controls). */
-.toolbar-primary { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
-.toolbar-primary:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tool-button.toolbar-primary { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.tool-button.toolbar-primary:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* The tool switcher: the active tool's name with a chevron, opening a card of both tools, each a
    card of its own with the active one highlighted in the accent colour. */
@@ -163,8 +159,8 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
 .tool-card {
   position: fixed;
   z-index: 40;
-  /* Under the toolbar (and, in the website's demo, the window's top bar above it). */
-  top: calc(var(--chrome-top, 0px) + var(--top-bar-height) - 4px);
+  /* Over the bottom bar, the document's toolbar. */
+  bottom: calc(var(--bar-height) - 4px);
   left: 8px;
   display: grid;
   gap: 6px;
@@ -177,10 +173,10 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
 
 .tool-card[hidden] { display: none; }
 /* The focus picker's card: this draft's focuses, earlier drafts' to run again, and a new one. */
-.draft-card { width: 320px; max-height: calc(100vh - var(--top-bar-height) - 24px); overflow: auto; }
+.draft-card { width: 320px; max-height: calc(100vh - var(--chrome-top, 0px) - var(--bar-height) - 24px); overflow: auto; }
 .draft-option { padding: 8px 12px; }
 .draft-about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.focus-card { width: 360px; max-height: calc(100vh - var(--top-bar-height) - 24px); overflow: auto; }
+.focus-card { width: 360px; max-height: calc(100vh - var(--chrome-top, 0px) - var(--bar-height) - 24px); overflow: auto; }
 .focus-heading { margin: 6px 4px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .focus-empty, .focus-loading { margin: 0 4px; font-size: 12px; color: var(--muted); }
 .focus-option[aria-pressed="true"] { border-color: var(--tool-color); background: color-mix(in srgb, var(--tool-color) 8%, var(--bg)); box-shadow: inset 0 0 0 1px var(--tool-color); }
@@ -272,11 +268,11 @@ body:not(.has-document) .breadcrumb { visibility: hidden; }
 
 .ai-ready { flex: none; align-self: flex-start; color: var(--decided-text); font-size: 12px; font-weight: 600; line-height: 1.4; } 
 
-/* Zoom (see app-shell.js): a small bar at the bottom left of the document, over it. */
+/* Zoom and the pages' layout (see app-shell.js): a capsule in the middle of the bottom bar, beside
+   Document | List (the user's choice, 2026-12-10: it was over the document's bottom left). */
 .zoom-controls {
-  grid-area: 1 / 1; align-self: end; justify-self: start; z-index: 6; margin: 0 0 12px 12px;
   display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px;
-  background: var(--bg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: color-mix(in srgb, var(--document-bg) 82%, transparent); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
 }
 body:not(.has-document) .zoom-controls, .comparing .zoom-controls, .list-view-open .zoom-controls { display: none; }
 .zoom-controls .icon-button { width: 28px; height: 28px; transition: background-color 0.12s ease, color 0.12s ease; }
@@ -876,21 +872,10 @@ body.chat-window-body { display: flex; background: var(--bg); }
 /* An item open in a panel floating over the window (see showOpened in margin-review.js), moved by its
    top: its kind and title along the top, what it says scrolling, its comment and decision along the
    bottom. */
-.margin-opened { position: fixed; z-index: 35; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 620px); border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 16px 40px rgb(0 0 0 / 0.22); overflow: visible; } /* not clipped, so its resize grips and their lines sit across its border */
-.margin-opened[hidden] { display: none; }
-.margin-opened-head { display: grid; gap: 2px; padding: 10px 12px 10px; border-bottom: 1px solid var(--border); border-top: 3px solid var(--item-color); border-radius: 11px 11px 0 0; cursor: grab; }
-.margin-opened.moving, .margin-opened.moving .margin-opened-head { cursor: grabbing; user-select: none; }
 /* The card open in the floating panel: its tab beside the page hides while it's open. */
 .margin-slot.opened { visibility: hidden; }
-.margin-opened-top { display: flex; align-items: center; gap: 8px; }
-.margin-opened-top .margin-kind { flex: 1; }
-.margin-opened-top .margin-status { color: var(--muted); font-size: 12px; }
-.margin-opened-title { font-size: 15px; font-weight: 600; line-height: 1.35; user-select: text; }
-.margin-opened-body { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
 /* Its scrollbar's thumb square-ended (the user's choice, 2026-12-08). */
-.margin-opened-body::-webkit-scrollbar-thumb { border-radius: 0; }
 .margin-opened-body .margin-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; user-select: text; }
-.margin-opened-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .margin-opened-foot > .decision-buttons, .margin-opened-foot > .decision-card { flex: 1; margin: 0; }
 /* A comment's or a finding's own conversation with the AI (margin-review.js's threadBlock): what
    the user and the AI said, the AI at work, and a box to write to it. */
@@ -959,11 +944,6 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .margin-row .margin-thread-dot { top: 50%; right: 9px; margin-top: -4px; }
 .margin-row .margin-thread-dot.working { right: 6px; margin-top: -7px; }
 /* A card's state, at the end of its first line (statePill in margin-review.js). */
-.margin-state { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-left: auto; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
-.margin-state.busy, .margin-state.queued, .margin-state.unread { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); color: var(--accent); }
-.margin-state.done { background: color-mix(in srgb, #28af55 16%, var(--bg)); color: light-dark(#1f8a43, #5fd38a); }
-.margin-spinner { width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; border-radius: 50%; animation: margin-thread-spin 0.8s linear infinite; }
-.margin-state.queued .margin-spinner { animation-duration: 2s; }
 .margin-row .margin-state { grid-column: 2; grid-row: 1; align-self: center; }
 .margin-row .margin-thread-dot.queued { right: 5px; margin-top: -8px; }
 /* The open card's place in its deck, to step through the others: ‹ 2 of 3 ›. */
@@ -1042,8 +1022,6 @@ body.chat-window-body { display: flex; background: var(--bg); }
   user-select: none;
 }
 .margin-card-head { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
-.margin-close { display: grid; place-items: center; width: 26px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
-.margin-close:hover { background: var(--button-hover); color: var(--text); }
 .margin-card-title { margin: 0; font-size: 13.5px; font-weight: 600; }
 .margin-card textarea, .margin-opened-foot > textarea {
   width: 100%;
@@ -1116,21 +1094,10 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .decision-card-hint { color: var(--muted); font-size: 11px; }
 .decision-card:hover .decision-card-hint { color: var(--accent); }
 
-/* The actions bar under the pages, the top bar's shade so it stands out (see renderBar in
-   margin-review.js): what's being worked on over a short sentence on where it stands, on the left,
-   each one line, giving way with an ellipsis only when the window is too narrow for it, and what to
-   do about it on the right, which never does. */
-.review-bar {
-  grid-area: 2 / 1;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  min-height: 52px;
-  padding: 8px 16px;
-  background: var(--top-bar-bg);
-  font-size: 13px;
-}
+/* The actions bar under the pages (see renderBar in margin-review.js) isn't shown: its buttons go to
+   the toolbar, now the bar along the bottom, and what it says isn't wanted (the user's choice,
+   2026-12-10). */
+.review-bar { display: none !important; }
 
 .review-bar-title[hidden] { display: none; }
 .review-bar-card:has(.review-bar-title:not([hidden])) .review-bar-text { color: var(--text-2, var(--muted)); }
@@ -1148,8 +1115,12 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .copy-prompt { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; } /* at the bar's right end */
 /* Document | List, a two-part switch. The two parts are the same width, and the white thumb
    behind them slides to the chosen one. */
-.view-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-right: 6px; padding: 2px; border-radius: 8px; background: light-dark(#c9c9cf, #2c2c31); -webkit-app-region: no-drag; }
+.view-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 2px; border-radius: 8px; background: light-dark(#c9c9cf, #2c2c31); -webkit-app-region: no-drag; }
 .view-switch[hidden] { display: none; }
+/* How the document shows, centred in the bottom bar (the user's choice, 2026-12-10, as SmartSpec's
+   Focus | Overview): Document | List, zoom and the pages' layout. */
+.toolbar-middle { position: absolute; left: 50%; display: flex; align-items: center; gap: 8px; transform: translateX(-50%); -webkit-app-region: no-drag; }
+.toolbar .view-switch { border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); }
 .view-switch::before {
   content: '';
   position: absolute;
@@ -1227,8 +1198,6 @@ body.chat-window-body { display: flex; background: var(--bg); }
 .comparing .compare { display: block; }
 .comparing .document:not(.dragging) { visibility: hidden; }
 body:has(.document.dragging) .compare { visibility: hidden; }
-/* Below the toolbar, whose buttons float over the top of the view (the user's choice, 2026-12-08). */
-body.has-document .compare { padding-top: var(--top-bar-height); }
 /* At the bottom, over the bar (the user's choice, 2026-12-08: at the top it sat under the toolbar's
    buttons), the pages scrolling under it. */
 .compare-head {
@@ -1342,11 +1311,9 @@ body.has-document .compare { padding-top: var(--top-bar-height); }
 /* An item as its conversation (margin-review.js, with SmartDesktop): the panel an inline chat, a
    finding its AI's opening message with its choices in it, the box to write in at its foot; and the
    card it's minimised to, with a dot while its AI works and another when it's replied unread. */
-.margin-opened.chat .margin-opened-body { display: flex; flex-direction: column; gap: 8px; }
 .margin-opened.chat .margin-opened-body > .margin-card:not(.finding-message) { padding: 0; }
 .margin-opened.chat .item-thread { margin-top: 0; padding-top: 0; border-top: 0; }
 .finding-message.margin-card { align-self: stretch; max-width: none; padding: 10px 12px; border-radius: 12px; background: var(--subtle-bg); }
-.margin-opened.chat .margin-opened-foot { padding: 8px 12px 12px; }
 .margin-opened.chat .margin-opened-foot > .item-thread-input { flex: 1 0 100%; }
 .margin-thread-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; }
 /* At work: a ring going round. Waiting its turn: its place in the line, in a ring going round more
@@ -1364,9 +1331,6 @@ body.has-document .compare { padding-top: var(--top-bar-height); }
    no line over the box to write in, what scrolls fading out as it goes under it; the box a rounded
    field with its send button inside; an earlier suggestion kept as it was, faded and marked
    replaced; a message waiting to go, faded. */
-.margin-opened.chat { max-height: min(60vh, 460px); }
-.margin-opened.chat .margin-opened-body { padding-bottom: 18px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
-.margin-opened.chat .margin-opened-foot { border-top: 0; padding: 0 10px 10px; }
 .item-thread-compose { flex: 1 0 100%; display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--subtle-bg); }
 .item-thread-compose:focus-within { border-color: var(--accent); }
 .item-thread-compose .item-thread-input { flex: 1; min-width: 0; padding: 5px 0; border: 0; border-radius: 0; background: transparent; line-height: 18px; max-height: 104px; overflow-y: auto; }
@@ -1419,51 +1383,14 @@ body.has-document .compare { padding-top: var(--top-bar-height); }
 .margin-thread-dot.decide { background: #e0a100; box-shadow: 0 0 0 2px var(--bg); }
 /* The chat panel (margin-review.js): resizable from its edges and corners, as a window is; sized,
    it keeps that size, its conversation filling it. */
-.margin-opened.sized { max-height: none; }
-.margin-opened.chat.sized { max-height: none; }
-.margin-opened.resizing { user-select: none; }
 /* The chat panel's resize grips (margin-review.js's addResizers), each centred on the panel's border
    (positions are from its padding box, inside the 1px border: the border's middle is at -0.5px),
    reaching 5px either side of it, the corners 22px squares over the rounded corner. */
-.panel-grip { position: absolute; z-index: 2; }
-.panel-grip-n, .panel-grip-s { left: 12px; right: 12px; height: 11px; cursor: ns-resize; }
-.panel-grip-n { top: -6px; }
-.panel-grip-s { bottom: -6px; }
-.panel-grip-e, .panel-grip-w { top: 12px; bottom: 12px; width: 11px; cursor: ew-resize; }
-.panel-grip-e { right: -6px; }
-.panel-grip-w { left: -6px; }
-.panel-grip-ne, .panel-grip-nw, .panel-grip-se, .panel-grip-sw { width: 22px; height: 22px; }
-.panel-grip-ne { top: -8px; right: -8px; cursor: nesw-resize; }
-.panel-grip-sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
-.panel-grip-nw { top: -8px; left: -8px; cursor: nwse-resize; }
-.panel-grip-se { bottom: -8px; right: -8px; cursor: nwse-resize; }
 /* Pointed at a moment (the user's choice, 2026-12-02: not at once, as the pointer passes over), an
    edge shows a blue line along it and a corner a blue bracket round it, 3px with a glow, as the
    family's drop lines are; at once while dragged. Each lies on the border, centred on it. */
-.panel-grip::after { content: ''; position: absolute; opacity: 0; pointer-events: none; transition: opacity 0.12s; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
-.panel-grip:hover::after { opacity: 1; transition: opacity 0.15s 0.35s; }
-.panel-grip.active::after { opacity: 1; transition: none; }
 /* An edge lights its two corners with it, as one side of the panel (the user's choice, 2026-12-08);
    a corner lights only itself. */
-.margin-opened:has(> .panel-grip-n:hover) :is(.panel-grip-nw, .panel-grip-ne)::after,
-.margin-opened:has(> .panel-grip-s:hover) :is(.panel-grip-sw, .panel-grip-se)::after,
-.margin-opened:has(> .panel-grip-e:hover) :is(.panel-grip-ne, .panel-grip-se)::after,
-.margin-opened:has(> .panel-grip-w:hover) :is(.panel-grip-nw, .panel-grip-sw)::after { opacity: 1; transition: opacity 0.15s 0.35s; }
-.margin-opened:has(> .panel-grip-n.active) :is(.panel-grip-nw, .panel-grip-ne)::after,
-.margin-opened:has(> .panel-grip-s.active) :is(.panel-grip-sw, .panel-grip-se)::after,
-.margin-opened:has(> .panel-grip-e.active) :is(.panel-grip-ne, .panel-grip-se)::after,
-.margin-opened:has(> .panel-grip-w.active) :is(.panel-grip-nw, .panel-grip-sw)::after { opacity: 1; transition: none; }
-.panel-grip-n::after, .panel-grip-s::after { left: -2px; right: -2px; height: 3px; border-radius: 2px; background: var(--accent); }
-.panel-grip-n::after { top: 4px; }
-.panel-grip-s::after { bottom: 4px; }
-.panel-grip-e::after, .panel-grip-w::after { top: -2px; bottom: -2px; width: 3px; border-radius: 2px; background: var(--accent); }
-.panel-grip-e::after { right: 4px; }
-.panel-grip-w::after { left: 4px; }
-.panel-grip-ne::after, .panel-grip-nw::after, .panel-grip-se::after, .panel-grip-sw::after { width: 22px; height: 22px; border: 0 solid var(--accent); box-sizing: border-box; }
-.panel-grip-nw::after { top: 6px; left: 6px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 13px; }
-.panel-grip-ne::after { top: 6px; right: 6px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 13px; }
-.panel-grip-sw::after { bottom: 6px; left: 6px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 13px; }
-.panel-grip-se::after { bottom: 6px; right: 6px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 13px; }
 /* An offer in a chat: what the AI says as its message, then a card of only the choices, headed by
    its kind and, once decided, what was decided. */
 .offer-group { display: flex; flex-direction: column; gap: 8px; }

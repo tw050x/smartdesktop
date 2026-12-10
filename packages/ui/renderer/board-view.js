@@ -150,13 +150,14 @@ export function watchBoard(board, { layout: first, build, onChange = () => {}, o
     if (!strong) return undefined;
     const rows = [...strong.parentElement.children].filter((child) => child !== strong && child.textContent.trim()).length;
     const icon = Boolean(face.querySelector(':scope > .kind-icon svg'));
-    const key = `${strong.textContent}|${rows}|${icon}|${Math.round(full.width)}|${Math.round(full.height)}`;
+    const tags = [...strong.parentElement.querySelectorAll('.pill')].map((one) => one.textContent);
+    const key = `${strong.textContent}|${rows}|${icon}|${tags.join('|')}|${Math.round(full.width)}|${Math.round(full.height)}`;
     if (element.least?.key !== key) {
       if (!titleFont) {
         const style = getComputedStyle(strong);
         titleFont = { weight: style.fontWeight, family: style.fontFamily };
       }
-      element.least = { key, scale: leastScale({ title: strong.textContent, icon, rows, full, measure: measureTitle }) };
+      element.least = { key, scale: leastScale({ title: strong.textContent, icon, rows, tags, full, measure: measureTitle }) };
     }
     return element.least.scale;
   }
@@ -187,7 +188,10 @@ export function watchBoard(board, { layout: first, build, onChange = () => {}, o
       id, element, cx: box.cx * width, cy: box.cy * height,
       full: { width: box.w * width, height: box.h * height },
       fixed: choice ? { width: box.w * width, height: box.h * height } : element.classList.contains('board-comment') ? commentSize(element, false) : null,
-      shrink: id === dragging || id === placed ? element.keepShrink ?? 1 : 1,
+      // Its size when picked up stays its size, unless it fills the focus area or half of it: then
+      // it's exactly that (the user's choice, 2026-12-09: picked up from a side too full, it kept
+      // that side's shrinking, and filled only part of the focus area).
+      shrink: (id === dragging || id === placed) && !filling && !(box.half && id !== dragging) ? element.keepShrink ?? 1 : 1,
       choice,
     };
     one.least = smallestOf(element, one.full);
@@ -318,12 +322,15 @@ export function watchBoard(board, { layout: first, build, onChange = () => {}, o
       // A card is kept off anything open while it's dragged too, so where it's let go is where it
       // stays: it never jumps away after the drop. It sticks with the way round it took (see
       // separate), so it doesn't flicker as the pointer moves.
-      if (held.cardness === 1) {
+      // A comment card (fixed: a card wherever it is) follows the pointer as something open does,
+      // between the side and the middle (the user's choice, 2026-12-09: kept off what's open, it
+      // stuck to the edge, then jumped to the middle once its centre got there).
+      if (held.cardness === 1 && !held.fixed) {
         const frame = heldAt.frame;
         const out = held.side === 'right' ? 1 : -1;
         const room = Math.max(0, out > 0 ? width - MARGIN / 2 - (frame.left + frame.width) : frame.left - MARGIN / 2);
         const memory = ways.get(held.id);
-        const alone = separate([{ ...frame, id: held.id, out, room, rank: 0, prefer: memory?.way, lock: Boolean(memory) && performance.now() - memory.at < HOLD_MS }], { top: MARGIN / 2, bottom: height - MARGIN / 2, gap: MARGIN / 2, across: MARGIN * 1.5 }, obstacles);
+        const alone = separate([{ ...frame, id: held.id, out, room, rank: 0, prefer: memory?.way, lock: Boolean(memory) && performance.now() - memory.at < HOLD_MS }], bounds, obstacles);
         const way = alone.ways[held.id];
         if (way && memory?.way !== way) ways.set(held.id, { way, at: performance.now() });
         heldAt = { top: alone.tops[held.id], left: alone.lefts[held.id], scale: alone.scales[held.id] };
@@ -381,7 +388,17 @@ export function watchBoard(board, { layout: first, build, onChange = () => {}, o
     board.classList.toggle('stacked', narrow());
     shownAt = {};
     if (!resizing) staggered = stagger(asShown(), size(), dragging ? [dragging] : []);
-    const looks = items().map(look).filter(Boolean);
+    // A card that belongs to an item (`data-with`, SmartSpec's threads on an item) shows only while
+    // that item is open in the middle (the user's choice, 2026-12-09: beside what's being worked on,
+    // as SmartDoc's cards are beside its page); otherwise it's put away, taking no room on a side.
+    const all = items().map(look).filter(Boolean);
+    const middleIds = new Set(all.filter((one) => !one.side).map((one) => one.id));
+    const looks = all.filter((one) => {
+      const owner = one.element.dataset.with;
+      const away = Boolean(owner) && !middleIds.has(owner) && one.id !== dragging;
+      one.element.classList.toggle('board-away', away);
+      return !away;
+    });
     // What's being dragged stays under the pointer, and the things on its side move out of its way
     // as it goes, gliding there.
     const held = looks.find((one) => one.id === dragging) ?? looks.find((one) => one.id === placed);

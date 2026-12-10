@@ -160,7 +160,7 @@ export function createSecrets(userData, { cipher, onChange = () => {}, onShared 
 
     // A value made at random for a secret that can be (its `random`), replacing any it had.
     generate(schemaId, secret) {
-      if (!secret.random) throw new Error(`${secret.name} can't be made at random: the schematic doesn't say it can be. Its value has to be entered in Test mode.`);
+      if (!secret.random) throw new Error(`${secret.name} can't be made at random: the schematic doesn't say it can be. Its value has to be entered on the Secrets card of the schematic's board.`);
       put(schemaId, secret.name, randomValue(secret.random), 'random');
     },
 

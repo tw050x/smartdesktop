@@ -42,7 +42,6 @@ export const API = {
     releaseAiControl: 'ai-control-release',
     // The schemas (see store.js): what there is, and the user's answer to a proposal.
     listSchemas: 'list-schemas',
-    listFocuses: 'list-focuses',
     copyText: 'copy-text',
     listDrafts: 'list-drafts',
     getSchema: 'get-schema',
@@ -70,7 +69,6 @@ export const API = {
     setNoFurtherAction: 'set-no-further-action',
     acceptProposal: 'accept-proposal',
     // The user's approval of one change in the proposal (an item's id, or 'contract'), or taking it back.
-    approveChange: 'approve-change',
     decisionLog: 'decision-log',
     discardedProposal: 'discarded-proposal',
     sendComments: 'send-comments',
@@ -133,6 +131,12 @@ export const API = {
     chatAsk: 'chat-ask',
     desktopStatus: 'desktop-status',
     getDesktop: 'get-desktop',
+    // Each comment is a thread, a conversation with the AI (a sub thread, in SmartDesktop; as
+    // SmartDoc's cards): whether SmartDesktop is on this Mac, a message to one ({ key, kind, label },
+    // text), and the conversations so far by key (`onThread` as they go).
+    desktopInstalled: 'desktop-installed',
+    threadSend: 'thread-send',
+    threadsGet: 'threads-get',
   },
   events: {
     // The top bar (tab-strip.js): the window's tabs, back and forward, and the app's status
@@ -155,6 +159,7 @@ export const API = {
     onSchemasChanged: 'schemas-changed',
     onTestRun: 'test-run',
     onTestStatus: 'test-status',
+    onThread: 'thread',
     onWorkspaceChanged: 'workspace-changed',
     onSecretsChanged: 'secrets-changed',
     onSharedSecretsChanged: 'shared-secrets-changed',

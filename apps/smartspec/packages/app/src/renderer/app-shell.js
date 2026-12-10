@@ -49,6 +49,6 @@ export function startApp(api) {
   createSettings({ dialog: document.getElementById('settings-dialog'), api });
   createUpdateToast({ api, name: 'SmartSpec' });
   const chat = startChat(api);
-  createSchemas({ el: document.getElementById('content'), bottomBar: document.getElementById('review-bar'), crumbs: document.getElementById('breadcrumb'), draftNav: document.getElementById('draft-nav'), modeCard: document.getElementById('mode-card'), focusMenu: document.getElementById('focus-menu'), viewSwitch: document.getElementById('view-switch'), api, onShown: chat.shown, onCards: chat.cards, onAsk: chat.ask, onNote: chat.note, onChooseIcon: (request) => iconPicker.open(request) });
+  createSchemas({ el: document.getElementById('content'), bottomBar: document.getElementById('review-bar'), crumbs: document.getElementById('breadcrumb'), draftNav: document.getElementById('draft-nav'), viewSwitch: document.getElementById('view-switch'), api, onShown: chat.shown, onCards: chat.cards, onAsk: chat.ask, onNote: chat.note, onChooseIcon: (request) => iconPicker.open(request) });
   watchArrowKeys();
 }

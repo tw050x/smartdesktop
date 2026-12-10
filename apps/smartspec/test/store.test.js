@@ -455,6 +455,20 @@ describe('embedding', () => {
 describe('comments', () => {
   const rules = doc('rules', '# Rules\n\nPrices are fixed.\n\n## Pricing\n\nIn pence.');
 
+  test('a comment on a table\'s cells, in any shape, keeps them in the table\'s order and says what they hold', async () => {
+    const store = newStore();
+    const table = { id: 'api', kind: 'table', title: 'Endpoints', columns: [{ id: 'method', label: 'Method' }, { id: 'path', label: 'Path' }], rows: [{ id: 'create', cells: { method: 'POST', path: '`/orders`' } }, { id: 'read', cells: { method: 'GET', path: '/orders/:id' } }] };
+    const { schema } = await accepted(store, { items: [table] });
+    // An L: the path column and the last row's method, given out of order and one twice.
+    await store.addComment(schema, { target: { item: 'api', cells: [{ row: 'read', column: 'method' }, { row: 'read', column: 'path' }, { row: 'create', column: 'path' }, { row: 'read', column: 'path' }] }, text: 'These?' });
+    const [listed] = await store.listComments(schema);
+    assert.deepEqual(listed.target.cells, [{ row: 'create', column: 'path' }, { row: 'read', column: 'method' }, { row: 'read', column: 'path' }]);
+    assert.equal(listed.target.part, 'create');
+    assert.equal(listed.target.cellsText, '/orders / GET · /orders/:id');
+    await assert.rejects(store.addComment(schema, { target: { item: 'api', cells: [{ row: 'gone', column: 'path' }] }, text: 'Hm' }), /no such cells/);
+    await assert.rejects(store.addComment(schema, { target: { item: 'api', cells: [] }, text: 'Hm' }), /no such cells/);
+  });
+
   test('a comment on the proposal follows it as the AI revises it, and goes into the draft it becomes', async () => {
     const store = newStore();
     const { schema } = await accepted(store, { items: [rules] });
@@ -793,42 +807,17 @@ describe('why each item changes', () => {
   });
 });
 
-describe('approving changes', () => {
-  test('the user approves changes one by one, kept while the AI leaves them as they were, and accepting needs none', async () => {
-    const store = newStore();
-    const { schema } = await accepted(store, { items: [doc('a'), doc('b'), doc('c')] });
-    await store.propose({ schemaId: schema, items: [doc('a', '# Changed'), doc('d')], removeItems: ['b'], note: 'Tidied' });
-    await store.approveChange(schema, 'a', true);
-    await store.approveChange(schema, 'b', true);
-    await store.approveChange(schema, 'd', true);
-    await store.approveChange(schema, 'd', false);
-    assert.deepEqual((await store.getProposal(schema)).approved.sort(), ['a', 'b']);
-    // Only what the proposal changes.
-    await assert.rejects(store.approveChange(schema, 'c', true), /doesn't change c/);
-    // Proposing again keeps what's still as it was, and drops what the AI changed again.
-    await store.propose({ schemaId: schema, items: [doc('a', '# Changed again')], note: 'Again' });
-    assert.deepEqual((await store.getProposal(schema)).approved, ['b']);
-    // Accepting doesn't wait for approvals, and they aren't kept with the draft.
-    const { draft } = await store.accept(schema);
-    const record = await store.getSchema(schema, { draftId: draft });
-    assert.equal(record.approved, undefined);
-  });
-});
-
 describe('the decision log', () => {
-  test('logs who proposed what, what the user approved, and what they accepted, with why and what was left unapproved', async () => {
+  test('logs who proposed what and what the user accepted, with why', async () => {
     const store = newStore();
     const { schema: id } = await store.propose({ ...proposal({ items: [doc('a'), doc('b')] }), by: 'Claude Code' });
     const { draft: first } = await store.accept(id);
     await store.propose({ schemaId: id, items: [doc('a', '# Changed'), doc('c')], removeItems: ['b'], note: 'Tidied', goal: 'Simpler', reasons: { a: 'Clearer.', c: 'Was missing.' }, by: 'Claude Code' });
     await store.addComment(id, { proposal: true, target: { item: 'a' }, text: 'Hm' });
-    await store.approveChange(id, 'a', true);
-    await store.approveChange(id, 'c', true);
-    await store.approveChange(id, 'c', false);
     const { draft } = await store.accept(id, { warning: '1 of its 2 checks fail against main.' });
     const { entries, total } = await store.decisions(id);
-    assert.equal(total, 7);
-    assert.deepEqual(entries.map((entry) => entry.type), ['accepted', 'unapproved', 'approved', 'approved', 'proposed', 'accepted', 'proposed']);
+    assert.equal(total, 4);
+    assert.deepEqual(entries.map((entry) => entry.type), ['accepted', 'proposed', 'accepted', 'proposed']);
     const [accept] = entries;
     assert.equal(accept.draft, draft);
     assert.equal(accept.number, 2);
@@ -836,8 +825,8 @@ describe('the decision log', () => {
     assert.equal(accept.goal, 'Simpler');
     assert.deepEqual(accept.changes, { added: [{ id: 'c', title: 'c' }], changed: [{ id: 'a', title: 'a' }], removed: [{ id: 'b', title: 'b' }] });
     assert.deepEqual(accept.reasons, { a: 'Clearer.', c: 'Was missing.' });
-    assert.deepEqual(accept.approved, [{ key: 'a', title: 'a' }]);
-    assert.deepEqual(accept.notApproved.map((one) => one.key).sort(), ['b', 'c']);
+    // Approving each change was taken out (2026-12-10): nothing of it is logged.
+    assert.equal(accept.approved, undefined);
     assert.equal(accept.unanswered, 1);
     assert.equal(accept.warning, '1 of its 2 checks fail against main.');
     assert.equal(entries.at(-1).changes.first, true);

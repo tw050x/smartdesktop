@@ -354,7 +354,7 @@ describe('the AI running the checks', () => {
   test('is told in the chat\'s step what it runs', () => {
     assert.equal(describeStep('run_checks', {}), 'Running the checks');
     assert.equal(describeStep('run_checks', { only: 'order-by-id', workspace: true }), 'Running the checks of “order-by-id” on the workspace');
-    assert.equal(describeStep('run_checks', { proposal: true, ref: 'feature-x' }), 'Running the proposal’s checks on “feature-x”');
+    assert.equal(describeStep('run_checks', { proposal: true, ref: 'feature-x' }), 'Running the draft preview’s checks on “feature-x”');
     assert.equal(describeStep('list_test_runs', {}), 'Looking through the test runs');
   });
 });

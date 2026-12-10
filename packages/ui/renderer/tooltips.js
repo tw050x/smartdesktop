@@ -6,11 +6,11 @@
 // Once one has shown, moving straight to another shows it at once, as macOS does. The title is
 // moved to `data-tip` as the pointer arrives, so the browser's own tooltip never shows too.
 //
-// The window's top bar (tab-strip.js) is a page of its own, and the tab's page below it would cover
-// a tooltip drawn there, so the top bar passes its tooltips (`present`) to the tab showing, which
-// draws them just under it, over its content (`showAt`). The top bar's tooltips are blue (the
-// user's choice), wherever they're drawn, but for a tab's chat button's: it sits over the blue
-// pill pointing at its tab shows, so it's the ordinary dark card (`plain`, the user's choice).
+// The window's top bar (tab-strip.js) is a page of its own, only as tall as the bar, so a tooltip
+// drawn there would be cut off: it passes its tooltips (`present`) to the main process, which shows
+// them in a window of their own over everything (strip-tooltip.js; the user's choice, 2026-12-10:
+// drawn by the tab's page below, as it was, it was cut off where the pages met, and went whenever
+// that page scrolled). They're the ordinary card, as every tooltip is (they were blue).
 
 const DELAY = 450;
 const WARM = 400; // how long after one closes the next opens at once

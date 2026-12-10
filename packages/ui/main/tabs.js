@@ -22,6 +22,7 @@ import { app as electronApp, BrowserWindow, dialog, ipcMain, Menu, screen, shell
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createTabDrag } from './tab-drag.js';
+import { createStripTooltip } from './strip-tooltip.js';
 import { startGuestServer } from './guests.js';
 import { confirm } from './confirm/confirm.js';
 import { decode, encode } from './wire.js';
@@ -899,6 +900,8 @@ export function createTabs({
   // point shows where it would go, as for a tab of its own. Only top bars count: dropped anywhere
   // else, the app it's from makes a window of its own for it.
   const tabDragShared = createTabDrag({ topBar });
+  // The top bar's tooltips, over everything (see the `strip-tip` handler).
+  const stripTooltip = createStripTooltip();
   const hostsByFront = () => [...hosts].sort((a, b) => (b.focusedAt ?? 0) - (a.focusedAt ?? 0));
   // This app's window in front under `point` (any part of it, or just above it), when it last had the
   // focus (`at`, for comparing with other apps' windows there: which is in front isn't known across
@@ -1393,15 +1396,12 @@ export function createTabs({
       host.lines = lines;
       for (const tab of host.tabs) tab.contents.send('tab-lines', tab === host.active ? lines : null);
     });
-    // A tooltip of the top bar's, drawn by the tab showing (the top bar's page is behind it there),
-    // its box moved into the tab's page, which starts below the top bar.
+    // A tooltip of the top bar's, in a window of its own over everything (see strip-tooltip.js; it
+    // was drawn by the tab showing, cut off where the two pages met).
     handle('strip-tip', (ctx, tip) => {
       const host = ctx?.host;
-      if (!host) return;
-      for (const tab of host.tabs) {
-        if (tab === host.active && tip) tab.contents.send('strip-tip', { text: tip.text, plain: Boolean(tip.plain), box: { ...tip.box, top: tip.box.top - topBar, bottom: tip.box.bottom - topBar } });
-        else tab.contents.send('strip-tip', null);
-      }
+      if (!host?.win || !tip) return stripTooltip.hide();
+      stripTooltip.show(host.win, tip.text, tip.box);
     });
 
     // Dragging a tab (tab-strip.js, tab-drag.js): to another place in its top bar, into another

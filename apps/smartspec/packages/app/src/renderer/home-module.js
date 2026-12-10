@@ -28,8 +28,6 @@ export const { mount } = homeModule({
       bottomBar: part('footer'),
       crumbs: part('nav'),
       draftNav: part(),
-      modeCard: part(),
-      focusMenu: part(),
       viewSwitch: part(),
       api,
       layer,

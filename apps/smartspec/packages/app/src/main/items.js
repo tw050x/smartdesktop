@@ -77,6 +77,33 @@ export function partName(item, part) {
   }
 }
 
+// The cells a comment is on (`cells`, a list of { row, column }, any shape: the user's choice,
+// 2026-12-10, as a block of corners couldn't take in an L), in the table's order, each once; null
+// if any is no longer there, or there are none.
+export function cellsOf(table, cells) {
+  if (!Array.isArray(cells) || !cells.length) return null;
+  const rows = new Map((table.rows ?? []).map((row, at) => [row.id, at]));
+  const columns = new Map((table.columns ?? []).map((column, at) => [column.id, at]));
+  if (cells.some((cell) => !rows.has(cell?.row) || !columns.has(cell?.column))) return null;
+  const seen = new Set();
+  return cells
+    .filter((cell) => !seen.has(`${cell.row}\n${cell.column}`) && seen.add(`${cell.row}\n${cell.column}`))
+    .map(({ row, column }) => ({ row, column }))
+    .sort((a, b) => rows.get(a.row) - rows.get(b.row) || columns.get(a.column) - columns.get(b.column));
+}
+
+// What the cells hold, as plain text: a row's cells joined by " · ", rows by " / ".
+export function cellsText(table, cells) {
+  const chosen = cellsOf(table, cells);
+  if (!chosen) return null;
+  const byRow = new Map();
+  for (const { row, column } of chosen) byRow.set(row, [...(byRow.get(row) ?? []), column]);
+  return [...byRow].map(([id, columns]) => {
+    const row = table.rows.find((one) => one.id === id);
+    return columns.map((column) => plainText(String(row.cells?.[column] ?? '')).trim()).join(' · ');
+  }).join(' / ');
+}
+
 // A short account of a table, for a card beside `focus`: up to two of its rows, those the links between
 // them are about, and how much there is.
 export const TABLE_ROWS_SHOWN = 2;

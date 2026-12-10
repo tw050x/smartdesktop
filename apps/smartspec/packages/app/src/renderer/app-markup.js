@@ -101,7 +101,7 @@ export const APP_MARKUP = `
   <!-- The drafts of the schematic showing, centred in the toolbar (see schemas.js). -->
   <div class="draft-nav" id="draft-nav" role="group" aria-label="Drafts" hidden></div>
   <div class="top-bar-end">
-    <!-- Focus | Overview, for a schematic in Design (see schemas.js). -->
+    <!-- Focus | Overview, for a schematic (see schemas.js). -->
     <div class="view-switch" id="view-switch" role="group" aria-label="View" hidden>
       <button type="button" data-view="focus">Focus</button>
       <button type="button" data-view="overview">Overview</button>
@@ -109,10 +109,6 @@ export const APP_MARKUP = `
   </div>
 </header>
 
-<!-- The modes to switch between, opened from the toolbar (see mode-switcher.js). -->
-<div class="tool-card" id="mode-card" role="menu" aria-label="Modes" hidden></div>
-<!-- Everything in the schematic, to focus on, opened from the toolbar (see schemas.js). -->
-<div class="tool-card focus-menu" id="focus-menu" role="menu" aria-label="Focus" hidden></div>
 
 <!-- A schematic's tab before its schematic opens (an AI's, say): it never shows home. -->
 <div class="tab-waiting" id="tab-waiting"><p>Opening a schematic…</p></div>
@@ -146,7 +142,7 @@ ${STATUS_MARKUP}
          settings.js, main/secrets.js). Hidden where there are none to keep (the website's demo). -->
     <section class="setting" id="shared-secrets-setting" hidden>
       <h3 class="setting-title">Shared Secrets</h3>
-      <p class="setting-note shared-intro">A value several schematics need, such as a staging database’s password, kept once. A schematic’s secret uses one from Test mode’s Secrets card. Kept in this Mac’s Keychain; your AI never sees them.</p>
+      <p class="setting-note shared-intro">A value several schematics need, such as a staging database’s password, kept once. A schematic’s secret uses one from the Secrets card on its board. Kept in this Mac’s Keychain; your AI never sees them.</p>
       <p class="setting-note shared-trouble" id="shared-secrets-trouble" hidden></p>
       <ul class="secret-list shared-secret-list" id="shared-secret-list"></ul>
       <div id="shared-secret-new"></div>

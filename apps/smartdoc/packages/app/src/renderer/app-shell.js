@@ -556,7 +556,11 @@ export function startApp(appApi) {
     draftNav.classList.remove('compact', 'collapsed');
     topBarStart.classList.remove('tight');
     const bar = topBar.getBoundingClientRect();
-    const end = topBarEnd.getBoundingClientRect().left - DRAFT_NAV_GAP - bar.left;
+    // Short of the buttons at the right, and of what's centred in the bar (Document | List, zoom).
+    const middle = topBar.querySelector('.toolbar-middle').getBoundingClientRect();
+    const end = Math.min(topBarEnd.getBoundingClientRect().left, middle.width ? middle.left : Infinity) - DRAFT_NAV_GAP - bar.left;
+    // What goes beside the drafts menu needs its room too.
+    const besideWidth = besideEl?.childElementCount ? besideEl.offsetWidth + DRAFT_NAV_GAP : 0;
     // Left-aligned, just after the tool and focus, not centred.
     const fits = () => {
       // Nothing before it (the tool menu gone, 2026-12-08): at the toolbar's edge, as far in as the
@@ -564,7 +568,7 @@ export function startApp(appApi) {
       const start = topBarStart.offsetWidth ? topBarStart.getBoundingClientRect().right + DRAFT_NAV_GAP - bar.left : topBarStart.getBoundingClientRect().left - bar.left;
       draftNav.classList.add('pushed');
       draftNav.style.left = `${start}px`;
-      return start + draftNav.offsetWidth <= end;
+      return start + draftNav.offsetWidth + besideWidth <= end;
     };
     if (fits()) return;
     topBarStart.classList.add('tight');
@@ -576,6 +580,7 @@ export function startApp(appApi) {
   new ResizeObserver(placeDraftNav).observe(topBar);
   new ResizeObserver(placeDraftNav).observe(topBarStart);
   new ResizeObserver(placeDraftNav).observe(topBarEnd);
+  new ResizeObserver(placeDraftNav).observe(topBar.querySelector('.toolbar-middle'));
 
 
   // --- Views: the document, or a highlights review as a list -------------------------------

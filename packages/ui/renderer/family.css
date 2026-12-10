@@ -420,8 +420,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* A board's icon on home, before its name. */
 .home-doc-icon { display: inline-grid; vertical-align: -3px; margin-right: 6px; color: var(--muted); }
 
-/* The window's top bar's tooltips: blue (the user's choice), hanging over the content below it. */
-.tooltip.strip-tip { background: var(--accent); color: #fff; }
 
 .tab.dragging { opacity: 0.4; }
 .tabs.dragging-tab .tab:hover:not([aria-selected="true"]) { background: var(--button-hover); }

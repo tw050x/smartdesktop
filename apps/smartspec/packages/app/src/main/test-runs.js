@@ -318,7 +318,7 @@ export function createTestRuns({ runner, store, dir = null, workspaces = null, s
       // Its secrets' values, or no run: one missing would only crash it halfway, confusingly.
       const given = secrets ? secrets.valuesFor(schemaId, record.implementation) : { values: [], missing: (record.implementation.secrets ?? []).map((one) => one.name) };
       if (given.missing.length) {
-        const error = new Error(`${record.name} needs ${given.missing.length === 1 ? 'a secret' : 'secrets'} not set on this Mac yet: ${given.missing.join(', ')}. Set ${given.missing.length === 1 ? 'it' : 'them'} in Test mode, under Implementation › Secrets.`);
+        const error = new Error(`${record.name} needs ${given.missing.length === 1 ? 'a secret' : 'secrets'} not set on this Mac yet: ${given.missing.join(', ')}. Set ${given.missing.length === 1 ? 'it' : 'them'} on the Secrets card of its board.`);
         error.missingSecrets = given.missing;
         throw error;
       }
@@ -489,7 +489,7 @@ export function createTestRuns({ runner, store, dir = null, workspaces = null, s
 
     // For the AI (run_checks): runs a draft's checks (the latest unless named) or the proposal's,
     // all or a branch's or clause's, against the code it names (`ref`, a branch, tag or commit; or
-    // `workspace`; else the default branch), as the user would from Test mode (their window shows it
+    // `workspace`; else the default branch), as the user would from the board (their window shows it
     // as it goes), or joins that run if it's already going; then waits up to `wait` seconds and gives
     // its results, still running if it hasn't ended. A run executes the implementation's commands on
     // the user's Mac, so the AI may run only an implementation the user has accepted: a proposal's
@@ -499,7 +499,7 @@ export function createTestRuns({ runner, store, dir = null, workspaces = null, s
       if (proposal && record.implementation) {
         const latest = record.line?.length ? await store.getSchema(schemaId).catch(() => null) : null;
         if (JSON.stringify(latest?.implementation ?? null) !== JSON.stringify(record.implementation)) {
-          throw new Error('The proposal\'s implementation isn\'t one the user has accepted yet, and running the checks runs its commands on their Mac, so you can\'t run them: ask the user to accept the proposal first, or to run them themselves from Test mode.');
+          throw new Error('The proposal\'s implementation isn\'t one the user has accepted yet, and running the checks runs its commands on their Mac, so you can\'t run them: ask the user to accept the proposal first, or to run them themselves from the schematic\'s board.');
         }
       }
       const target = targetOf({ ref, workspace });
@@ -507,7 +507,7 @@ export function createTestRuns({ runner, store, dir = null, workspaces = null, s
         if (!error.missingSecrets) throw error;
         const random = (record.implementation.secrets ?? []).filter((one) => error.missingSecrets.includes(one.name) && one.random).map((one) => one.name);
         const entered = error.missingSecrets.filter((name) => !random.includes(name));
-        throw new Error(`The checks weren't run: ${record.name} needs secrets not set on the user's Mac: ${error.missingSecrets.join(', ')}. ${random.length ? `${random.join(', ')} can be made at random: generate_secrets makes ${random.length === 1 ? 'it' : 'them'} (you never see the values). ` : ''}${entered.length ? `Only the user can enter ${entered.join(', ')}: ask them to, in Test mode under Implementation › Secrets, where they can also have it use a shared secret.` : 'Then run the checks again.'}`);
+        throw new Error(`The checks weren't run: ${record.name} needs secrets not set on the user's Mac: ${error.missingSecrets.join(', ')}. ${random.length ? `${random.join(', ')} can be made at random: generate_secrets makes ${random.length === 1 ? 'it' : 'them'} (you never see the values). ` : ''}${entered.length ? `Only the user can enter ${entered.join(', ')}: ask them to, on the Secrets card of the schematic's board, where they can also have it use a shared secret.` : 'Then run the checks again.'}`);
       });
       const ended = new Promise((resolve) => waiting.set(run.id, [...(waiting.get(run.id) ?? []), (state) => {
         resolve(true);
@@ -551,7 +551,7 @@ export function createTestRuns({ runner, store, dir = null, workspaces = null, s
         return {
           schematic_id: schemaId, contract: where, ran: false,
           message: record.implementation
-            ? `Its checks haven't been run on ${where}${asked ? ` against ${targetLabel(asked)}` : ''}. Run them with run_checks, or the user runs them from SmartSpec's Test mode.`
+            ? `Its checks haven't been run on ${where}${asked ? ` against ${targetLabel(asked)}` : ''}. Run them with run_checks, or the user runs them from the contract on the schematic's board in SmartSpec.`
             : `It has no implementation, so its checks can't be run: propose one (where the code is and how to start it) first, asking the user where the code is.`,
         };
       }

@@ -55,10 +55,9 @@ body {
 
 .tab[aria-selected="true"] { background: var(--window-bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 
-/* The schematic's toolbar, across the top of what's open, on its background: its mode, focus,
-   drafts and view. Not in Home, nor in a tab waiting for its schematic. */
-.toolbar { grid-row: 2; height: var(--top-bar-height); padding: 0 12px; background: var(--window-bg); -webkit-app-region: no-drag; }
-body:not(.has-schematic) .toolbar { display: none; }
+/* The schematic's toolbar is never shown: its drafts and view switch are in the bottom bar (the
+   user's choice, 2026-12-10), and it keeps only the status pill, which the window's top bar shows. */
+.toolbar { display: none; }
  /* kept for the status panel: the window's top bar shows it */
 .content { grid-row: 3; }
 .review-bar { grid-row: 4; }
@@ -95,20 +94,31 @@ body:not(.has-schematic) .toolbar { display: none; }
 .ai-ready { flex: none; align-self: flex-start; color: var(--decided-text); font-size: 12px; font-weight: 600; line-height: 1.4; } 
 
 /* The bar along the bottom of the window, in the top bar's shade so it stands out, everywhere but
-   home: what's going on in the view showing on the left, and what to do about it at the right. */
-.review-bar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 16px; background: var(--top-bar-bg); font-size: 13px; --button-hover: light-dark(#cdcdd3, #2c2c31); }
+   home: buttons only (the user's choice, 2026-12-10), the drafts and the view switch at its left and
+   what there is to decide at its right. */
+.review-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; container-type: inline-size; background: var(--top-bar-bg); font-size: 13px; --button-hover: light-dark(#cdcdd3, #2c2c31); }
 .review-bar[hidden] { display: none; }
-/* One short sentence on one line: it never wraps, and is cut short only when the window is too
-   narrow for it (the whole sentence is on hover). The buttons keep their size. */
-.review-bar-text { overflow: hidden; flex: 1; min-width: 0; margin: 0; white-space: nowrap; text-overflow: ellipsis; }
-
-/* One title row, and at most two lines under it: what's happening now and what deciding does. The
-   buttons sit at the bar's bottom. */
-
-.review-bar-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-2, var(--muted)); }
-.review-bar-actions { display: flex; flex: none; gap: 8px; align-items: center; }
-/* With something to decide, its buttons sit at the bar's bottom, beside its last line, not centred. */
-.review-bar:has(.review-bar-card) { align-items: flex-end; }
+/* The bar's buttons as SmartDoc's toolbar's (the user's choice, 2026-12-10): the drafts' button and
+   the actions each a capsule, every button as the draft picker is, the one to press in the accent. */
+.review-bar .draft-nav, .review-bar .toolbar-group {
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--window-bg) 82%, transparent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+.review-bar .view-switch { border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); }
+.toolbar-group { display: flex; align-items: center; gap: 2px; }
+.tool-button.toolbar-action { padding: 0 10px; font-weight: 500; }
+.tool-button.toolbar-primary { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.tool-button.toolbar-primary:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* The drafts at the bar's left, Focus | Overview centred (the user's choice), the actions at its right. */
+.review-bar-start { grid-column: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.review-bar > .view-switch { grid-column: 2; }
+.review-bar > .review-bar-actions { grid-column: 3; justify-self: end; }
+/* Too narrow: the drafts' button keeps only its chevron. */
+@container (max-width: 460px) { .review-bar .draft-label { display: none; } }
+.review-bar-actions { display: flex; flex: none; gap: 2px; align-items: center; }
 .review-bar > button { flex: none; }
 
 /* --- The schemas (see schemas.js) ------------------------------------------------------------ */
@@ -223,6 +233,7 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .card-contract { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); font-size: 12px; white-space: pre-line; }
 .pill { flex: none; padding: 1px 8px; border-radius: 10px; background: var(--subtle-bg); color: var(--muted); font-size: 11px; font-weight: 500; }
 .pill.proposed { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.pill.threads { background: color-mix(in srgb, var(--comment) 22%, transparent); color: light-dark(color-mix(in srgb, var(--comment) 60%, black), var(--comment)); }
 /* How a schematic's checks stand (testPill in schemas.js): failing red, can't run and out of date
    amber, as Test mode marks them. */
 .pill.test-status.failing { background: color-mix(in srgb, var(--removed) 14%, transparent); color: var(--removed); }
@@ -239,6 +250,7 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 /* The mode switcher: the mode's name with a chevron, opening a card of the modes. */
 .tool-button { display: flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; -webkit-app-region: no-drag; }
 .tool-button:hover, .tool-button[aria-expanded="true"] { background: var(--button-hover); }
+.tool-button { transition: background-color 0.12s ease, color 0.12s ease; }
 .tool-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tool-button svg { color: var(--muted); }
 .tool-label { display: flex; align-items: center; gap: 6px; }
@@ -253,39 +265,20 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .tool-option-text { display: grid; gap: 2px; flex: 1; }
 .tool-option-text span { color: var(--muted); font-size: 12px; }
 .tool-option-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: color-mix(in srgb, var(--option-color) 12%, var(--bg)); color: light-dark(var(--option-color), color-mix(in srgb, var(--option-color) 62%, white)); }
-
-/* The focus, as a button in the breadcrumb, and the card for setting the AI a new one. */
-.crumb-focus { flex: 0 1 auto; min-width: 0; font-weight: 500; }
-.crumb-focus .crumb-here { display: block; overflow: hidden; min-width: 0; padding: 0; white-space: nowrap; text-overflow: ellipsis; }
-.crumb-focus svg { flex: none; }
-.platform-darwin:not(.full-screen) .focus-menu, .focus-menu { width: 360px; max-height: calc(100vh - var(--top-bar-height) - 24px); overflow: auto; }
-.focus-heading { margin: 6px 4px 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-.focus-empty { margin: 0 4px; color: var(--muted); font-size: 12px; }
-.focus-option { cursor: default; }
-.focus-current { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
-.focus-goal { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.tool-option-text .focus-meta { color: var(--muted); font-size: 11px; }
-.focus-earlier { flex-direction: column; align-items: stretch; gap: 8px; background: var(--subtle-bg); }
-.focus-earlier:hover { border-color: var(--border); }
+/* New schematic's goal field and its copy button (the dialog in schemas.js). */
 .focus-copy { align-self: flex-start; justify-self: start; }
-.focus-new { display: grid; gap: 8px; padding: 0 2px 4px; }
 .focus-goal-input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; field-sizing: content; min-height: calc(2lh + 14px); resize: none; user-select: text; }
 .focus-goal-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
-.take-over-note { margin: 4px; color: var(--muted); font-size: 12px; }
 
-/* The draft controls, centred in the top bar. */
+/* The draft controls, at the bottom bar's left. */
 .top-bar { position: relative; }
-.draft-nav { position: absolute; left: 50%; display: flex; align-items: center; gap: 2px; transform: translateX(-50%); -webkit-app-region: no-drag; }
-/* Pushed along by the breadcrumb (see schemas.js): no longer centred on its left edge. */
-.draft-nav.pushed { transform: none; }
-/* Too little room: the label goes first, then the whole control. */
-.draft-nav.compact .draft-label { display: none; }
-.draft-nav.collapsed, .draft-nav[hidden] { display: none; }
+.draft-nav { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.draft-nav[hidden] { display: none; }
 .draft-nav .icon-button { font-size: 18px; line-height: 1; }
 .draft-nav .icon-button:disabled { opacity: 1; color: light-dark(#aeaeb4, #5a5a60); cursor: default; }
 .draft-label { color: var(--text); font-weight: 500; white-space: nowrap; }
-/* The drafts' card, under the draft button (see draftControls in schemas.js), as SmartDoc's. */
-.draft-card { width: 320px; max-height: calc(100vh - var(--top-bar-height) - 24px); overflow: auto; }
+/* The drafts' card, above the draft button in the bottom bar (see openDrafts in schemas.js). */
+.draft-card { top: auto; width: 320px; overflow: auto; }
 .draft-card[hidden] { display: none; }
 .draft-option { padding: 8px 12px; }
 .draft-about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -380,7 +373,7 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .focus-body .item-table th:first-child, .focus-body .item-table td:first-child { padding-left: 16px; }
 .focus-body .item-table th:last-child, .focus-body .item-table td:last-child { padding-right: 16px; }
 .markdown a.lit { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 3px; }
-.item-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 13px; user-select: text; }
+.item-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; user-select: text; }
 /* Every cell's content starts at the top of its row, however many lines a cell beside it wraps to. */
 .item-table th, .item-table td { max-width: 320px; padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 /* What's in a cell stays in it: a long word with nothing to break at (a path, an identifier) breaks
@@ -541,6 +534,20 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .card-comment .comment-replies { width: auto; margin: 0; padding: 6px 0 0 10px; border-top: 0; border-left: 2px solid var(--border); }
 .card-comments-writer { display: grid; gap: 8px; }
 .card-comments-add { justify-self: start; }
+/* A comment as a thread with the AI (with SmartDesktop): the family's card panel (thread-panel.js),
+   as SmartDoc's, over the board and its comment markers; what it's on at the top of its chat. */
+.margin-opened { z-index: 90; }
+.margin-opened-body > .comment-about { flex: none; display: block; -webkit-line-clamp: unset; padding: 8px 10px; border-left: 3px solid var(--comment); border-radius: 4px; background: var(--subtle-bg); }
+/* A comment on the whole schematic, with SmartDesktop: the family's tab (thread-tab.js), as
+   SmartDoc's side cards, on a card of the board's with nothing of its own round it. */
+.board-item.board-comment > .comment-board-card:has(> .comment-tab) { border: 0; background: none; box-shadow: none; }
+.comment-tab { cursor: grab; }
+/* A thread's card whose item isn't in the middle is put away (see board-view.js). */
+.board-item.board-away { display: none; }
+.comment-tab.earlier { border-left-style: dashed; opacity: 0.8; }
+.item-thread-raised { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; }
+.item-thread-raised > button { flex: none; }
+.card-drawer-more > .item-thread-raised { margin-top: 8px; }
 
 /* Comments (see comments.js): a card among the link cards, with an edge in the comment colour, and
    what it's on marked in the middle in the same colour. */
@@ -599,6 +606,12 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .comment-marker.away { opacity: 0; pointer-events: none; }
 .comment-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 ::highlight(comments) { background-color: color-mix(in srgb, var(--comment) 30%, transparent); }
+/* A table's cells with comments, as words with comments are; those being commented on, chosen. */
+.item-table td.comment-cell { background: color-mix(in srgb, var(--comment) 22%, transparent); cursor: pointer; }
+.item-table td.comment-cell.settled { background: color-mix(in srgb, var(--comment) 9%, transparent); }
+.item-table td.picked-cell { background: color-mix(in srgb, var(--comment) 30%, transparent); }
+/* No line between marked cells one above the other: they read as one shape (see markCells). */
+.item-table td.joins-below { border-bottom-color: transparent; }
 /* A comment on the whole schematic, as a card on the board, the comment's own card filling it. */
 .board-item.board-comment > .board-card { padding: 0; }
 .board-item.board-comment > .board-card > .comment-card { border: 0; border-left: 3px solid var(--comment); border-radius: 0; background: none; }
@@ -732,12 +745,6 @@ button.overview-card.removed:hover { border-color: var(--removed); }
 .item-change { font-size: 11.5px; font-weight: 600; }
 .item-change.added, .item-change.changed { color: var(--accent); }
 .item-change.removed { color: light-dark(#b23c3c, #ff8f8f); text-decoration: none; }
-.item-change.accepted { color: var(--change-add); }
-/* Approving a change in the proposal: a quiet button until it's pressed, then green. */
-/* The app's button size (30px, as its icon buttons and Discard and Accept), as is the switch beside it. */
-.approve-button { display: inline-flex; align-items: center; gap: 5px; flex: none; box-sizing: border-box; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12px; cursor: default; }
-.approve-button:hover { background: var(--button-hover); }
-.approve-button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--change-add) 55%, transparent); background: var(--change-add-bg); color: var(--change-add); }
 .pane-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .pane-title { display: grid; flex: 1; gap: 1px; min-width: 0; }
 .pane-title h2 { min-width: 0; margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -747,6 +754,7 @@ button.overview-card.removed:hover { border-color: var(--removed); }
 .pane-title h2[tabindex]:focus-visible { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 2px; }
 .title-card { position: absolute; z-index: 20; top: calc(100% + 6px); left: -2px; display: none; gap: 6px; justify-items: start; width: max-content; max-width: min(360px, 100%); padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg); color: var(--text-2); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22); font-size: 12px; line-height: 1.4; pointer-events: none; }
 .pane-title:has(h2:hover, h2:focus-visible) .title-card { display: grid; }
+.title-kind-icon { display: inline-flex; flex: none; align-self: center; color: var(--muted); line-height: 0; }
 .pane-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 .page.schema-page.full { max-width: none; height: 100%; padding: 0; }
 .focus-full { position: relative; display: flex; flex: 1; min-height: 0; } /* positioned: its comment markers are placed on it */
@@ -908,13 +916,7 @@ button.overview-card.removed:hover { border-color: var(--removed); }
 .card-drawer.dragging { transition: none; }
 .card-drawer-row { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 8px; }
 /* Approve at the far end, the ways to look at the change together at the start. */
-.card-drawer-row > .approve-button { margin-left: auto; }
 /* What the change is, on the row beside the controls (changeLine in schemas.js). */
-.card-drawer-change { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; overflow: hidden; padding: 0 4px; color: var(--muted); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
-.card-drawer-change svg { flex: none; padding: 2px; border-radius: 4px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.card-drawer-change.added svg { color: var(--change-add); background: var(--change-add-bg); }
-.card-drawer-change.changed svg { color: var(--change-mod); background: color-mix(in srgb, var(--change-mod) 16%, transparent); }
-.card-drawer-change.removed svg { color: var(--change-del); background: var(--change-del-bg); }
 .card-drawer.titled .card-drawer-row { padding: 8px 14px; }
 .card-drawer-title { display: block; color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .card-drawer-more { display: none; flex: 1; min-height: 0; overflow: auto; padding: 2px 14px 12px; color: var(--text); font-size: 13px; line-height: 1.5; }
@@ -935,7 +937,6 @@ button.overview-card.removed:hover { border-color: var(--removed); }
 .change-float-grip { flex: none; width: 30px; height: 4px; margin: 2px auto 2px; border-radius: 2px; background: var(--border-strong); }
 .change-float-why { max-height: 96px; overflow: auto; padding: 2px 14px 4px; font-size: 13px; line-height: 1.5; }
 .change-float-why p { margin: 3px 0 0; cursor: text; }
-.change-float-foot { padding: 6px 12px 6px; }
 /* An image wiped between the old and the new: the new over the old, cut away from the left. */
 .image-wipe { position: relative; display: grid; cursor: ew-resize; user-select: none; touch-action: none; }
 .image-wipe > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
@@ -953,7 +954,7 @@ button.overview-card.removed:hover { border-color: var(--removed); }
 .diff-removed { margin: 0 0.3em 0 0; border-radius: 2px; background: light-dark(rgba(226, 60, 60, 0.18), rgba(226, 60, 60, 0.28)); color: light-dark(#a32020, #ff9b9b); text-decoration: line-through; text-decoration-color: currentColor; user-select: none; }
 .compare-page .diff-removed { margin: 0; color: inherit; text-decoration: none; user-select: text; }
 /* Below the top bar, which keeps the window's controls (the traffic lights) usable. */
-.compare-overlay { position: fixed; inset: calc(var(--chrome-top, 0px) + var(--top-bar-height)) 0 0; z-index: 70; display: flex; flex-direction: column; background: var(--window-bg); }
+.compare-overlay { position: fixed; inset: var(--chrome-top, 0px) 0 0; z-index: 70; display: flex; flex-direction: column; background: var(--window-bg); }
 .compare-head { display: grid; grid-template-columns: 1fr auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--bg); font-size: 13px; }
 .compare-title { font-weight: 600; text-align: center; }
 .compare-title::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
@@ -1208,38 +1209,25 @@ p.node-entries { margin-bottom: 0; padding-top: 4px; padding-bottom: 4px; font-s
 .shape header { display: flex; align-items: baseline; gap: 8px; }
 .shape pre { margin: 4px 0 0; padding: 8px; border-radius: 8px; background: var(--subtle-bg); font-size: 11px; overflow: auto; }
 
-/* Test mode (testView in schemas.js): cards side by side on a canvas that pans and zooms, as the
-   overview's does (the user's choice: one column was hard to take in): what the code runs against
-   (implementation, secrets, workspace), the contract, and the run's log with the history. */
-.page.test-page { position: relative; max-width: none; height: 100%; padding: 0; overflow: hidden; }
-.test-page .diagram.test-canvas { position: absolute; inset: 0; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none; cursor: grab; touch-action: none; }
-.test-world { position: absolute; top: 0; left: 0; display: flex; align-items: flex-start; gap: 0; padding-bottom: 40px; transform-origin: 0 0; text-align: start; cursor: auto; }
-.diagram-canvas.springing > .test-world { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.test-column > .test-card { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); }
-.test-column-implementation, .test-column-secrets { width: 420px; }
-.test-column-workspace { width: 380px; }
-.test-column-contract { width: 640px; }
-.test-column-history { width: 480px; }
-.test-column-log { width: 600px; }
-/* The handle after each column, in the gap: a grip that looks grabbable, and a line down the
-   column's height while it's pointed at or dragged. Above each card, centred, a grip to move it. */
-.test-resize { flex: none; align-self: stretch; position: relative; width: 32px; cursor: col-resize; touch-action: none; }
-.test-resize::after { content: ''; position: absolute; top: 34px; bottom: 8px; left: 50%; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity 0.15s ease; }
-.test-resize > span { position: absolute; top: 34px; left: 50%; width: 12px; height: 64px; margin-left: -6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg) radial-gradient(circle, var(--faint) 1.2px, transparent 1.6px) center / 6px 8px; box-sizing: border-box; transition: border-color 0.15s ease, background-color 0.15s ease; z-index: 1; }
-.test-resize:hover::after, .test-resize.dragging::after { opacity: 0.8; }
-.test-resize:hover > span, .test-resize.dragging > span { border-color: var(--accent); }
-.test-column { flex: none; position: relative; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.test-column.moving { z-index: 2; transition: none; }
-.test-column.moving > .test-card { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
-.test-move { display: flex; justify-content: center; align-items: center; height: 26px; cursor: grab; touch-action: none; }
-.test-move > span { width: 64px; height: 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg) radial-gradient(circle, var(--faint) 1.2px, transparent 1.6px) center / 8px 6px; box-sizing: border-box; transition: border-color 0.15s ease; }
-.test-move:hover > span, .test-move.dragging > span { border-color: var(--accent); }
-.test-move.dragging { cursor: grabbing; }
+/* What's tested, as cards on the board (testParts in schemas.js; the user's choice, 2026-12-09:
+   Test mode's cards came to the board): open, Test mode's card fills the item, its own title given
+   to the item's title bar; and over the contract item, how its checks stand and Run. */
+.test-full .focus-body > .test-card { padding: 0; border: 0; border-radius: 0; background: none; }
+.test-full .test-card > header > h2 { display: none; }
+.test-full .test-card > header:not(:has(> :not(h2))) { display: none; }
+.contract-run { margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
+.contract-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.contract-run-head > .run-all { margin-left: auto; }
+.contract-run-head > .run-standing { color: var(--muted); font-size: 12px; font-weight: 600; }
+.contract-run-head > .run-standing.passing { color: var(--decided-text); }
+.contract-run-head > .run-standing.failing { color: var(--removed); }
+.contract-run-head > .run-standing.error { color: light-dark(#8a5a00, #e3b341); }
+.contract-run-head > .run-standing.running { color: var(--accent); }
+.contract-run > .run-line { margin: 10px 0 0; }
 .impl-why { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.05)); }
 .impl-why p { margin: 4px 0 0; }
 .test-secrets.wanting { border-color: light-dark(#e3b341, #8a5a00); }
 .test-card > header > .run-standing.trouble { color: light-dark(#8a5a00, #e3b341); }
-.test-implementation > header > .approve-button { margin-left: auto; }
 .test-log .run-log-lines { max-height: 760px; margin: 0; background: none; }
 .test-log .run-log { position: relative; overflow: hidden; border-radius: 8px; background: var(--subtle-bg); }
 .run-log.unwrapped .run-log-lines { white-space: pre; overflow-wrap: normal; }
@@ -1262,7 +1250,6 @@ p.node-entries { margin-bottom: 0; padding-top: 4px; padding-bottom: 4px; font-s
 .test-card > header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .test-card > header h2 { margin: 0; font-size: 15px; }
 .test-card > header > .muted { margin-left: auto; font-size: 12px; }
-.test-card > header > .approve-button { margin-left: auto; }
 .impl-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 13px; user-select: text; }
 .impl-details dt { color: var(--muted); }
 .impl-details dd { margin: 0; overflow-wrap: anywhere; }
@@ -1434,3 +1421,31 @@ p.node-entries { margin-bottom: 0; padding-top: 4px; padding-bottom: 4px; font-s
 .log-label { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .log-show { justify-self: start; margin-top: 4px; }
 .draft-log { justify-self: start; margin: 2px 4px; }
+/* In the contract item's run line, the code switch sits in the row, not under it. */
+.contract-run-head > .code-switch { margin: 0; }
+
+/* What a thread is on, as a card at the top of its chat, as SmartDoc's: its title, then (for a
+   table's cells) the table, the cells chosen strong and the rest faded, clicked or dragged over to
+   change them while the first message is written (see cellsCard). */
+.ref-card { display: grid; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle-bg, color-mix(in srgb, var(--text) 4%, transparent)); overflow: hidden; }
+.ref-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); line-height: 16px; }
+.ref-card-title { color: var(--comment); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.ref-card-hint { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+/* The table fills the card, and scrolls in it either way when there's more than fits: each cell at
+   most 280px wide, wrapping, the table as wide as its columns need. */
+.cells-card { max-height: 220px; overflow: auto; overscroll-behavior: contain; padding: 10px 12px 12px; }
+/* Borders kept apart, not collapsed, so a chosen cell's background shows through its transparent
+   top border and chosen cells one above the other meet with no gap. */
+.cells-card table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.cells-card th, .cells-card td { max-width: 280px; }
+.cells-card th { padding: 4px 10px 6px; color: var(--muted); font-weight: 600; text-align: left; white-space: nowrap; }
+.cells-card td { position: relative; padding: 5px 10px; border-top: 1px solid var(--border); color: color-mix(in srgb, var(--text) 38%, transparent); overflow-wrap: anywhere; }
+.cells-card td.chosen { background: color-mix(in srgb, var(--comment) 22%, transparent); color: var(--text); font-weight: 500; }
+.cells-card.editable td { cursor: pointer; user-select: none; }
+.cells-card.editable td:not(.chosen):hover { background: color-mix(in srgb, var(--comment) 8%, transparent); color: color-mix(in srgb, var(--text) 70%, transparent); }
+/* No row line between chosen cells one above the other; the outline round their shape is drawn
+   over the table (see drawCells). */
+.cells-card td.joins-above { border-top-color: transparent; }
+.cells-grid { position: relative; width: max-content; min-width: 100%; }
+.cells-outline { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.cells-outline path { fill: none; stroke: var(--comment); stroke-width: 2; stroke-linecap: square; }

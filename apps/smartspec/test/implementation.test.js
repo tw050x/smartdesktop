@@ -69,14 +69,12 @@ describe('an implementation in the store', () => {
     await store.accept(schema);
     assert.deepEqual((await store.getSchema(schema)).implementation, image());
 
-    // Left out, it carries over; changed, it's a change to approve; null takes it away.
+    // Left out, it carries over; changed, it's a change of the proposal's; null takes it away.
     await store.propose({ schemaId: schema, summary: 'Takes and keeps orders.', note: 'n' });
     assert.equal((await store.getProposal(schema)).changes.implementation, false);
     await store.propose({ schemaId: schema, implementation: git(), note: 'n' });
     const waiting = await store.getProposal(schema);
     assert.equal(waiting.changes.implementation, true);
-    await store.approveChange(schema, '@implementation', true);
-    assert.deepEqual((await store.getProposal(schema)).approved, ['@implementation']);
     await store.propose({ schemaId: schema, implementation: null, note: 'n' });
     assert.equal((await store.getProposal(schema)).implementation, null);
     await assert.rejects(store.propose({ schemaId: schema, implementation: { source: { kind: 'image' } }, note: 'n' }), /needs the image/);

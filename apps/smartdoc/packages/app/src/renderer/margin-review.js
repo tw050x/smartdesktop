@@ -1,5 +1,8 @@
 import { anchorRects, blockBreaks, pageContent, pageNumbers, pageText } from './anchors.js';
 import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
+import { threadCompose as sharedCompose, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
+import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
+import { statePill as sharedPill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
 import { changeParts } from './overlays.js';
 import { renderMarkdown } from './markdown.js';
 import { kindIcon } from './kind-icons.js';
@@ -258,7 +261,6 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // The panel floats over the window, free of the page (it doesn't scroll or zoom with it), and the
   // user moves it by its top (the user's choice). It opens beside its card's tab, which hides while
   // it's open, until the user has moved one: then where they put it last (kept for next time).
-  const PLACE_KEY = 'opened-card-place';
   // Each comment's and finding's own conversation with the AI (a sub thread, in SmartDesktop; the
   // user's choice, 2026-12-02): what was said, by item key (`<document>/<item>`), and whether its AI
   // is at work. Asked for when an item is first opened, then kept up to date as it goes (onThread).
@@ -272,7 +274,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   }).catch(() => {});
   api.onThread?.((thread) => {
     if (!thread?.key) return;
-    threads.set(thread.key, { messages: thread.messages ?? [], running: Boolean(thread.running), queued: thread.queued ?? null, step: thread.step ?? null, stepsDone: thread.stepsDone ?? 0 });
+    threads.set(thread.key, { name: thread.name ?? null, messages: thread.messages ?? [], running: Boolean(thread.running), queued: thread.queued ?? null, step: thread.step ?? null, stepsDone: thread.stepsDone ?? 0 });
     // Its chat, if open, and its card's dots, wherever it is.
     if (!seen.has(thread.key)) loadReads([thread.key]);
     if (shown.some((cur) => threadKey(cur) === thread.key)) render();
@@ -285,6 +287,10 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // comments are chats now), carried on to this version by writing in it.
   // A highlight is one too (2026-12-09), on its draft: a change asked for there goes on the preview.
   const chatMode = (cur) => desktopThere && (cur?.type === 'finding' || cur?.type === 'comment' || cur?.type === 'earlier' || cur?.type === 'highlight');
+  // What a card is called: a thread of the user's (a comment, as a conversation) by the name its AI
+  // gave it with its first reply, "New thread" till then (the user's choice, 2026-12-10: it was "Your
+  // question"); anything else by its kind.
+  const labelOf = (cur) => (chatMode(cur) && (cur.type === 'comment' || cur.type === 'earlier') ? threads.get(threadKey(cur))?.name ?? 'New thread' : cur.label);
   // How many of each conversation's AI messages the user has seen (its chat open), for its card to
   // say when there's one they haven't.
   // Kept on this Mac across restarts (the user's choice, 2026-12-09; `threadReads`): until a thread's
@@ -487,143 +493,25 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // Shift-Return makes a new line, and its send button. Never shut while the AI works: what's sent
   // then waits and goes in order (SmartDesktop's threadSend).
   function threadCompose(cur, said, onSend = null) {
-    const key = threadKey(cur);
-    const form = el('div', 'item-thread-compose');
-    const input = el('textarea', 'item-thread-input');
-    input.rows = 1;
-    input.placeholder = said ? 'Reply to your AI…' : cur.whole ? 'Ask about the whole document, such as “Review it”…' : 'Ask your AI about this…';
-    input.setAttribute('aria-label', `Ask your AI about “${cur.title}”`);
-    const send = el('button', 'item-thread-send');
-    send.type = 'button';
-    send.title = 'Send';
-    send.setAttribute('aria-label', 'Send');
-    send.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
-    const fit = () => {
-      input.style.height = 'auto';
-      input.style.height = `${Math.min(input.scrollHeight, 5 * 18 + 14)}px`;
-      send.disabled = !input.value.trim();
-    };
-    const submit = () => {
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-      fit();
-      if (onSend) return onSend(text);
-      sendInThread(cur, text, cur.type === 'highlight'
-        ? `About the highlight “${cur.title}” (${cur.id}) on this draft: ${text}\n(If I'm asking for a change, raise it with add_finding and from_highlight set to ${cur.id}: it goes on the draft preview with the other cards, linked back to this highlight, which stays on the draft as it is. Otherwise just answer.)`
-        : `About ${cur.type === 'comment' ? 'my comment' : `the finding “${cur.title}”`} (${cur.id}): ${text}`);
-    };
-    input.addEventListener('input', fit);
-    input.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-      event.preventDefault();
-      submit();
+    return sharedCompose({
+      placeholder: said ? 'Reply to your AI…' : cur.whole ? 'Ask about the whole document, such as “Review it”…' : 'Ask your AI about this…',
+      label: `Ask your AI about “${cur.title}”`,
+      onSend: (text) => {
+        if (onSend) return onSend(text);
+        sendInThread(cur, text, cur.type === 'highlight'
+          ? `About the highlight “${cur.title}” (${cur.id}) on this draft: ${text}\n(If I'm asking for a change, raise it with add_finding and from_highlight set to ${cur.id}: it goes on the draft preview with the other cards, linked back to this highlight, which stays on the draft as it is. Otherwise just answer.)`
+          : `About ${cur.type === 'comment' ? 'my comment' : `the finding “${cur.title}”`} (${cur.id}): ${text}`);
+      },
     });
-    send.addEventListener('click', submit);
-    form.append(input, send);
-    requestAnimationFrame(fit);
-    return form;
   }
 
 
   let panel = null; // the floating panel, made the first time a card is opened
   let placedFor = null; // the item the panel was placed for, so it's placed once per opening
-  // Where the user last put it, one place for cards on each side of the pages (the user's choice,
-  // 2026-12-08: one place for all opened every card on the side it was last moved to).
-  let placedSide = 'l';
-  const placeKey = () => `${PLACE_KEY}-${placedSide}`;
-  const keepPlace = () => localStorage.setItem(placeKey(), JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop }));
-  const keptPlace = () => {
-    try {
-      const place = JSON.parse(localStorage.getItem(placeKey()));
-      return Number.isFinite(place?.left) && Number.isFinite(place?.top) ? place : null;
-    } catch {
-      return null;
-    }
-  };
-  // Inside the window, below its top bar, wholly in view where it can be.
-  // The panel resized from its edges and corners, as a window is (the user's choice, 2026-12-02);
-  // its size kept for every item.
-  const SIZE_KEY = 'opened-card-size';
-  const MIN_W = 300;
-  const MIN_H = 200;
-  function keptSize() {
-    try {
-      const size = JSON.parse(localStorage.getItem(SIZE_KEY));
-      return size?.width > 0 && size?.height > 0 ? size : null;
-    } catch {
-      return null;
-    }
-  }
-  function applySize() {
-    const size = keptSize();
-    if (!size) return;
-    const view = layer.ownerDocument.documentElement;
-    panel.style.width = `${Math.min(size.width, view.clientWidth - 16)}px`;
-    panel.style.height = `${Math.min(size.height, view.clientHeight - 16)}px`;
-    panel.classList.add('sized');
-  }
-  function addResizers() {
-    applySize();
-    for (const edge of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
-      const grip = el('div', `panel-grip panel-grip-${edge}`);
-      grip.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        grip.setPointerCapture(event.pointerId);
-        const start = { x: event.clientX, y: event.clientY, box: panel.getBoundingClientRect() };
-        const view = layer.ownerDocument.documentElement;
-        panel.classList.add('resizing', 'sized');
-        grip.classList.add('active');
-        const move = (m) => {
-          const dx = m.clientX - start.x;
-          const dy = m.clientY - start.y;
-          let { left, top, width, height } = start.box;
-          if (edge.includes('e')) width = Math.max(MIN_W, Math.min(view.clientWidth - left - 8, width + dx));
-          if (edge.includes('s')) height = Math.max(MIN_H, Math.min(view.clientHeight - top - 8, height + dy));
-          if (edge.includes('w')) {
-            const w = Math.max(MIN_W, Math.min(start.box.right - 8, width - dx));
-            left = start.box.right - w;
-            width = w;
-          }
-          if (edge.includes('n')) {
-            const topBar = layer.ownerDocument.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0;
-            const h = Math.max(MIN_H, Math.min(start.box.bottom - topBar - 8, height - dy));
-            top = start.box.bottom - h;
-            height = h;
-          }
-          Object.assign(panel.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, width: `${Math.round(width)}px`, height: `${Math.round(height)}px` });
-          makeRoom();
-        };
-        const end = () => {
-          grip.removeEventListener('pointermove', move);
-          grip.removeEventListener('lostpointercapture', end);
-          panel.classList.remove('resizing');
-          grip.classList.remove('active');
-          try {
-            localStorage.setItem(SIZE_KEY, JSON.stringify({ width: panel.offsetWidth, height: panel.offsetHeight }));
-            keepPlace();
-          } catch {}
-          makeRoom();
-        };
-        grip.addEventListener('pointermove', move);
-        grip.addEventListener('lostpointercapture', end);
-      });
-      // Double-clicking an edge goes back to the panel's own size.
-      grip.addEventListener('dblclick', () => {
-        try {
-          localStorage.removeItem(SIZE_KEY);
-        } catch {}
-        panel.style.width = '';
-        panel.style.height = '';
-        panel.classList.remove('sized');
-        makeRoom();
-      });
-      panel.append(grip);
-    }
-  }
-
+  // The panel itself is the family's (thread-panel.js, 2026-12-09: SmartSpec's threads are the
+  // same card): moved by its head, resized from its edges, its size and place (one for the cards on
+  // each side of the pages) kept on this Mac.
+  let threadPanel = null;
   // Where an anchor's first line is in the window.
   function textPlace(anchor) {
     const content = anchor && pageContent(anchor.page);
@@ -633,20 +521,6 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     const scale = box.width / content.offsetWidth || 1;
     return { top: box.top + r.y * scale, right: box.right };
   }
-  // `whole`: all of it in view, above the bottom bar (as it opens, and as what's in it grows: the user
-  // found one opened low down half off the window). Dragged, it can go lower, part of it in view.
-  function placePanel(left, top, { whole = false } = {}) {
-    const doc = layer.ownerDocument;
-    const view = doc.documentElement;
-    const topBar = doc.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0;
-    const bar = doc.getElementById('review-bar');
-    const floor = whole && bar && !bar.hidden ? bar.getBoundingClientRect().top : view.clientHeight;
-    const w = panel.offsetWidth;
-    const h = panel.offsetHeight;
-    panel.style.left = `${Math.round(Math.max(8, Math.min(view.clientWidth - w - 8, left)))}px`;
-    panel.style.top = `${Math.round(Math.max(topBar + 8, Math.min(floor - (whole ? h : Math.min(h, 120)) - 8, top)))}px`;
-  }
-
   // A question being started (the user's choice, 2026-12-02: a long press opens the same chat as an
   // item's, not a box of its own): what it's about as a line at the top, the box to write in, and
   // once sent it becomes a comment, its conversation opening in its place. Nothing is kept until it's
@@ -931,86 +805,60 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     // Pages being drawn again (no geometry for a moment): the open card stays as it is, where it is.
     if (item && !geo && panel && !panel.hidden) return;
     if (!item || !geo) {
-      if (panel) panel.hidden = true;
+      if (panel) threadPanel.hide();
       placedFor = null;
       makeRoom();
       return;
     }
     const doc = layer.ownerDocument;
     if (!panel) {
-      panel = el('div', 'margin-opened');
-      panel.setAttribute('role', 'dialog');
-      doc.body.append(panel);
-      // Its menu: anywhere but where text is typed or picked.
-      panel.addEventListener('contextmenu', (event) => {
-        if (event.target.closest('input, textarea') || !getSelection().isCollapsed) return;
-        const cur = focused && shown.find((i) => i.id === focused);
-        if (!cur) return;
-        event.preventDefault();
-        cardMenu(cur, event);
+      threadPanel = createThreadPanel({
+        layer,
+        key: 'opened-card',
+        // Kept wholly in view above the bottom bar as it opens and grows (the user found one opened
+        // low down half off the window).
+        floor: () => {
+          const bar = doc.getElementById('review-bar');
+          return bar && !bar.hidden ? bar.getBoundingClientRect().top : doc.documentElement.clientHeight;
+        },
+        // The pages make room as it moves, not only once it's let go.
+        onChange: () => makeRoom(),
+        // Its menu: anywhere but where text is typed or picked.
+        onMenu: (event) => {
+          const cur = focused && shown.find((i) => i.id === focused);
+          if (!cur) return;
+          event.preventDefault();
+          cardMenu(cur, event);
+        },
       });
-      dragPanel();
+      panel = threadPanel.el;
     }
-    // A comment being written in it keeps what's written as it's drawn again.
-    // (Only a text box: a button pressed in it, the sentence arrows say, has nothing to keep, and
-    // keeping it threw, stopping the page's highlight from following.)
-    const typing = panel.contains(doc.activeElement) && doc.activeElement.matches('input, textarea') ? doc.activeElement : null;
-    const kept = typing && { className: typing.className, value: typing.value, start: typing.selectionStart, end: typing.selectionEnd };
-    panel.style.setProperty('--item-color', item.color);
-    panel.style.setProperty('--item-kind-color', item.kindColor ?? item.color);
-    panel.setAttribute('aria-label', item.title);
-    const head = el('div', 'margin-opened-head');
-    head.title = 'Drag to move';
     // An item's conversation is minimised to its card, not closed: the conversation's kept.
     const chat = chatMode(item);
-    const close = el('button', 'margin-close', chat ? '–' : '×');
-    if (item.type === 'ask') close.title = 'Close';
-    close.type = 'button';
-    close.title = chat ? 'Minimise' : 'Close';
-    close.setAttribute('aria-label', close.title);
-    close.addEventListener('click', () => openCard(null));
-    const top = el('div', 'margin-opened-top');
-    const kindLabel = (item.type === 'comment' || item.type === 'earlier') && chat ? 'Your question' : item.type === 'ask' ? 'New question' : item.label;
+    const kindLabel = item.type === 'ask' ? 'New thread' : labelOf(item);
     const status = chat && item.type === 'earlier' ? item.status : chat || item.type === 'ask' ? '' : item.status;
-    top.append(el('span', 'margin-kind', item.whole ? `${kindLabel} · whole document` : kindLabel), el('span', 'margin-status', status));
-    const stepper = deckStepper(item);
-    if (stepper) top.append(stepper);
-    top.append(close);
-    // A chat has no title (the user's choice, 2026-12-02: a question can be long, and it's in the
-    // conversation): its kind alone, a question being "Your question".
-    if (!(chat || item.type === 'ask')) head.append(top, el('div', 'margin-opened-title', item.title));
-    else head.append(top);
     const card = item.type === 'ask' ? el('div') : fullCard(item);
     card.querySelector('.margin-card-head')?.remove(); // its kind is in the panel's own head
-    const body = el('div', 'margin-opened-body');
-    const foot = el('div', 'margin-opened-foot');
+    const body = el('div');
+    const foot = el('div');
     if (item.type === 'ask') askBody(body, foot, item);
     else if (chat) {
       // An inline chat: a finding is the AI's opening message, what it found with its choices as
       // buttons in it (the user's choice: buttons, with the box below kept for anything else); a
       // comment, the text it's on. Then what was said since, and the box to write in at the foot.
-      panel.classList.add('chat');
       card.querySelector('.decision-comment')?.remove();
       if (item.type === 'finding' || item.type === 'highlight') card.classList.add('item-thread-message', 'by-ai', 'finding-message');
       const timeline = threadTimeline(item, item.type === 'finding' || card.childElementCount ? card : null);
       body.append(...timeline.nodes);
       // What its AI is doing, step by step, so it's plain something is happening (the user's
-      // choice, 2026-12-03), with how many steps it has taken so far.
-      if (timeline.running) {
-        const working = el('p', 'item-thread-working');
-        working.append(el('span', 'item-thread-step', timeline.step ? `${timeline.step}…` : 'Your AI is starting…'));
-        if (timeline.stepsDone) working.append(el('span', 'item-thread-steps', `${timeline.stepsDone} step${timeline.stepsDone === 1 ? '' : 's'} done`));
-        body.append(working);
-      } else if (timeline.queued) {
-        // Waiting its turn behind other threads (see SmartDesktop's line).
-        const ahead = timeline.queued;
-        body.append(el('p', 'item-thread-working', ahead === 1 ? 'Next in line: your AI answers once the thread it’s on is done.' : `Number ${ahead} in line: your AI answers each thread in turn, with what the ones before changed.`));
-      }
+      // choice, 2026-12-03), with how many steps it has taken so far; or waiting its turn behind
+      // other threads (see SmartDesktop's line). Both the family's (thread-chat.js).
+      const working = threadWorking(timeline);
+      if (working) body.append(working);
       if (item.type === 'earlier') earlierFoot(body, foot, item, timeline.said);
       else foot.append(threadCompose(item, timeline.said));
       markRead(item);
     } else {
-      panel.classList.remove('chat');
       body.append(card);
       const comment = card.querySelector('.decision-comment');
       const decision = card.querySelector('.decision-buttons, .decision-card');
@@ -1018,74 +866,53 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       if (decision) foot.append(decision);
     }
     const again = placedFor === item.id;
-    const before = again ? panel.querySelector('.margin-opened-body') : null;
-    const scrolled = before?.scrollTop ?? 0;
-    // Drawn again (a choice picked, a reply come in), a conversation stays where the user was
-    // (the user lost their place picking an option), unless they were at its end or something was
-    // said since: then it goes to the latest, as it opens there.
-    const atEnd = !before || before.scrollTop + before.clientHeight >= before.scrollHeight - 4;
-    // Only messages count as something said: deciding adds a line saying so, which isn't news.
-    const said = body.querySelectorAll('.item-thread-message:not(.finding-message)').length;
-    const grew = said > (panel.saidCount ?? 0);
-    panel.saidCount = said;
-    panel.replaceChildren(head, body);
-    if (foot.childElementCount) panel.append(foot);
-    addResizers();
-    panel.hidden = false;
-    // Opened, or a new message come in: at the top of the latest message, to start reading it (the
-    // user's choice, 2026-12-08: it opened at the end, below where the reply starts); at its end
-    // already and redrawn with nothing new, it stays at the end.
-    const latest = [...body.querySelectorAll('.item-thread-message')].at(-1);
-    const toLatest = () => (latest ? Math.max(0, body.scrollTop + latest.getBoundingClientRect().top - body.getBoundingClientRect().top - 8) : body.scrollHeight);
-    if (!chat) body.scrollTop = scrolled;
-    else if (!again || grew) body.scrollTop = toLatest();
-    else body.scrollTop = atEnd ? body.scrollHeight : scrolled;
-    const whole = { whole: true };
-    if (placedFor !== item.id) {
-      placedFor = item.id;
-      panel.dragged = false;
-      placedSide = (item.deckSide ?? item.side) === 'r' ? 'r' : 'l';
-      const place = keptPlace();
+    placedFor = item.id;
+    // Where it opens, with no place kept: a question by its text, or where it was pressed; a card
+    // beside its tab (its row, in a deck's list), over the page, its top level with the tab's.
+    const where = (w) => {
       const text = item.type === 'ask' ? textPlace(item.anchors[0]) : null;
       const pressed = item.type === 'ask' && asking?.at;
-      if (place) placePanel(place.left, place.top, whole);
-      else if (text) placePanel(text.right + 12, text.top, whole);
-      else if (pressed) placePanel(pressed.x + 12, pressed.y - 24, whole);
-      else {
-        // Beside its tab (its row, in a deck's list), over the page, its top level with the tab's.
-        const tab = layer.querySelector(`.margin-row[data-id="${CSS.escape(item.id)}"]`)?.getBoundingClientRect() ?? layer.querySelector(`.margin-slot[data-key="${CSS.escape(decks.find((d) => d.order.some((i) => i.id === item.id))?.key ?? '')}"]`)?.getBoundingClientRect();
-        const right = (item.deckSide ?? item.side) === 'r';
-        const w = panel.offsetWidth;
-        // Where its tab is with the pages not slid aside for the card open before (makeRoom): one
-        // slid off the window opened against its edge (the user's choice, 2026-12-08: as though
-        // it weren't moved).
-        const wrapTransform = getComputedStyle(pagesEl.parentElement).transform;
-        const slid = wrapTransform === 'none' ? 0 : new DOMMatrixReadOnly(wrapTransform).m41;
-        if (tab) placePanel((right ? tab.right - w : tab.left) - slid, tab.top, whole);
-        else placePanel((doc.documentElement.clientWidth - w) / 2, 120, whole);
-      }
-    } else if (!panel.dragged && !panel.classList.contains('moving')) {
-      // What's in it grew (its conversation arrived, a reply came): still all in view.
-      placePanel(panel.offsetLeft, panel.offsetTop, whole);
-    }
-    makeRoom();
+      if (text) return { left: text.right + 12, top: text.top };
+      if (pressed) return { left: pressed.x + 12, top: pressed.y - 24 };
+      const tab = layer.querySelector(`.margin-row[data-id="${CSS.escape(item.id)}"]`)?.getBoundingClientRect() ?? layer.querySelector(`.margin-slot[data-key="${CSS.escape(decks.find((d) => d.order.some((i) => i.id === item.id))?.key ?? '')}"]`)?.getBoundingClientRect();
+      if (!tab) return null;
+      const right = (item.deckSide ?? item.side) === 'r';
+      // Where its tab is with the pages not slid aside for the card open before (makeRoom): one
+      // slid off the window opened against its edge (the user's choice, 2026-12-08: as though it
+      // weren't moved).
+      const wrapTransform = getComputedStyle(pagesEl.parentElement).transform;
+      const slid = wrapTransform === 'none' ? 0 : new DOMMatrixReadOnly(wrapTransform).m41;
+      return { left: (right ? tab.right - w : tab.left) - slid, top: tab.top };
+    };
+    threadPanel.show({
+      id: item.id,
+      again,
+      color: item.color,
+      kindColor: item.kindColor ?? item.color,
+      kind: item.whole ? `${kindLabel} · whole document` : kindLabel,
+      status,
+      // A chat has no title (the user's choice, 2026-12-02: a question can be long, and it's in the
+      // conversation): its name alone (see labelOf).
+      title: chat || item.type === 'ask' ? '' : item.title,
+      label: item.title,
+      extra: deckStepper(item),
+      chat: chat || item.type === 'ask',
+      minimise: chat,
+      onClose: () => openCard(null),
+      body: [...body.childNodes],
+      foot: [...foot.childNodes],
+      side: (item.deckSide ?? item.side) === 'r' ? 'r' : 'l',
+      place: where,
+    });
     // Again once it's laid out and the page has scrolled to its text (opening it brings its text
     // into view, which can redraw the margins), so the pages always make room as it opens.
-    if (placedFor === item.id && !panel.roomChecked) {
+    if (!panel.roomChecked) {
       panel.roomChecked = true;
       requestAnimationFrame(() => requestAnimationFrame(makeRoom));
       setTimeout(() => {
         panel.roomChecked = false;
         makeRoom();
       }, 350);
-    }
-    if (kept) {
-      const again = panel.querySelector(`.${kept.className.split(' ')[0]}`);
-      if (again) {
-        again.value = kept.value;
-        again.focus();
-        again.setSelectionRange(kept.start, kept.end);
-      }
     }
   }
 
@@ -1111,41 +938,6 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     };
     wrap.append(go(-1, 'Previous card here', '‹'), el('span', 'margin-step-at', `${at + 1} of ${n}`), go(1, 'Next card here', '›'));
     return wrap;
-  }
-
-  // Dragged by its top (not its buttons), anywhere in the window; where it's left is kept.
-  function dragPanel() {
-    panel.addEventListener('pointerdown', (event) => {
-      const head = event.target.closest('.margin-opened-head');
-      if (!head || event.target.closest('button') || event.button !== 0) return;
-      event.preventDefault();
-      const at = panel.getBoundingClientRect();
-      const from = { x: event.clientX - at.left, y: event.clientY - at.top };
-      head.setPointerCapture(event.pointerId);
-      panel.classList.add('moving');
-      // The pages make room as it goes, not only once it's let go.
-      const move = (m) => {
-        panel.dragged = true; // where the user puts it is theirs till it opens again
-        placePanel(m.clientX - from.x, m.clientY - from.y);
-        makeRoom();
-      };
-      const end = () => {
-        head.removeEventListener('pointermove', move);
-        head.removeEventListener('lostpointercapture', end);
-        panel.classList.remove('moving');
-        makeRoom();
-        try {
-          keepPlace();
-        } catch {}
-      };
-      head.addEventListener('pointermove', move);
-      head.addEventListener('lostpointercapture', end);
-    });
-    // The window resized: still wholly in it.
-    layer.ownerDocument.defaultView.addEventListener('resize', () => {
-      if (!panel.hidden) placePanel(panel.offsetLeft, panel.offsetTop);
-      makeRoom();
-    });
   }
 
   // With an item's chat open over the pages, the pages slide to one side so both can be seen (the
@@ -1425,12 +1217,12 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       row.dataset.id = cur.id;
       row.style.setProperty('--item-color', cur.color);
       row.style.setProperty('--item-kind-color', cur.kindColor ?? cur.color);
-      row.append(el('span', 'margin-kind', cur.whole ? `${cur.label} · whole` : cur.label), el('span', 'margin-title', cur.title));
+      row.append(el('span', 'margin-kind', cur.whole ? `${labelOf(cur)} · whole` : labelOf(cur)), el('span', 'margin-title', cur.title));
       const pill = statePill(cur);
       if (pill) row.append(pill);
       const dot = threadDot(cur, { pills: true });
       if (dot) row.append(dot);
-      row.setAttribute('aria-label', `${cur.label}: ${cur.title}`);
+      row.setAttribute('aria-label', `${labelOf(cur)}: ${cur.title}`);
       row.addEventListener('click', () => openCard(focused === cur.id ? null : cur.id));
       row.addEventListener('mouseenter', () => setHoverItem(cur.id));
       row.addEventListener('mouseleave', () => setHoverItem(null));
@@ -1493,21 +1285,11 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // Where a card stands, as a pill on its first line (the user's choice, 2026-12-08, in place of a ✓
   // and a dot over its text): its place in the line of threads waiting for the AI, or at work, each
   // with a spinner at its end; else Completed once decided.
-  const ORDINAL = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+  // Its AI said something the user hasn't opened it to read: Unread (the user's choice, 2026-12-09:
+  // a pill, not a dot). The pill is the family's (thread-tab.js), as SmartSpec's cards' are.
   function statePill(cur) {
     const thread = chatMode(cur) ? threads.get(threadKey(cur)) : null;
-    const pill = (words, kind, spin) => {
-      const span = el('span', `margin-state ${kind}`, words);
-      if (spin) span.append(el('span', 'margin-spinner'));
-      return span;
-    };
-    if (thread?.running) return pill('Working', 'busy', true);
-    if (thread?.queued) return pill(`${ORDINAL(thread.queued)} in queue`, 'queued', true);
-    // Its AI said something the user hasn't opened it to read (the user's choice, 2026-12-09: a pill,
-    // not a dot).
-    if (thread && unread(cur)) return pill('Unread', 'unread', false);
-    if (cur.decided) return pill('Completed', 'done', false);
-    return null;
+    return sharedPill({ running: thread?.running, queued: thread?.queued, unread: Boolean(thread && unread(cur)), done: cur.decided });
   }
   // `pills`: the card shows statePill, so the dot says only what that doesn't (replied, to decide).
   function threadDot(cur, { pills = false } = {}) {
@@ -1535,23 +1317,20 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     if (iconOnly) {
       button.append(icon);
       if (deck.order.length > 1) button.append(el('span', 'margin-count', String(deck.order.length)));
-      button.title = `${cur.label}: ${cur.title}`;
+      button.title = `${labelOf(cur)}: ${cur.title}`;
     } else if (folded) {
       // No tooltip over a card's text (the user's choice, 2026-12-08): it repeated what the card says.
       button.append(el('span', 'margin-outcome', cur.status), el('span', 'margin-title', cur.title));
     } else {
-      const head = el('span', 'margin-tab-head');
-      head.append(el('span', 'margin-kind', cur.whole ? `${cur.label} · whole document` : cur.label));
-      const pill = statePill(cur);
-      if (pill) head.append(pill);
-      if (deck.order.length > 1) head.append(el('span', 'margin-stack', String(deck.order.length)));
-      button.append(head, el('span', 'margin-title', cur.title));
+      // The family's tab (thread-tab.js), as SmartSpec's comments on its board are.
+      const shared = threadTab({ kind: cur.whole ? `${labelOf(cur)} · whole document` : labelOf(cur), title: cur.title, pill: statePill(cur), extra: deck.order.length > 1 ? el('span', 'margin-stack', String(deck.order.length)) : null });
+      button.append(...shared.childNodes);
     }
     // Its conversation (with SmartDesktop): a dot while its AI works, another when it has said
     // something the user hasn't seen.
     const dot = threadDot(cur, { pills: !iconOnly && !folded });
     if (dot) button.append(dot);
-    button.setAttribute('aria-label', `${cur.label}: ${cur.title}`);
+    button.setAttribute('aria-label', `${labelOf(cur)}: ${cur.title}`);
     button.addEventListener('click', () => openCard(focused === cur.id ? null : cur.id));
     button.addEventListener('contextmenu', (event) => {
       event.preventDefault();
@@ -1572,7 +1351,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     card.style.setProperty('--item-kind-color', cur.kindColor ?? cur.color);
     card.style.setProperty('--item-background', cur.background ?? 'var(--bg)');
     const head = el('div', 'margin-card-head');
-    head.append(el('span', 'margin-kind', cur.whole ? `${cur.label} · whole document` : cur.label), el('span', 'margin-status', cur.status));
+    head.append(el('span', 'margin-kind', cur.whole ? `${labelOf(cur)} · whole document` : labelOf(cur)), el('span', 'margin-status', cur.status));
     card.append(head);
     if (cur.type === 'finding') findingBody(card, cur.item);
     else if (cur.type === 'note') noteBody(card, cur.note);

@@ -61,7 +61,9 @@ export function scaleAtEdge(e, least = SMALLEST_SCALE) {
 // smaller as it needs less room). Always its full size's shape. `full` is its full size in px;
 // `measure(text, px)` the width of `text` in the card's title font at that size.
 export const LEAST_SCALE = [0.1, 0.2];
-export function leastScale({ title, icon = true, rows = 0, full, measure }) {
+// `tags`: the words of each pill under the title (an item's open threads, say), each of which must fit
+// across the card too (the user saw one cut off on a card with a short title).
+export function leastScale({ title, icon = true, rows = 0, tags = [], full, measure }) {
   const words = String(title ?? '').split(/\s+/).filter(Boolean);
   const fits = (scale) => {
     const width = full.width * scale;
@@ -78,6 +80,7 @@ export function leastScale({ title, icon = true, rows = 0, full, measure }) {
       else lines.push(word);
     }
     if (lines.length > 3) return false; // a title is cut after three lines
+    if (tags.some((tag) => measure(tag, 11) + 16 > inner)) return false; // a pill's text and padding
     const iconRoom = icon ? clamp(width * 0.22, 18, 38) + clamp(width * 0.025, 2, 4) + 2 : 0;
     const needed = 2 * 6 + iconRoom + Math.max(1, lines.length) * font * 1.3 + rows * 17;
     return needed <= height * 0.8; // with room above and below

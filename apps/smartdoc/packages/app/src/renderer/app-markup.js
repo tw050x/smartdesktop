@@ -122,16 +122,36 @@ export const APP_MARKUP = `
   <!-- Buttons that belong beside the drafts menu, left-aligned after it (Switch to draft preview: the
        user's choice, 2026-12-09); placed by app-shell.js's placeDraftNav. -->
   <div class="toolbar-beside" id="toolbar-beside"></div>
-  <div class="top-bar-end">
-    <!-- What can be done about the view showing (Ask your AI, Compare, Discard, Accept…), right-aligned
-         on the drafts' row (the user's choice, 2026-12-08: they were in the bar under the pages; put
-         here by margin-review.js's renderBar). -->
-    <div class="toolbar-actions" id="toolbar-actions"></div>
-    <!-- Document | List, for a highlights review (see app-shell.js). -->
+  <!-- How the document shows, centred in the bar (the user's choice, 2026-12-10, as SmartSpec's
+       Focus | Overview): Document | List, for a highlights review, then zoom and the pages' layout. -->
+  <div class="toolbar-middle">
     <div class="view-switch" id="view-switch" role="group" aria-label="View" hidden>
       <button type="button" data-view="document">Document</button>
       <button type="button" data-view="list">List</button>
     </div>
+    <!-- Zoom and how the pages are laid out (see app-shell.js), beside Document | List. -->
+    <div class="zoom-controls" id="zoom-controls" role="group" aria-label="Zoom">
+      <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
+      </button>
+      <button class="zoom-level" id="zoom-level" type="button" title="Back to the fitted size">100%</button>
+      <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
+      </button>
+      <!-- How the pages are laid out: two side by side, or as a printed book (see app-shell.js). -->
+      <span class="zoom-divider" id="layout-divider" aria-hidden="true" hidden></span>
+      <button class="icon-button" id="layout-two" type="button" aria-pressed="false" aria-label="Two pages side by side" title="Two pages side by side" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
+      </button>
+      <button class="icon-button" id="layout-book" type="button" aria-pressed="false" aria-label="Book: facing pages, as printed" title="Book: facing pages, as printed" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v13"/><path d="M3 18a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="top-bar-end">
+    <!-- What can be done about the view showing (Compare, Discard, Accept…), at the bar's right (put
+         here by margin-review.js's renderBar). -->
+    <div class="toolbar-actions" id="toolbar-actions"></div>
   </div>
 </header>
 
@@ -188,24 +208,6 @@ export const APP_MARKUP = `
       <p class="find-verdict" id="find-verdict" role="status"></p>
       <ul class="find-drafts" id="find-drafts"></ul>
     </div>
-  </div>
-  <!-- Zoom, at the bottom left of the document (see app-shell.js). -->
-  <div class="zoom-controls" id="zoom-controls" role="group" aria-label="Zoom">
-    <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
-    </button>
-    <button class="zoom-level" id="zoom-level" type="button" title="Back to the fitted size">100%</button>
-    <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
-    </button>
-    <!-- How the pages are laid out: two side by side, or as a printed book (see app-shell.js). -->
-    <span class="zoom-divider" id="layout-divider" aria-hidden="true" hidden></span>
-    <button class="icon-button" id="layout-two" type="button" aria-pressed="false" aria-label="Two pages side by side" title="Two pages side by side" hidden>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="7.5" height="14" rx="1.5"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.5"/></svg>
-    </button>
-    <button class="icon-button" id="layout-book" type="button" aria-pressed="false" aria-label="Book: facing pages, as printed" title="Book: facing pages, as printed" hidden>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v13"/><path d="M3 18a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
-    </button>
   </div>
   <footer class="review-bar" id="review-bar" aria-label="Review"></footer>
 </main>

@@ -19,7 +19,7 @@ import { plainText, renderMarkdown } from './markdown.js';
 // plain text (the user's choice), and what defines a clause isn't named. `marks`, each node's,
 // clause's or shape's change under review (added, changed, removed). `results`, each check's result
 // by `clause/check`: { outcome: 'passed' | 'failed' | 'error', detail }; `running`, the keys of the
-// checks being run now. `onRun(id)`, given in Test mode, puts a run button on each branch and clause
+// checks being run now. `onRun(id)`, given on the board, puts a run button on each branch and clause
 // with checks (and the user runs just those), disabled while `busy`.
 
 function h(tag, props = {}, ...children) {
