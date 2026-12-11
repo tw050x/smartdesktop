@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { promptNamingWindow } from '../packages/app/src/renderer/take-over-note.js';
-import { commentsSincePreview, currentRequests, earlierComments, isDone, noFurtherAction, notCommentedAgain, onCurrentPreview, openConversations, onVersion, previewComments, unansweredRequests } from '../packages/app/src/main/comments.js';
+import { closedByUser, commentsSincePreview, currentRequests, dealtWith, earlierComments, isDone, noFurtherAction, notCommentedAgain, onCurrentPreview, openConversations, onVersion, previewComments, unansweredRequests } from '../packages/app/src/main/comments.js';
 
 describe('the user’s comments', () => {
   const request = (id, extra = {}) => ({ id, kind: 'comment', note: id, ...extra });
@@ -40,10 +40,12 @@ describe('the user’s comments', () => {
     assert.deepEqual(commentsSincePreview({ requests: review.requests }), []);
   });
 
-  test('accepting lists only the conversations left open', () => {
+  test('accepting lists every thread the user hasn’t closed, saying where each stands', () => {
     assert.deepEqual(openConversations({ preview: { at }, requests: [], items: [] }), []);
-    // Answered before the preview, with nothing to decide: not open.
-    assert.deepEqual(openConversations({ preview: { at }, items: [], requests: [request('old', { afterCommit: true, createdAt: earlier, replies: [{ who: 'ai', text: 'Done' }] })] }), []);
+    // Answered before the preview, with nothing to decide: still listed until the user closes it.
+    const [answered] = openConversations({ preview: { at }, items: [], requests: [request('old', { afterCommit: true, createdAt: earlier, replies: [{ who: 'ai', text: 'Done' }] })] });
+    assert.deepEqual([answered.id, answered.unanswered, answered.why], ['old', false, 'Not closed']);
+    assert.deepEqual(openConversations({ preview: { at }, items: [], requests: [request('old', { afterCommit: true, createdAt: earlier, noFurtherAction: { by: 'user', at } })] }), []);
     const [row] = openConversations({ preview: { at }, items: [], requests: [request('Shorten this', { afterCommit: true, onPreview: true, createdAt: later })] });
     assert.equal(row.title, 'Shorten this');
     assert.equal(row.deciding, false);
@@ -60,7 +62,7 @@ describe('the user’s comments', () => {
       { id: 'item-4-5', decision: pending },
     ];
     const rows = openConversations({ requests: [request('a'), request('b')], items });
-    assert.deepEqual(rows.map((r) => [r.id, r.deciding]), [['b', true], ['item-4-5', true]]);
+    assert.deepEqual(rows.map((r) => [r.id, r.deciding]), [['a', false], ['b', true], ['item-4-5', true]]);
   });
 
   test('a comment marked no further action is done, by the AI or the user', () => {
@@ -84,6 +86,17 @@ describe('the user’s comments', () => {
   test('comments on the draft preview needing no further action aren’t for the AI to change it', () => {
     const review = { preview: { at }, requests: [request('a', { onPreview: true, previewAt: at }), request('b', { onPreview: true, previewAt: at, noFurtherAction: { by: 'ai', at } }), request('c', { onPreview: true, previewAt: at, replies: [{ who: 'ai', outcome: 'Partly done' }] })] };
     assert.deepEqual(previewComments(review).map((r) => r.id), ['a', 'c']);
+  });
+
+  test('only the user closes a thread; one its AI suggests closing, with why, counts as dealt with for the preview, and is listed (not waited on) when accepting', () => {
+    const suggested = request('a', { afterCommit: true, createdAt: at, replies: [{ who: 'ai', at, outcome: 'Noted', suggestedClosing: 'It only needed reading.' }], closingSuggested: { reason: 'It only needed reading.', at } });
+    assert.deepEqual([isDone(suggested), dealtWith(suggested), closedByUser(suggested)], [false, true, false]);
+    assert.equal(closedByUser(request('b', { noFurtherAction: { by: 'ai', at } })), false);
+    assert.equal(closedByUser(request('c', { noFurtherAction: { by: 'user', at } })), true);
+    const review = { preview: { at }, requests: [suggested], items: [] };
+    assert.deepEqual(commentsSincePreview(review), []);
+    // Listed as still open, with the suggestion, but never in the way.
+    assert.deepEqual(openConversations(review).map((r) => r.why), ['Your AI suggests closing it']);
   });
 
   describe('belong to the version they were written on', () => {

@@ -17,6 +17,7 @@ import { createThreadReads } from './thread-reads.js';
 import { firstTodo, todoOf } from './home-review-state.js';
 import { readPdfText } from './pdf-text.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
+import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
 import { API } from './api.js';
 import { READ_ONLY } from './mcp-tools.js';
 import { clientLabel, createSessions } from './sessions.js';
@@ -25,7 +26,7 @@ import { buildMenu } from './menu.js';
 import { createUpdates } from './updates.js';
 import { WaitRefused, createWaits } from './waits.js';
 import { createShared, createWorkspace } from './workspace.js';
-import { openConversations } from './comments.js';
+import { openConversations, threadBusy } from './comments.js';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const SWEEP_MS = 15 * 1000;
@@ -1549,7 +1550,7 @@ handle('page-texts', (docId, draftId, texts, details) => workspace.setPageTexts(
 // over or chooses from (the user's choice, 2026-12-08), never offers inside this one's chat.
 const wholeDocumentPrompt = (added, before) => `My request about the whole document (comment ${added.id}${before}): ${added.note}
 
-If I'm asking for a review, ideas or improvements, raise each idea as its own finding with add_finding, without in_response_to, so each shows as a card and a conversation of its own: on the text it's about (anchors), or the whole document if it's about all of it. One idea a finding. Use kind options when there are ways to choose between, question when it's something to talk over with me before anything changes, and change for a specific rewrite of a passage. Add them as you go (I can open and decide each one while you work), and don't apply anything or write a draft until I've decided. Then reply to this comment with reply_to_comment, in a line or two: what you looked at and how many ideas you raised. If I want to understand the document rather than change it (what matters in it for some purpose, what someone would notice), pick out the key information with add_highlight, with about set to ${added.id}, and answer my question in a few sentences with reply_to_comment. If I'm asking something else, just answer it with reply_to_comment.`;
+If I'm asking for a review, ideas or improvements, raise each idea as its own finding with add_finding, without in_response_to but with raised_by set to ${added.id}, so each shows as a card and a conversation of its own: on the text it's about (anchors), or the whole document if it's about all of it. One idea a finding. Use kind options when there are ways to choose between, question when it's something to talk over with me before anything changes, and change for a specific rewrite of a passage. Add them as you go (I can open and decide each one while you work), and don't apply anything or write a draft until I've decided. Then reply to this comment with reply_to_comment, in a line or two: what you looked at and how many ideas you raised. If I want to understand the document rather than change it (what matters in it for some purpose, what someone would notice), pick out the key information with add_highlight, with about set to ${added.id}, and answer my question in a few sentences with reply_to_comment. If I'm asking something else, just answer it with reply_to_comment.`;
 handle('add-request', async (request) => {
   const added = await workspace.addRequest(request);
   const doc = workspace.document;
@@ -1564,10 +1565,64 @@ handle('add-request', async (request) => {
   return added;
 });
 handle('update-request', (id, changes) => workspace.updateRequest(id, changes));
-handle('set-no-further-action', (id, on) => workspace.setNoFurtherAction(id, on));
+// Closing a thread from its tick asks first (`ask`: its name; the user's choice, 2026-12-10), as it
+// shuts the thread's box until it's opened again.
+handle('set-no-further-action', async (id, on, ask = null) => {
+  if (on && ask && (await confirmSheet(current(), {
+    title: `Close the thread “${ask}”?`,
+    message: 'Nothing more is needed on it. You can’t write in it until you open it again with its tick.',
+    buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Close Thread', choice: 'go', kind: 'primary' }],
+  })) !== 'go') return 'cancel';
+  return workspace.setNoFurtherAction(id, on);
+});
 handle('remove-request', (id) => workspace.removeRequest(id));
 handle('decide', (itemId, decision) => workspace.decide(itemId, decision));
 handle('archive-item', (id, archived) => workspace.archiveItem(id, archived !== false));
+// The user deleting a comment's thread, or restoring one they deleted (the user's choice,
+// 2026-12-10, as SmartSpec's): asked first, then the AI undoes (or redoes) what it changed:
+// SmartDesktop's chat for the tab, delegating to the threads, given what the thread raised and what
+// came after, or an AI connected by hand, which sees it in get_review.
+handle('delete-thread', (id) => deleteThread(id, false));
+handle('restore-thread', (id) => deleteThread(id, true));
+async function deleteThread(id, restore) {
+  const ctx = current();
+  const context = workspace.threadContext(id);
+  const said = context.thread.comments[0]?.note?.replace(/\s+/g, ' ') ?? '';
+  const label = said.length > 60 ? `${said.slice(0, 59)}…` : said || 'Comment';
+  const ideas = context.raised.filter((one) => one.idea);
+  const own = context.raised.filter((one) => !one.idea);
+  const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const decided = (list) => list.filter((one) => one.decision !== 'pending').length;
+  const points = [
+    own.length && `It raised ${many(own.length, 'finding')}${decided(own) ? `, ${decided(own)} of them decided` : ''}.`,
+    ideas.length && `It raised ${many(ideas.length, 'idea')}, each a thread of its own${decided(ideas) ? `: you decided ${decided(ideas)}` : ''}.`,
+    context.raised.some((one) => one.writtenIntoPreview) && 'Some of it is written into the draft preview, which is written again.',
+    context.later.length && `${many(context.later.length, 'later finding')} on the same text may rely on it, and ${context.later.length === 1 ? 'is' : 'are'} looked at again.`,
+  ].filter(Boolean);
+  const choice = await confirmSheet(ctx, restore ? {
+    title: `Restore the thread “${label}”?`,
+    message: 'Your AI makes its changes again, as far as they still make sense. You can’t accept the draft preview until it has finished.',
+    points: points.length ? points : null,
+    buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Restore Thread', choice: 'go', kind: 'primary' }],
+  } : {
+    title: `Delete the thread “${label}”?`,
+    message: 'Your AI undoes what it changed, and looks again at what since relies on it. The thread is kept, and can be restored (Show Deleted Threads, in a card’s right-click menu). You can’t accept the draft preview until it has finished.',
+    points: points.length ? points : null,
+    buttons: ideas.length
+      ? [{ label: 'Cancel', choice: 'cancel', apart: true }, { label: 'Delete Only the Request', choice: 'only' }, { label: 'Delete It and Its Ideas', choice: 'go', kind: 'primary' }]
+      : [{ label: 'Cancel', choice: 'cancel' }, { label: 'Delete Thread', choice: 'go', kind: 'primary' }],
+  });
+  if (choice !== 'go' && choice !== 'only') return 'cancel';
+  if (restore) await workspace.requestThreadRestore(id);
+  else await workspace.requestThreadDeletion(id, { withIdeas: choice === 'go' });
+  if (desktop.status === 'connected') {
+    const fresh = workspace.threadContext(id);
+    const undone = restore ? workspace.review?.requests?.find((q) => q.id === id)?.deletion?.undone : null;
+    const prompt = `In SmartDoc, document ${fresh.document}, the review showing in this tab. What the thread said and raised, and what came after it, from SmartDoc's record (each key is a thread's, for ask_thread with app smartdoc; a finding raised in a comment's chat is in that comment's thread)${!restore && fresh.thread.wholeDocument ? (fresh.ideasGoToo ? '; its ideas go with it' : '; the user deletes only the request: leave its ideas as they are') : ''}:\n${JSON.stringify(fresh, null, 1)}${undone ? `\nWhen it was deleted, this was undone: ${undone}` : ''}\nWhen it's all ${restore ? 'redone' : 'undone'}, call SmartDoc's finish_thread with comment_id ${id} and a summary.`;
+    await desktop.deleteThread(ctx.id, { key: fresh.thread.key, label, prompt, restore }).catch(() => {});
+  }
+  return restore ? 'restoring' : 'deleting';
+}
 handle('open-preview', () => workspace.openPreview());
 handle('close-preview', () => workspace.closePreview());
 handle('preview-comparison', () => workspace.previewComparison());
@@ -1576,21 +1631,32 @@ handle('preview-comparison', () => workspace.previewComparison());
 // only each one's latest decision counts: openConversations in comments.js).
 handle('accept-preview', async () => {
   const ctx = current();
-  const rows = openConversations(workspace.review);
-  if (rows.length) {
-    const chat = desktop.installed();
-    const n = rows.length;
-    const word = chat ? (n === 1 ? 'chat' : 'chats') : n === 1 ? 'comment' : 'comments';
-    const deciding = rows.filter((row) => row.deciding).length;
-    const choice = await confirmSheet(ctx, {
-      title: `You have ${n === 1 ? `a ${word}` : `${n} ${word}`} still open`,
-      message: `${deciding ? `${deciding === 1 ? 'One has a decision' : `${deciding} have decisions`} you haven’t made. ` : ''}Accepting makes the draft preview a draft as it is now, without anything still to come from ${n === 1 ? 'it' : 'them'}. Choose one to open it.`,
-      points: rows.map((row) => ({ label: row.title, detail: row.why, choice: `open:${row.id}`, marked: row.deciding })),
-      buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Accept Anyway', choice: 'accept' }],
-    });
-    if (choice.startsWith('open:')) ctx?.contents.send('open-item', choice.slice(5));
-    if (choice !== 'accept') return;
+  // A thread the user deleted or restored, still being undone or redone: not until it's finished
+  // (the user's choice, 2026-12-10).
+  const busy = (workspace.review?.requests ?? []).filter(threadBusy);
+  if (busy.length) {
+    await confirmSheet(ctx, notYetQuestion(busy.filter((q) => !q.thread || q.thread === q.id).map((q) => ({ text: q.note, restoring: Boolean(q.restoring) }))));
+    return;
   }
+  // The family's question (acceptQuestion), the same as every app's: what it becomes, and the chats
+  // still open, if any, listed, each a row that opens its chat.
+  const doc = workspace.document;
+  const variation = doc?.variations?.find((v) => v.id === doc.variationId);
+  const lines = { draft: doc?.line?.length ?? 1, name: doc?.name ?? 'this document', within: variation && variation.name !== 'Original' ? `“${variation.name}”` : null };
+  const rows = openConversations(workspace.review);
+  const n = rows.length;
+  const word = desktop.installed() ? (n === 1 ? 'thread' : 'threads') : n === 1 ? 'comment' : 'comments';
+  const unansweredCount = rows.filter((row) => row.unanswered).length;
+  const deciding = rows.filter((row) => row.deciding).length;
+  const choice = await confirmSheet(ctx, acceptQuestion(!n ? lines : {
+    ...lines,
+    open: {
+      message: `You have ${n === 1 ? `a ${word}` : `${n} ${word}`} still open.${unansweredCount ? ` The AI hasn’t answered ${unansweredCount === n ? (n === 1 ? 'it' : 'any of them') : unansweredCount}.` : ''}${deciding ? ` ${deciding === 1 ? (n === 1 ? 'It has a decision' : 'One has a decision') : `${deciding} have decisions`} you haven’t made.` : ''} Choose one to open it.`,
+      points: rows.map((row) => ({ label: row.title, detail: row.why, choice: `open:${row.id}`, marked: row.deciding || row.unanswered })),
+    },
+  }));
+  if (choice?.startsWith('open:')) ctx?.contents.send('open-item', choice.slice(5));
+  if (choice !== 'accept') return;
   await workspace.acceptPreview();
 });
 // Asks first, since the AI would have to write it again.

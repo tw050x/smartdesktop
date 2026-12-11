@@ -228,5 +228,12 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
       return post({ type: 'thread', windowId, about, text, ...(prompt && { prompt }) });
     },
     threads: (keys) => post({ type: 'thread-get', keys }),
+    // The user deleting a thread in a tab, or restoring one (`restore`): the chat owning the tab is
+    // given the job of undoing (or redoing) what it changed (SmartDesktop's threadDelete), `prompt`
+    // saying what that was and how to say it's done.
+    async deleteThread(windowId, { key, label, prompt, restore = false }) {
+      if (!(await start())) return null;
+      return post({ type: 'thread-delete', windowId, key, label, prompt, restore });
+    },
   };
 }

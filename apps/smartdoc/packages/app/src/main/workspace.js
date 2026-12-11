@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { access, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveQuote } from './anchors.js';
-import { commentsSincePreview, currentRequests, earlierComments, isDone, notCommentedAgain, onEarlierPreview, previewComments, unansweredRequests } from './comments.js';
+import { commentsSincePreview, currentRequests, earlierComments, isDone, noFurtherAction, madeAt, notCommentedAgain, onEarlierPreview, previewComments, threadBusy, unansweredRequests } from './comments.js';
 import { renderHtmlToPdf } from './render-draft.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import * as labels from './labels.js';
@@ -115,6 +115,13 @@ export function createWorkspace(shared) {
     const trimmed = typeof text === 'string' ? text.trim() : '';
     if (!trimmed) throw new Error('Write the change first.');
     return trimmed;
+  };
+  // A comment's thread: its first comment and those said again from it (`thread`), in a review.
+  const threadIdOf = (q) => q.thread ?? q.id;
+  const threadRequests = (r, id) => {
+    const one = (r.requests ?? []).find((q) => q.id === id);
+    if (!one) throw new Error(`No comment ${id} in this review.`);
+    return r.requests.filter((q) => threadIdOf(q) === threadIdOf(one));
   };
   const saveReview = async () => {
     await store.saveReview(doc.id, review);
@@ -1205,6 +1212,7 @@ export function createWorkspace(shared) {
         // The user saying more on a comment opens it again for the AI.
         entry.noFurtherAction = null;
         delete entry.resolved;
+        delete entry.closingSuggested;
       }
       if (changes.details) entry.details = { ...entry.details, ...changes.details };
       if (r.status === 'committed' && !onEarlierPreview(entry, r)) markPreviewCommented(r); // an earlier preview's says nothing of this one
@@ -1212,25 +1220,29 @@ export function createWorkspace(shared) {
     },
 
     // The AI answers one of the user's comments: a reply, an outcome in its own words ("Actioned",
-    // "Noted", "Answered"…), and whether anything more is needed. Nothing restricts the outcome.
-    async replyToComment({ id, text, outcome, noFurtherAction }) {
+    // "Noted", "Answered"…), or both. Nothing restricts the outcome. It never closes a thread: only
+    // the user does (the user's choice, 2026-12-10). It can suggest it, with why (`suggestClosing`),
+    // kept on its reply for the record and on the thread's first comment as the suggestion standing
+    // (`closingSuggested`), which counts as dealt with (see dealtWith in comments.js).
+    async replyToComment({ id, text, outcome, suggestClosing }) {
       const r = requireType(requireReview(), 'improve');
       const entry = r.requests.find((q) => q.id === id);
       if (!entry) throw new Error(`No comment ${id} in the current review. get_review lists them.`);
       const said = typeof text === 'string' ? text.trim() : '';
       const label = typeof outcome === 'string' ? outcome.trim() : '';
-      if (!said && !label && noFurtherAction === undefined) throw new Error('Give a reply, an outcome, or both.');
+      const why = typeof suggestClosing === 'string' ? suggestClosing.trim() : '';
+      if (!said && !label && !why) throw new Error('Give a reply, an outcome, or both.');
       const at = new Date().toISOString();
-      if (said || label) entry.replies = [...(entry.replies ?? []), { who: 'ai', at, ...(said && { text: said }), ...(label && { outcome: label }) }];
+      entry.replies = [...(entry.replies ?? []), { who: 'ai', at, ...(said && { text: said }), ...(label && { outcome: label }), ...(why && { suggestedClosing: why }) }];
       if (label) entry.outcome = label;
-      if (noFurtherAction !== undefined) {
-        entry.noFurtherAction = noFurtherAction ? { by: 'ai', at } : null;
-        delete entry.resolved;
+      const root = r.requests.find((q) => q.id === (entry.thread ?? entry.id)) ?? entry;
+      if (why && !noFurtherAction(root)) {
+        root.closingSuggested = { reason: why, at };
         refreshPreviewAfterRemoval(r); // a preview outdated only by this comment isn't any more
       }
-      logTo(r, 'ai', `answered a comment${label ? ` (${label})` : ''}`);
+      logTo(r, 'ai', `answered a comment${label ? ` (${label})` : ''}${why ? `, suggesting it be closed: ${why}` : ''}`);
       await saveReview();
-      return { comment: id, outcome: entry.outcome ?? null, noFurtherAction: noFurtherAction ? true : Boolean(entry.noFurtherAction) };
+      return { comment: id, outcome: entry.outcome ?? null, closingSuggested: root.closingSuggested?.reason ?? null };
     },
 
     // The user marks a comment as needing nothing more, or opens it again.
@@ -1238,7 +1250,9 @@ export function createWorkspace(shared) {
       const r = requireType(requireReview(), 'improve');
       const entry = r.requests.find((q) => q.id === id);
       if (!entry) throw new Error(`No comment ${id}.`);
-      entry.noFurtherAction = on ? { by: 'user', at: new Date().toISOString() } : null;
+      // Closed on its AI's suggestion, it keeps why the AI suggested it, for the record.
+      entry.noFurtherAction = on ? { by: 'user', at: new Date().toISOString(), ...(entry.closingSuggested && { suggested: entry.closingSuggested.reason }) } : null;
+      if (on) delete entry.closingSuggested;
       delete entry.resolved;
       if (on) refreshPreviewAfterRemoval(r);
       else if (r.preview && commentsSincePreview(r).some((q) => q.id === id)) markPreviewCommented(r);
@@ -1270,6 +1284,7 @@ export function createWorkspace(shared) {
       if (finding.in_response_to && !r.requests.some((q) => q.id === finding.in_response_to)) {
         throw new Error(`No request ${finding.in_response_to} in this review.`);
       }
+      if (finding.raised_by && !r.requests.some((q) => q.id === finding.raised_by)) throw new Error(`No request ${finding.raised_by} in this review.`);
       // A change asked for in a highlight's chat: the highlight stays on the draft, the finding goes
       // on its preview with the cards, and each points to the other (the user's choice, 2026-12-09).
       let fromHighlight = null;
@@ -1291,6 +1306,8 @@ export function createWorkspace(shared) {
         severity: finding.severity ?? 'medium',
         anchors: anchorsFrom(finding.quotes),
         inResponseTo: finding.in_response_to ?? null,
+        // An idea raised from a whole-document request (a thread of its own): what raised it.
+        ...(finding.raised_by && { raisedBy: finding.raised_by }),
         ...(fromHighlight && { fromHighlight }),
         proposal: finding.proposal ?? null, // change: { before, after }; move/design: { description }
         options: finding.options ?? null, // options: [{ label, text }]
@@ -1360,6 +1377,23 @@ export function createWorkspace(shared) {
       await saveReview();
     },
 
+    // A finding the AI takes back while undoing a thread the user deleted (or a change relying on
+    // one): kept for the record, archived and marked withdrawn, with why, as the review may be
+    // committed and decided on (removeFinding is for an open review's).
+    async withdrawFinding(id, why) {
+      const r = requireType(requireReview(), 'improve');
+      const item = r.items.find((i) => i.id === id);
+      if (!item) throw new Error(`No finding ${id}.`);
+      if (!(r.requests ?? []).some(threadBusy)) throw new Error('Findings are withdrawn only while undoing (or redoing) a thread the user deleted (or restored). Otherwise revise it, or leave it for the user to decide.');
+      const at = new Date().toISOString();
+      item.withdrawn = { at, why: typeof why === 'string' ? why.trim().slice(0, 500) : '' };
+      item.archived = at;
+      logTo(r, 'ai', `withdrew “${item.title}”`);
+      markPreviewOutdated(r);
+      await saveReview();
+      return { withdrawn: id };
+    },
+
     // A piece of key information for the user's goal, quoting the text it's in. One with no text
     // is something the user would expect that the document doesn't have.
     // It goes in the draft's review (started if there's none), committed or not: it's to read, with
@@ -1420,6 +1454,91 @@ export function createWorkspace(shared) {
       else delete entry.archived;
       logTo(r, 'user', `${archived ? 'archived' : 'brought back'} “${entry.title ?? entry.note ?? id}”`);
       await saveReview();
+    },
+
+    // --- Deleting a thread (the user's choice, 2026-12-10, as SmartSpec's) ---
+    // The user deletes a comment's thread when they've changed their mind about it and what it
+    // changed: its comments are marked, never removed (an audit trail), and count for nothing; the AI
+    // undoes what it changed (the findings raised in it or from it, and what of them is written into
+    // the draft preview), with SmartDesktop's chat for the tab delegating to the threads, or an AI
+    // connected by hand, which sees it in get_review; it says when it's done (finishThread), and the
+    // preview can't be accepted meanwhile. `withIdeas`: a whole-document request's ideas (findings
+    // raised from it, each a thread of its own) go with it, else they stay as they are.
+    async requestThreadDeletion(id, { withIdeas = true } = {}) {
+      const r = requireType(requireReview(), 'improve');
+      const these = threadRequests(r, id);
+      if (these.some((q) => q.deletion)) throw new Error('That thread is deleted already.');
+      const at = new Date().toISOString();
+      for (const q of these) q.deletion = { requestedAt: at, state: 'pending', withIdeas: Boolean(withIdeas) };
+      logTo(r, 'user', `deleted the thread “${these[0].note.slice(0, 80)}”`);
+      await saveReview();
+      return { thread: threadIdOf(these[0]) };
+    },
+    async requestThreadRestore(id) {
+      const r = requireType(requireReview(), 'improve');
+      const these = threadRequests(r, id);
+      if (these.some((q) => q.deletion?.state !== 'done')) throw new Error('That thread isn\'t deleted.');
+      if (these.some((q) => q.restoring)) throw new Error('That thread is being restored already.');
+      const at = new Date().toISOString();
+      for (const q of these) q.restoring = { requestedAt: at };
+      logTo(r, 'user', `restored the thread “${these[0].note.slice(0, 80)}”`);
+      await saveReview();
+      return { thread: threadIdOf(these[0]) };
+    },
+    // The AI says it has undone a deleted thread's changes, or redone a restored one's.
+    async finishThread(id, summary) {
+      const r = requireType(requireReview(), 'improve');
+      const these = threadRequests(r, id);
+      const said = typeof summary === 'string' ? summary.trim().slice(0, 1000) : '';
+      if (!said) throw new Error('Say what you undid (or redid), in a line or two.');
+      const at = new Date().toISOString();
+      let done;
+      if (these.some((q) => q.restoring)) {
+        for (const q of these) {
+          q.past = [...(q.past ?? []), { ...q.deletion, restoredAt: at, restored: said }];
+          delete q.deletion;
+          delete q.restoring;
+        }
+        done = 'restored';
+      } else if (these.some((q) => q.deletion?.state === 'pending')) {
+        for (const q of these) q.deletion = { ...q.deletion, state: 'done', doneAt: at, undone: said };
+        done = 'deleted';
+      } else {
+        throw new Error(`Nothing is waiting on the thread of comment ${id}: the user hasn't deleted or restored it.`);
+      }
+      logTo(r, 'ai', `${done === 'restored' ? 'redid' : 'undid'} the thread “${these[0].note.slice(0, 80)}”: ${said}`);
+      await saveReview();
+      return { thread: threadIdOf(these[0]), done };
+    },
+    // What the AI needs to undo (or redo) a comment's thread: what was said in it, the findings
+    // raised in it (or, for a whole-document request, from it), each one's decision and whether it's
+    // written into the draft preview, and the findings since on the same text, from other threads.
+    // Each thread's key is SmartDesktop's (for its chat's ask_thread).
+    threadContext(id) {
+      const r = requireType(requireReview(), 'improve');
+      const these = threadRequests(r, id);
+      const ids = new Set(these.map((q) => q.id));
+      const keyOf = (threadId) => `${doc.id}/${threadId}`;
+      const applied = new Set(r.preview?.appliedItemIds ?? []);
+      const finding = (i) => ({ id: i.id, kind: i.kind, title: i.title, decision: i.decision?.status ?? 'pending', writtenIntoPreview: applied.has(i.id) });
+      const raised = r.items.filter((i) => ids.has(i.inResponseTo) || ids.has(i.raisedBy));
+      const overlap = (a = [], b = []) => a.some((x) => b.some((y) => x.page === y.page && x.start < y.end && y.start < x.end));
+      const anchors = [...these.flatMap((q) => q.anchors ?? []), ...raised.flatMap((i) => i.anchors ?? [])];
+      const since = Math.min(...these.map((q) => madeAt(q.createdAt, q.id)));
+      const requestOf = new Map((r.requests ?? []).map((q) => [q.id, q]));
+      const later = r.items.filter((i) => !raised.includes(i) && !i.archived && madeAt(i.revisedAt ?? null, i.id) > since && overlap(i.anchors, anchors));
+      const whole = !(these[0].anchors ?? []).length;
+      return {
+        document: doc.id,
+        thread: { key: keyOf(threadIdOf(these[0])), comment: these[0].id, wholeDocument: whole, comments: these.map((q) => ({ id: q.id, note: q.note, quotes: (q.anchors ?? []).map((a) => a.text), replies: (q.replies ?? []).map(({ text, outcome }) => ({ text, outcome })), outcome: q.outcome ?? null })) },
+        raised: raised.map((i) => ({ ...finding(i), ...(i.raisedBy && { key: keyOf(i.id), idea: true }) })),
+        ...(whole && { ideasGoToo: these[0].deletion?.withIdeas ?? true }),
+        previewWritten: Boolean(r.preview && !r.preview.unchanged),
+        later: later.map((i) => {
+          const asked = i.inResponseTo && requestOf.get(i.inResponseTo);
+          return { ...finding(i), key: keyOf(asked ? threadIdOf(asked) : i.id) };
+        }),
+      };
     },
 
     async decide(itemId, decision) {
@@ -1630,6 +1749,7 @@ export function createWorkspace(shared) {
     async acceptPreview() {
       const r = requireReview();
       if (!r.preview) throw new Error('This review has no draft preview to accept.');
+      if ((r.requests ?? []).some(threadBusy)) throw new Error('Your AI is still undoing a thread you deleted (or redoing one you restored): accept once it has finished.');
       const { summary, appliedItemIds } = r.preview;
       const { pdf, html } = await store.loadPreview(doc.id, r);
       const { draftId } = await store.createDraft(doc, r, { pdf, html, summary, appliedItemIds });
@@ -1725,7 +1845,8 @@ export function createWorkspace(shared) {
 
 // The user's comments the AI still has to deal with: those marked "No further action required" are
 // left out unless all of them are asked for.
-const openComments = (requests, all) => (requests && !all ? requests.filter((q) => !isDone(q)) : requests);
+// (A thread the user deleted or restored shows while it's to be undone or redone, whatever else.)
+const openComments = (requests, all) => (requests && !all ? requests.filter((q) => !isDone(q) || threadBusy(q)) : requests);
 
 // A4 with sensible margins unless the HTML sets its own @page rules (it comes later, so it wins).
 function withDefaultPage(html) {

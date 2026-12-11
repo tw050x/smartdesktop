@@ -7,6 +7,7 @@ import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
+import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
 import { API } from './api.js';
 import { createConnect } from './connect.js';
 import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
@@ -446,6 +447,8 @@ const schemasFor = (session, tab) => ({
   getItem: (id, itemId, options) => store.getItem(id, itemId, options),
   getProposal: (id, options) => store.getProposal(id, options),
   listComments: (id, options) => store.listComments(id, options),
+  threadContext: (id, threadId) => store.threadContext(id, threadId),
+  finishThread: (id, commentId, options) => store.finishThread(id, commentId, options),
   testResults: (id, options) => testRuns.resultsFor(id, options),
   listTestRuns: (id, options) => testRuns.listFor(id, options),
   decisionLog: (id, options) => store.decisions(id, options),
@@ -812,18 +815,31 @@ const QUOTE = 90;
 async function acceptProposal(ctx, schemaId) {
   const proposal = await store.getProposal(schemaId);
   if (!proposal) return 'cancel';
-  const what = proposal.total ? `this draft preview of ${proposal.name}` : proposal.name;
-  const draftLine = proposal.total ? `It becomes draft ${proposal.total + 1} of ${proposal.name}.` : `It becomes ${proposal.name}’s first draft.`;
+  // A thread the user deleted or restored, still being undone or redone: not until it's finished
+  // (the user's choice, 2026-12-10).
+  if (proposal.threadsBusy?.length) {
+    await confirmSheet(ctx, notYetQuestion(proposal.threadsBusy, { most: MOST_LISTED }));
+    return 'cancel';
+  }
   const { waiting, sent } = proposal.forTheAi ?? { waiting: 0, sent: 0 };
-  const open = waiting ? (await store.listComments(schemaId, { proposal: true })).filter((comment) => !comment.noFurtherAction && !comment.replies?.length) : [];
-  const quoted = open.slice(0, MOST_LISTED).map((comment) => {
-    const said = comment.text.replace(/\s+/g, ' ');
+  // Every thread on it the user hasn't closed (ticked), listed, each a row that opens it (the user's
+  // choice, 2026-12-11, as SmartDoc's chats still open): never in the way, only said.
+  const threads = (await store.listComments(schemaId, { proposal: true }))
+    .filter((comment) => (!comment.thread || comment.thread === comment.id) && !comment.noFurtherAction && !comment.deletion);
+  const unanswered = threads.filter((comment) => !comment.replies?.length).length;
+  const quote = (text) => {
+    const said = text.replace(/\s+/g, ' ');
     return said.length > QUOTE ? `${said.slice(0, QUOTE - 1)}…` : said;
-  });
-  if (open.length > MOST_LISTED) quoted.push(`and ${open.length - MOST_LISTED} more`);
+  };
+  const points = threads.map((comment) => ({
+    label: quote(comment.text),
+    detail: !comment.replies?.length ? 'Your AI hasn’t answered yet' : comment.closingSuggested ? 'Your AI suggests closing it' : 'Not closed',
+    choice: `open:${comment.id}`,
+    marked: !comment.replies?.length,
+  }));
   const many = (n) => (n === 1 ? '1 comment' : `${n} comments`);
   // Ask: the chat's AI is asked to answer them, straight away (the window sends it the request).
-  const ask = { label: `Ask the AI to answer ${waiting === 1 ? 'it' : 'them'}`, choice: 'ask' };
+  const ask = { label: `Ask the AI to Answer ${waiting === 1 ? 'It' : 'Them'}`, choice: 'ask' };
   const aiWaits = waits.active().includes(proposal.proposalId);
   const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
   // What embeds it following its latest draft changes with it (uses follow the latest unless
@@ -840,7 +856,6 @@ async function acceptProposal(ctx, schemaId) {
   }
   const alsoChanges = !usedBy.length ? ''
     : ` ${list(followers)} ${usedBy.length === 1 ? 'embeds' : 'embed'} its latest draft, so ${usedBy.length === 1 ? 'it changes' : 'they change'} with it.${unset.length ? ` ${unset.join(' ')}` : ''}`;
-  const becomes = `${draftLine}${alsoChanges}`;
   // How its checks stand: said, never in the way (the user's choice: a contract can be written
   // ahead of its code, so failing checks don't stop it being accepted).
   const standing = await testRuns.proposalStanding(schemaId).catch(() => ({ state: 'none' }));
@@ -864,34 +879,29 @@ async function acceptProposal(ctx, schemaId) {
           : `Everything “${one.name}” relies on from it passes. `)).join('');
   const checksLine = `${checks}${dependents}`;
   const warned = ['not-run', 'running', 'didnt-run', 'failing'].includes(standing.state) || (standing.dependents ?? []).some((one) => one.status !== 'passing');
-  const question = !waiting
-    ? { title: `Accept ${what}?`, message: `${checksLine}${becomes}`, buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: warned ? 'Accept anyway' : 'Accept', choice: 'accept', kind: 'primary' }] }
-    : sent === waiting
-      // Sent to an AI in another app, which may be at work on them, or may have stopped.
-      ? {
-        title: `Accept ${what}?`,
-        message: `The AI hasn’t answered the ${many(sent)} you sent it yet. If it isn’t working on ${sent === 1 ? 'it' : 'them'}, ask the AI here.`,
-        points: quoted,
-        after: `${checksLine}${becomes}`,
-        buttons: [{ label: 'Accept anyway', choice: 'accept', apart: true }, ask, { label: 'Keep waiting', choice: 'cancel', kind: 'primary' }],
-      }
-      : aiWaits
-        ? {
-          title: `Accept ${what}?`,
-          message: `You have ${many(waiting)} the AI hasn’t answered. Send ${waiting === 1 ? 'it' : 'them'} to the AI, to deal with before you accept?`,
-          points: quoted,
-          after: `${checksLine}${alsoChanges}`.trim() || null,
-          buttons: [{ label: 'Cancel', choice: 'cancel', apart: true }, { label: 'Accept anyway', choice: 'accept' }, { label: 'Send to AI', choice: 'send', kind: 'primary' }],
-        }
-        // No AI in another app is waiting to be sent them: the chat's AI is asked.
-        : {
-          title: `Accept ${what}?`,
-          message: `You have ${many(waiting)} the AI hasn’t answered.`,
-          points: quoted,
-          after: `${checksLine}${becomes}`,
-          buttons: [{ label: 'Accept anyway', choice: 'accept', apart: true }, { label: 'Cancel', choice: 'cancel' }, { ...ask, kind: 'primary' }],
-        };
+  // The family's question (acceptQuestion), the same as every app's: what it becomes, the checks
+  // before it and what embeds it after; comments the AI hasn't answered listed, with the way to deal
+  // with them.
+  const draft = proposal.total + 1;
+  const lines = { draft, name: proposal.name, before: checksLine.trim() || null, also: alsoChanges.trim() || null, warned };
+  const n = threads.length;
+  const noun = desktop.installed() ? (n === 1 ? 'thread' : 'threads') : n === 1 ? 'comment' : 'comments';
+  // What the AI hasn't answered, and the way to deal with it: sent to an AI in another app already
+  // (which may be at work on them), the go-ahead to one waiting, or the chat's AI asked.
+  const notAnswered = !unanswered ? ''
+    : waiting && sent === waiting ? ` The AI hasn’t answered the ${many(sent)} you sent it yet.`
+      : ` The AI hasn’t answered ${unanswered === n ? (n === 1 ? 'it' : 'any of them') : unanswered}.`;
+  const offer = !waiting || sent === waiting ? null : aiWaits ? { label: 'Send to AI', choice: 'send' } : ask;
+  const question = acceptQuestion(!n ? lines : {
+    ...lines,
+    open: { message: `You have ${n === 1 ? `a ${noun}` : `${n} ${noun}`} still open.${notAnswered} Choose one to open it.`, points },
+    offer,
+  });
   const choice = await confirmSheet(ctx, question);
+  if (choice?.startsWith('open:')) {
+    ctx?.contents.send('open-thread', choice.slice(5));
+    return 'cancel';
+  }
   if (choice === 'send') {
     await store.sendComments(schemaId);
     return 'sent';
@@ -998,13 +1008,63 @@ function commentAbout(target) {
   if (target.part) return `${target.partName ? `“${target.partName}”` : `part ${target.part}`} in ${title}`;
   return title;
 }
+// The user deleting a thread, or restoring one they deleted (see store.js's requestThreadDeletion):
+// asked first, then the AI undoes (or redoes) what it changed: SmartDesktop's chat for the tab,
+// given what it changed and what came after, or an AI connected by hand, which sees it in
+// get_comments and get_schematic.
+handle('delete-thread', (ctx, id, threadId) => deleteThread(ctx, id, threadId, false));
+handle('restore-thread', (ctx, id, threadId) => deleteThread(ctx, id, threadId, true));
+handle('deleted-threads', (_ctx, id) => store.deletedThreads(id));
+async function deleteThread(ctx, schemaId, threadId, restore) {
+  const context = await store.threadContext(schemaId, threadId);
+  const said = context.thread.comments[0]?.text?.replace(/\s+/g, ' ') ?? '';
+  const label = said.length > 60 ? `${said.slice(0, 59)}…` : said;
+  const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+  const items = (changes) => list([...new Set(changes.flatMap((change) => change.changed.map((item) => `“${item.title}”`)))]);
+  const waiting = context.changes.filter((change) => change.waiting);
+  const relying = context.after.filter((change) => change.waiting);
+  const points = [
+    waiting.length && `It changed ${items(waiting)} in the draft preview.`,
+    context.acceptedIntoDrafts?.length && `Its changes are in draft ${list(context.acceptedIntoDrafts.map(String))} already: ${restore ? 'redone' : 'undone'} in the draft preview, as drafts never change.`,
+    relying.length && `${relying.length === 1 ? 'A later change' : `${relying.length} later changes`} to ${items(relying)} may rely on it, and ${relying.length === 1 ? 'is' : 'are'} looked at again.`,
+  ].filter(Boolean);
+  const choice = await confirmSheet(ctx, restore ? {
+    title: `Restore the thread “${label}”?`,
+    message: 'Your AI makes its changes again in the draft preview, as far as they still make sense. You can’t accept the draft preview until it has finished.',
+    points: points.length ? points : null,
+    buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Restore Thread', choice: 'go', kind: 'primary' }],
+  } : {
+    title: `Delete the thread “${label}”?`,
+    message: 'Your AI undoes what it changed, and looks again at changes since that rely on it. The thread is kept under Deleted threads, where you can restore it. You can’t accept the draft preview until it has finished.',
+    points: points.length ? points : null,
+    buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Delete Thread', choice: 'go', kind: 'primary' }],
+  });
+  if (choice !== 'go') return 'cancel';
+  if (restore) await store.requestThreadRestore(schemaId, threadId);
+  else await store.requestThreadDeletion(schemaId, threadId);
+  if (desktop.status === 'connected') {
+    const deletion = restore ? (await store.deletedThreads(schemaId)).find((one) => one.thread === threadId)?.deletion : null;
+    const prompt = `In SmartSpec, schematic ${schemaId}. What the thread said and changed, and what came after it, from SmartSpec's record (each thread's key is for ask_thread, with app smartspec; "waiting" means still in the draft preview for the user to decide):\n${JSON.stringify(context, null, 1)}${deletion?.undone ? `\nWhen it was deleted, this was undone: ${deletion.undone}` : ''}\nWhen it's all ${restore ? 'redone' : 'undone'}, call SmartSpec's finish_thread with schematic_id ${schemaId}, comment_id ${threadId} and a summary.`;
+    await desktop.deleteThread(ctx.id, { key: context.thread.key, label, prompt, restore }).catch(() => {});
+  }
+  return restore ? 'restoring' : 'deleting';
+}
 handle('desktop-installed', () => desktop.installed());
 // The user writing in a comment's thread, and what its threads have said so far.
 handle('thread-send', (ctx, about, text, prompt) => desktop.thread(ctx.id, about, text, prompt));
 handle('threads-get', async (_ctx, keys) => (await desktop.threads(Array.isArray(keys) ? keys : []))?.threads ?? {});
 handle('decision-log', (_ctx, id) => store.decisions(id));
 handle('discarded-proposal', (_ctx, id, proposalId) => store.discardedProposal(id, proposalId));
-handle('set-no-further-action', (_ctx, id, commentId, flag) => store.setNoFurtherAction(id, commentId, flag));
+// Closing a thread from its tick asks first (`ask`: its name; the user's choice, 2026-12-10), as it
+// shuts the thread's box until it's opened again.
+handle('set-no-further-action', async (ctx, id, commentId, flag, ask = null) => {
+  if (flag && ask && (await confirmSheet(ctx, {
+    title: `Close the thread “${ask}”?`,
+    message: 'Nothing more is needed on it. You can’t write in it until you open it again with its tick.',
+    buttons: [{ label: 'Cancel', choice: 'cancel' }, { label: 'Close Thread', choice: 'go', kind: 'primary' }],
+  })) !== 'go') return 'cancel';
+  return store.setNoFurtherAction(id, commentId, flag);
+});
 handle('accept-proposal', (ctx, id) => acceptProposal(ctx, id));
 handle('send-comments', (_ctx, id) => store.sendComments(id));
 handle('ai-waiting', () => waits.active());

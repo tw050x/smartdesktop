@@ -39,22 +39,35 @@ const quotesOf = (target) => target.quotes ?? (target.quote ? [target.quote] : [
 // by the AI when it replies or by the user (see store.js).
 export const isOpen = (comment) => !comment.noFurtherAction;
 
-// How the AI dealt with a comment, in its own words, as a tag.
-export const outcomeTag = (comment) => comment.outcome && h('span', { className: 'comment-outcome', title: `How it was dealt with: ${comment.outcome}` }, comment.outcome);
-
 // What a comment is waiting for: the AI's answer, or nothing.
 export const waitingLine = (comment) => isOpen(comment) && !comment.replies?.length && h('span', { className: 'comment-waiting' }, 'Waiting for the AI');
 
 // The button that marks a comment as needing no further action, or opens it again.
-export function noFurtherActionButton(comment, onNoFurtherAction) {
+// `tip: false` leaves out its tooltip, as on a thread's head (nothing on a thread card has one).
+export function noFurtherActionButton(comment, onNoFurtherAction, { tip = true } = {}) {
   if (!onNoFurtherAction) return null;
   const done = !isOpen(comment);
   const words = done ? 'Needs more: open it again' : 'No further action required';
-  const button = h('button', { className: 'icon-button comment-done', type: 'button', title: words, 'aria-label': words, 'aria-pressed': String(done) });
+  const button = h('button', { className: 'icon-button comment-done', type: 'button', title: tip ? words : null, 'aria-label': words, 'aria-pressed': String(done) });
   button.innerHTML = CHECK_ICON;
   button.addEventListener('click', (event) => {
     event.stopPropagation();
     onNoFurtherAction(comment, !done);
+  });
+  return button;
+}
+
+// A thread's delete button, in its card's head beside No further action (the user's choice,
+// 2026-12-10: deleting a thread undoes what it changed; the app asks first). No tooltip, as nothing
+// on a thread card has one (the user's choice).
+const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+export function deleteThreadButton(onDelete) {
+  if (!onDelete) return null;
+  const button = h('button', { className: 'icon-button thread-delete', type: 'button', 'aria-label': 'Delete thread' });
+  button.innerHTML = BIN_ICON;
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    onDelete();
   });
   return button;
 }
@@ -88,20 +101,19 @@ function h(tag, props = {}, ...children) {
 
 const squash = (text) => text.replace(/\s+/g, ' ').trim();
 
-// The words `quote` in `root`, as a range: the first time they appear at or after `after` (an
-// element), else the first time anywhere. Spacing doesn't matter, as a selection's text and the
-// page's can space them differently.
-export function findQuote(root, quote, after = null) {
-  const wanted = squash(quote ?? '');
-  if (!wanted) return null;
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dd, dt';
+
+// The text of `root` with its spacing squashed (`text`), where each character of it came from
+// (`from`: [text node, offset]), and where each block (a paragraph, a heading, a list item…) starts
+// in it (`blocks`), blocks being apart even when nothing in the page's text spaces them.
+export function textOf(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  // The page's text with its spacing squashed, and where each character of it came from.
   let text = '';
   const from = [];
   let space = true;
   let block = null;
   let last = null;
-  const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dd, dt';
+  const blocks = new Set();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     // Blocks are apart, even when nothing in the text spaces them.
     const here = node.parentElement?.closest(BLOCKS) ?? null;
@@ -110,6 +122,7 @@ export function findQuote(root, quote, after = null) {
       text += ' ';
       from.push([last, last.nodeValue.length - 1]);
     }
+    if (here !== block || !last) blocks.add(text.length);
     block = here;
     last = node;
     const value = node.nodeValue;
@@ -125,6 +138,16 @@ export function findQuote(root, quote, after = null) {
       from.push([node, i]);
     }
   }
+  return { text, from, blocks };
+}
+
+// The words `quote` in `root`, as a range: the first time they appear at or after `after` (an
+// element), else the first time anywhere. Spacing doesn't matter, as a selection's text and the
+// page's can space them differently.
+export function findQuote(root, quote, after = null) {
+  const wanted = squash(quote ?? '');
+  if (!wanted) return null;
+  const { text, from } = textOf(root);
   let start = -1;
   if (after) {
     for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
@@ -137,16 +160,56 @@ export function findQuote(root, quote, after = null) {
   }
   if (start === -1) start = text.indexOf(wanted);
   if (start === -1) return null;
+  return rangeOf(from, start, start + wanted.length);
+}
+
+// Characters `start` to `end` of textOf's text, as a range in the page.
+export function rangeOf(from, start, end) {
   const [startNode, startOffset] = from[start];
-  const [endNode, endOffset] = from[start + wanted.length - 1];
+  const [endNode, endOffset] = from[end - 1];
   const range = document.createRange();
   range.setStart(startNode, startOffset);
   range.setEnd(endNode, Math.min(endNode.nodeValue.length, endOffset + 1));
   return range;
 }
 
+// Whether a sentence starts at `at` in textOf's text: a block's start, or after a full stop, a
+// question or an exclamation (and any closing quote or bracket) and a space.
+const sentenceStarts = (text, blocks, at) => at <= 0 || blocks.has(at) || (text[at - 1] === ' ' && /[.!?…]['"”’)\]]*$/.test(text.slice(Math.max(0, at - 6), at - 1)));
+
+// The sentence under (x, y) in a written page (`sheet`), as [start, end] of textOf(sheet)'s text, or
+// null if the point isn't on its text.
+export function sentenceAt(sheet, x, y) {
+  let node = null;
+  let offset = 0;
+  const caret = document.caretPositionFromPoint?.(x, y);
+  if (caret) ({ offsetNode: node, offset } = caret);
+  else {
+    const range = document.caretRangeFromPoint?.(x, y);
+    if (range) ({ startContainer: node, startOffset: offset } = range);
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE || !sheet.contains(node) || !node.nodeValue.length) return null;
+  // On the text itself, not the space beside a line or under the last.
+  const near = document.createRange();
+  const at = Math.min(offset, node.nodeValue.length - 1);
+  near.setStart(node, Math.max(0, at - 1));
+  near.setEnd(node, Math.min(node.nodeValue.length, at + 1));
+  if (![...near.getClientRects()].some((r) => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 2 && y <= r.bottom + 2)) return null;
+  const { text, from, blocks } = textOf(sheet);
+  let here = from.findIndex(([one, i]) => one === node && i >= at);
+  if (here === -1) here = from.findLastIndex(([one]) => one === node);
+  if (here === -1) return null;
+  let start = here;
+  while (!sentenceStarts(text, blocks, start)) start--;
+  while (text[start] === ' ') start++;
+  let end = here + 1;
+  while (end < text.length && !sentenceStarts(text, blocks, end)) end++;
+  while (end > start && text[end - 1] === ' ') end--;
+  return end > start ? [start, end] : null;
+}
+
 // The heading a place in a document comes under, or the part (a table's row) it's inside.
-function partFor(node, body) {
+export function partFor(node, body) {
   const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
   const inside = element?.closest('[data-part]');
   if (inside && body.contains(inside) && !/^H[1-6]$/.test(inside.tagName)) return inside.dataset.part;
@@ -173,7 +236,8 @@ export function about(target) {
 
 const anchorAttributes = (target) => ({ 'data-part': target.part ?? null, 'data-quote': target.quote ?? null });
 
-// A comment marked "No further action required" folds to one line, its outcome and what it's on,
+// A comment marked "No further action required" folds to one line, saying so and what it's on (never
+// the AI's outcome word, which read as finished when only part was answered: the user's choice),
 // and opens again on a click to show what was said. On the board's middle it's always open (see
 // look in board-view.js), so a click there does nothing; elsewhere on the board, it says so, for the
 // board to give it its new size.
@@ -184,10 +248,10 @@ export function commentCard(comment, { onNoFurtherAction }) {
   // SmartPrep's store names the card a question is on `card`; SmartSpec's `card` is a flag.
   const on = typeof comment.target.card === 'string' ? comment.target.card : comment.target.item;
   const card = h('div', { className: `focus-neighbour comment-card${done ? ' done' : ''}`, 'data-comment': comment.id, ...anchorAttributes(gone ? {} : comment.target), role: 'note', 'aria-label': done ? `${Noun()}, no further action required` : Noun() },
-    h('span', { className: 'comment-top' }, done && (outcomeTag(comment) || h('span', { className: 'comment-outcome' }, 'No further action')), about(comment.target) ?? h('span', { className: 'comment-about' }, settings.allOfIt), noFurtherActionButton(comment, onNoFurtherAction)),
+    h('span', { className: 'comment-top' }, done && h('span', { className: 'comment-outcome' }, 'No further action'), about(comment.target) ?? h('span', { className: 'comment-about' }, settings.allOfIt), noFurtherActionButton(comment, onNoFurtherAction)),
     gone && h('span', { className: 'comment-gone' }, comment.target.missing ? `It was on ${on}, which has been removed.` : 'That part is no longer here.'),
     h('p', { className: 'comment-text' }, comment.text),
-    !done && (outcomeTag(comment) || waitingLine(comment)),
+    !done && waitingLine(comment),
     repliesOf(comment));
   if (done) {
     card.title = 'No further action required. Click to see it.';
@@ -296,6 +360,18 @@ export function targetAt(element, event) {
   const cell = event.target.closest('td[data-column]');
   const row = cell && body.contains(cell) && cell.closest('[data-part]')?.dataset.part;
   if (row) return { item, part: row, cells: [{ row, column: cell.dataset.column }], cellsText: squash(cell.textContent) };
+  // On a written page's text, with nothing picked: the sentence there (the user's choice,
+  // 2026-12-10, as SmartDoc's long press is), which the thread's card lets them change. Not in an
+  // app picking words its own way.
+  const sheet = !settings.pickedAt && event.target.closest?.('.document-sheet');
+  if (sheet && body.contains(sheet)) {
+    const sentence = sentenceAt(sheet, x, y);
+    if (sentence) {
+      const { text, from } = textOf(sheet);
+      const quote = text.slice(...sentence).slice(0, MOST_QUOTED);
+      return { item, part: partFor(from[sentence[0]][0], body), quote };
+    }
+  }
   const part = event.target.closest('[data-part]');
   if (part && body.contains(part)) return { item, part: part.dataset.part };
   const box = pointRect(body);

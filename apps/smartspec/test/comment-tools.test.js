@@ -29,7 +29,7 @@ async function connect(store) {
   return { client, callTool };
 }
 
-test('get_comments leaves out comments needing no further action unless asked for all, and reply_to_comment sets an outcome and the flag', async () => {
+test('get_comments leaves out threads the user closed unless asked for all, and reply_to_comment sets an outcome and suggests closing, with why, never closing', async () => {
   const store = createStore(path.join(temp, 'one'));
   const { schema } = await store.propose({ name: 'Auth', summary: 'Tokens.', note: 'First', items: [{ id: 'rules', kind: 'document', title: 'Rules', markdown: '# Rules' }] });
   await store.accept(schema);
@@ -41,14 +41,19 @@ test('get_comments leaves out comments needing no further action unless asked fo
   assert.equal(open.length, 2);
   assert.deepEqual([open[0].outcome, open[0].noFurtherAction], [null, null]);
 
-  const replied = await callTool('reply_to_comment', { schematic_id: schema, comment_id: read.id, outcome: 'Noted', no_further_action: true });
-  assert.equal(replied.noFurtherAction, true);
+  const replied = await callTool('reply_to_comment', { schematic_id: schema, comment_id: read.id, outcome: 'Noted', suggest_closing: 'It only needed reading.' });
+  assert.equal(replied.closingSuggested, 'It only needed reading.');
+  const still = await callTool('get_comments', { schematic_id: schema });
+  assert.equal(still.length, 2, 'only suggested: the user hasn\'t closed it');
+  assert.deepEqual([still[0].noFurtherAction, still[0].closingSuggested.reason], [null, 'It only needed reading.']);
+  await store.setNoFurtherAction(schema, read.id, true);
   const left = await callTool('get_comments', { schematic_id: schema });
   assert.deepEqual(left.map((one) => one.text), ['Change this.']);
   const all = await callTool('get_comments', { schematic_id: schema, all: true });
   assert.equal(all.length, 2);
   assert.equal(all[0].outcome, 'Noted');
-  assert.equal(all[0].noFurtherAction.by, 'ai');
+  assert.deepEqual([all[0].noFurtherAction.by, all[0].noFurtherAction.suggested, all[0].closingSuggested], ['user', 'It only needed reading.', undefined]);
+  assert.equal(all[0].replies[0].suggestedClosing, 'It only needed reading.', 'kept on the reply, for the record');
 
   const neither = await callTool('reply_to_comment', { schematic_id: schema, comment_id: read.id });
   assert.match(neither.error, /text, an outcome, or both/);

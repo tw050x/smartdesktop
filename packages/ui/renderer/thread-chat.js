@@ -3,7 +3,9 @@
 // chat in SmartDesktop. Its parts: what was said (`threadMessages`: the user's as written, the AI's
 // as Markdown), what its AI is doing now or its place in line (`threadWorking`), and the box to
 // write in (`threadCompose`: grows with what's written, Return sends, Shift-Return a new line; never
-// shut while the AI works, as what's sent then waits its turn). Each app gives its own Markdown.
+// shut while the AI works, as what's sent then waits its turn; shut only while the thread is closed,
+// its tick pressed, until it's opened again: the user's choice, 2026-12-10). Each app gives its own
+// Markdown.
 
 import { shareStyle } from './shared-styles.js';
 
@@ -31,11 +33,15 @@ const CSS = `
 .item-thread-steps { flex: none; margin-left: auto; color: var(--muted); font-size: 11px; }
 .item-thread-raised { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; }
 .item-thread-raised > button { flex: none; }
+.item-thread-suggest > span { min-width: 0; }
+.item-thread-suggest strong { color: var(--text); font-weight: 600; }
 .item-thread-compose { display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--subtle-bg); }
 .item-thread-compose:focus-within { border-color: var(--accent); }
 .item-thread-input { flex: 1; min-width: 0; box-sizing: border-box; resize: none; padding: 5px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 18px; max-height: 104px; overflow-y: auto; }
 .item-thread-input:focus { outline: none; }
 .item-thread-send { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
+.item-thread-compose.closed { opacity: 0.6; }
+.item-thread-input:disabled { cursor: default; }
 .item-thread-send:disabled { background: var(--border); color: var(--muted); cursor: default; }
 `;
 
@@ -77,13 +83,34 @@ export function threadWorking({ running = false, queued = null, step = null, ste
   return null;
 }
 
-// The box to write in. `onSend(text)` is given what was written.
-export function threadCompose({ placeholder = 'Reply to your AI…', label = 'Write to your AI', onSend }) {
+// Its AI suggesting the thread be closed, and why (the user's choice, 2026-12-10: only the user closes
+// a thread; the AI suggests it, with a reason kept for the record), with Close Thread, which closes
+// it as the tick does (the suggestion is already the question). Shown while it stands: the thread
+// open, and nothing written by the user since (`messages`, with their times).
+export function closingSuggestion({ suggested, messages = [], closed = false, onClose }) {
+  if (!suggested?.reason || closed) return null;
+  if (messages.some((m) => m.role === 'user' && (m.waiting || (m.at && m.at > suggested.at)))) return null;
   shareStyle(CSS);
-  const form = el('div', 'item-thread-compose');
+  const row = el('div', 'item-thread-raised item-thread-suggest');
+  const words = el('span');
+  words.append(el('strong', '', 'Your AI suggests closing this thread: '), document.createTextNode(suggested.reason));
+  const go = el('button', 'secondary-button', 'Close Thread');
+  go.type = 'button';
+  go.addEventListener('click', () => onClose());
+  row.append(words, go);
+  return row;
+}
+
+// The box to write in. `onSend(text)` is given what was written. `closed`: the thread is closed (No
+// further action, its tick in the head), so nothing can be written until the tick opens it again.
+export const CLOSED_PLACEHOLDER = 'Closed. Click the tick above to open it again.';
+export function threadCompose({ placeholder = 'Reply to your AI…', label = 'Write to your AI', onSend, closed = false }) {
+  shareStyle(CSS);
+  const form = el('div', closed ? 'item-thread-compose closed' : 'item-thread-compose');
   const input = el('textarea', 'item-thread-input');
   input.rows = 1;
-  input.placeholder = placeholder;
+  input.placeholder = closed ? CLOSED_PLACEHOLDER : placeholder;
+  input.disabled = closed;
   input.setAttribute('aria-label', label);
   const send = el('button', 'item-thread-send');
   send.type = 'button';
@@ -93,11 +120,11 @@ export function threadCompose({ placeholder = 'Reply to your AI…', label = 'Wr
   const fit = () => {
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 5 * 18 + 14)}px`;
-    send.disabled = !input.value.trim();
+    send.disabled = closed || !input.value.trim();
   };
   const submit = () => {
     const text = input.value.trim();
-    if (!text) return;
+    if (!text || closed) return;
     input.value = '';
     fit();
     onSend(text);

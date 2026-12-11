@@ -8,6 +8,11 @@ import { addResizers } from './resizers.js';
 // whole page; Fit goes back to filling the card. Full screen, it can be dragged bigger or smaller by the handles at its edges, even
 // past A4's own size. That size is kept for every page on this computer, as a convenience.
 
+// Fit, as an icon (the user's choice, 2026-12-10: it was the word, which its tooltip now gives):
+// Lucide's fullscreen (ISC), a box in a frame: what's shown fitting its space (the user's choice of
+// the four, 2026-12-10: the frame alone, Lucide's scan, looked like expanding it).
+const FIT_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="8" x="7" y="8" rx="1"/></svg>';
+
 export const PAGE_WIDTH = 794;
 export const PAGE_HEIGHT = 1123;
 const SMALLEST_PAGE = 300;
@@ -70,8 +75,12 @@ function addZoom(body) {
     const style = getComputedStyle(body);
     return leastPageZoom(spaceIn(body), body.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
   };
-  const amount = document.createElement('span');
-  amount.className = 'canvas-amount';
+  // The zoom, as a button that goes back to 100%, the page at A4's own size (the user's choice,
+  // 2026-12-10), or as near as the card lets it.
+  const amount = document.createElement('button');
+  Object.assign(amount, { type: 'button', className: 'canvas-amount', title: 'Zoom to 100%' });
+  amount.setAttribute('aria-label', 'Zoom to 100%');
+  amount.addEventListener('click', () => zoomTo(Math.max(1, least())));
   const shown = () => { amount.textContent = `${Math.round(zoom() * 100)}%`; };
 
   // Zooms to `next`, keeping what's at (x, y) on screen where it is (the middle unless given).
@@ -93,9 +102,12 @@ function addZoom(body) {
     shown();
   };
 
-  const button = (label, name, run) => {
+  // `icon`: an svg shown in place of `label`.
+  const button = (label, name, run, icon = null) => {
     const element = document.createElement('button');
-    Object.assign(element, { type: 'button', textContent: label, title: name, onclick: run });
+    Object.assign(element, { type: 'button', title: name, onclick: run });
+    if (icon) element.innerHTML = icon;
+    else element.textContent = label;
     element.setAttribute('aria-label', name);
     return element;
   };
@@ -120,11 +132,11 @@ function addZoom(body) {
     button('−', 'Zoom out', zoomOut),
     amount,
     button('+', 'Zoom in', () => zoomTo(zoomPage(zoom(), STEP, least()))),
-    button('Fit', 'Fit it to the card', () => {
+    button('Fit', 'Fit', () => {
       cardZooms.delete(body.dataset.page);
       fitPage(body);
       shown();
-    }),
+    }, FIT_ICON),
   );
   // Pressing the controls never picks up or comments on the item.
   controls.addEventListener('pointerdown', (event) => event.stopPropagation());

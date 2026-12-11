@@ -5,7 +5,7 @@
 // drawn again from it (refreshThread), so it stays open on the same thing. Its words are the app's
 // (commentSettings: SmartPrep's box asks questions).
 
-import { about, againButton, commentSettings as words, earlierLine, isOpen, noFurtherActionButton, outcomeTag, repliesOf, waitingLine } from './comments.js';
+import { about, againButton, commentSettings as words, earlierLine, isOpen, noFurtherActionButton, repliesOf, waitingLine } from './comments.js';
 
 const GAP = 12;
 
@@ -93,7 +93,7 @@ function entry(comment, { flag, again }) {
   const done = !isOpen(comment);
   return h('div', { className: `card-comment${done ? ' done' : ''}`, 'data-comment': comment.id },
     h('span', { className: 'comment-top' }, h('p', { className: 'comment-text' }, comment.text), noFurtherActionButton(comment, flag)),
-    outcomeTag(comment) || waitingLine(comment),
+    waitingLine(comment),
     repliesOf(comment));
 }
 

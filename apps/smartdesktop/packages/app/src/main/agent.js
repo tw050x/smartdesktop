@@ -509,6 +509,16 @@ export function createAgent({ userData, onEvent, trial = null }) {
     await save(thread);
   }
 
+  // A thread the user deleted in its app (`deleted` true), or restored there: marked, never removed,
+  // as the app keeps the item it's about for the record.
+  async function markDeleted(id, deleted) {
+    const thread = await load(id);
+    if (!thread?.parent) return;
+    if (deleted) thread.deleted = { at: new Date().toISOString() };
+    else delete thread.deleted;
+    await save(thread);
+  }
+
   // Every chat kept: { id, title, createdAt }, newest first.
   async function list() {
     await migrate();
@@ -544,6 +554,8 @@ export function createAgent({ userData, onEvent, trial = null }) {
           continue;
         }
       }
+      // A thread the user deleted in its app is out of the history (kept on disk, for the record).
+      if (chat.deleted) continue;
       const entry = searchChat({ ...chat, id: chat.id ?? id }, query);
       if (entry) found.push(entry);
     }
@@ -717,5 +729,5 @@ export function createAgent({ userData, onEvent, trial = null }) {
     tell(chat);
   }
 
-  return { status, signIn, install, create, threadFor, threadOf, setAside, list, history, load, rename, send, newSession, note, stop, isRunning: (id) => running.has(id) };
+  return { status, signIn, install, create, threadFor, threadOf, setAside, markDeleted, list, history, load, rename, send, newSession, note, stop, isRunning: (id) => running.has(id) };
 }

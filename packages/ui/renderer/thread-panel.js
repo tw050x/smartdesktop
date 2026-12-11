@@ -25,6 +25,12 @@ const CSS = `
 .margin-opened-title { font-size: 15px; font-weight: 600; line-height: 1.35; user-select: text; }
 .margin-close { display: grid; place-items: center; width: 26px; height: 26px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 16px; cursor: pointer; }
 .margin-close:hover { background: var(--button-hover); color: var(--text); }
+.thread-head-buttons { flex: none; display: flex; align-items: center; gap: 2px; margin-right: -6px; }
+.margin-opened-top .comment-done { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 1; }
+.margin-opened-top .comment-done:hover { background: var(--button-hover); color: var(--text); }
+.margin-opened-top .comment-done[aria-pressed="true"] { color: var(--accent); }
+.margin-opened-top .thread-delete { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.margin-opened-top .thread-delete:hover { background: var(--button-hover); color: var(--del-text, #d64545); }
 .margin-opened-body { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
 .margin-opened-body::-webkit-scrollbar-thumb { border-radius: 0; }
 .margin-opened-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }

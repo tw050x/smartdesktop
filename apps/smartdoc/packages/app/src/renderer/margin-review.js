@@ -1,12 +1,14 @@
 import { anchorRects, blockBreaks, pageContent, pageNumbers, pageText } from './anchors.js';
 import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
-import { threadCompose as sharedCompose, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
+import { closingSuggestion, threadCompose as sharedCompose, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
 import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
+import { decideButtons, toolbarButton } from '@smartdesktop/ui/renderer/decide-buttons.js';
 import { statePill as sharedPill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
 import { changeParts } from './overlays.js';
 import { renderMarkdown } from './markdown.js';
 import { kindIcon } from './kind-icons.js';
-import { earlierComments, isDone, notCommentedAgain, onVersion } from '../main/comments.js';
+import { closedByUser, earlierComments, noFurtherAction, notCommentedAgain, onVersion, threadGone } from '../main/comments.js';
+import { deleteThreadButton, noFurtherActionButton } from '@smartdesktop/ui/renderer/comments.js';
 
 // The review, laid out in the margins either side of the pages. Each item (a finding, a note or a
 // highlight) is a tab beside the line its text starts on: findings about a whole section
@@ -79,6 +81,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   let state = { document: null, review: null, earlier: [], tool: 'improve', view: 'document', filter: null, preview: null, comparing: false, commentable: false, aiWaiting: [], aiAtWork: [] };
   let focused = null; // the id of the item open beside the pages: it stands out on the page
   let showArchived = false; // archived findings and comments shown again, faded (cardMenu)
+  let showDeleted = false; // comments whose threads the user deleted, shown again, faded, to restore (cardMenu)
   let iconOnly = false; // the gutters are too narrow for more than the kinds' icons
   let suggestion = null; // what to ask the AI next, for the chat (see renderBar)
   let hover = null; // the hovered deck's key
@@ -126,16 +129,20 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       title: note.note || quoteOf(note.anchors), decidable: false, decided: false, status: 'No decision needed',
     }));
     // A comment belongs to the version it was written on, the draft or one draft preview, and only
-    // means anything over its pages. One marked "No further action required" stays, folded to its
-    // outcome, the AI's own words.
-    const comments = (review.requests ?? []).filter((request) => request.kind === 'comment' && (showArchived || !request.archived) && (state.preview ? !request.onPreview || onVersion(request, review, { preview: true }) : !request.onPreview)).map((request) => {
-      const done = isDone(request);
+    // means anything over its pages. One marked "No further action required" stays, folded. The AI's
+    // outcome word isn't shown for the thread (the user's choice, 2026-12-10: "Answered" read as
+    // finished, when only the first question may have been).
+    const comments = (review.requests ?? []).filter((request) => request.kind === 'comment' && (showArchived || !request.archived) && (showDeleted || !threadGone(request)) && (state.preview ? !request.onPreview || onVersion(request, review, { preview: true }) : !request.onPreview)).map((request) => {
+      // Done once the user closed it (only the user does: the user's choice, 2026-12-10), or deleted.
+      const done = closedByUser(request) || Boolean(request.deletion);
       const responded = request.replies?.length || review.items.some((i) => i.inResponseTo === request.id);
+      // Deleted (or restored), while its AI undoes (or redoes) what it changed; or deleted, shown again.
+      const going = request.restoring ? 'Restoring' : request.deletion?.state === 'pending' ? 'Deleting' : null;
       return {
-        id: request.id, type: 'comment', request, side: 'r', anchors: request.anchors, archived: Boolean(request.archived),
+        id: request.id, type: 'comment', request, side: 'r', anchors: request.anchors, archived: Boolean(request.archived) || threadGone(request), going,
         ...COMMENT, title: request.note, decidable: false, decided: done, done, open: !done && !responded,
-        status: done ? request.outcome ?? 'No further action required'
-          : request.outcome ?? (responded ? 'Your AI responded' : state.preview ? 'For your AI to change' : committed ? 'For the next draft' : 'For your AI'),
+        status: going ? `${going}…` : threadGone(request) ? 'Deleted' : done ? 'No further action required'
+          : (responded ? 'Your AI responded' : state.preview ? 'For your AI to change' : committed ? 'For the next draft' : 'For your AI'),
       };
     });
     // Highlights, key information to read (the user's choice, 2026-12-08: in the one review, made by
@@ -447,6 +454,11 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     // own (the user's choice, 2026-12-02: one place to deal with one passage).
     if (cur.type === 'comment') {
       for (const nested of shown.filter((i) => i.parent === cur.id)) offers(nested.item, wrap(offerNodes(nested, nested.item)));
+      // Its AI suggesting it be closed, with why, just after what it said then (only the user
+      // closes it, with the tick or here; the user's choice, 2026-12-10).
+      const suggested = cur.request?.closingSuggested;
+      const row = suggested && closingSuggestion({ suggested, messages, closed: closedByUser(cur.request), onClose: () => api.setNoFurtherAction(cur.id, true).catch(() => {}) });
+      if (row) entries.push({ at: madeAt(suggested.at) + 0.5, node: row });
     }
     entries.sort((x, y) => x.at - y.at);
     return { nodes: entries.map((e) => e.node), running: thread.running, queued: thread.queued ?? null, step: thread.step, stepsDone: thread.stepsDone ?? 0, said: messages.length };
@@ -492,8 +504,9 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // The box to write to an item's AI in: grows with what's written (to five lines), Return sends,
   // Shift-Return makes a new line, and its send button. Never shut while the AI works: what's sent
   // then waits and goes in order (SmartDesktop's threadSend).
-  function threadCompose(cur, said, onSend = null) {
+  function threadCompose(cur, said, onSend = null, closed = false) {
     return sharedCompose({
+      closed,
       placeholder: said ? 'Reply to your AI…' : cur.whole ? 'Ask about the whole document, such as “Review it”…' : 'Ask your AI about this…',
       label: `Ask your AI about “${cur.title}”`,
       onSend: (text) => {
@@ -836,7 +849,9 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     // An item's conversation is minimised to its card, not closed: the conversation's kept.
     const chat = chatMode(item);
     const kindLabel = item.type === 'ask' ? 'New thread' : labelOf(item);
-    const status = chat && item.type === 'earlier' ? item.status : chat || item.type === 'ask' ? '' : item.status;
+    // A chat's head has no words, only its buttons (the user's choice, 2026-12-10): the AI's outcome
+    // read as finished, and the rest is said in the thread.
+    const status = chat || item.type === 'ask' ? '' : item.status;
     const card = item.type === 'ask' ? el('div') : fullCard(item);
     card.querySelector('.margin-card-head')?.remove(); // its kind is in the panel's own head
     const body = el('div');
@@ -856,7 +871,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       const working = threadWorking(timeline);
       if (working) body.append(working);
       if (item.type === 'earlier') earlierFoot(body, foot, item, timeline.said);
-      else foot.append(threadCompose(item, timeline.said));
+      else foot.append(threadCompose(item, timeline.said, null, closedThread(item)));
       markRead(item);
     } else {
       body.append(card);
@@ -895,7 +910,12 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       // conversation): its name alone (see labelOf).
       title: chat || item.type === 'ask' ? '' : item.title,
       label: item.title,
-      extra: deckStepper(item),
+      // A comment's thread: its tick, closing it (No further action; its box shut until it's opened
+      // again), and its delete button (the user's choices, 2026-12-10), unless it's going.
+      extra: headExtras(deckStepper(item), ...(item.type === 'comment' && chat && !item.request?.deletion ? [
+        noFurtherActionButton({ noFurtherAction: closedByUser(item.request) ? noFurtherAction(item.request) : null }, (_, flag) => api.setNoFurtherAction(item.id, flag, labelOf(item)).catch(() => {}), { tip: false }),
+        api.deleteThread && deleteThreadButton(() => api.deleteThread(item.id).catch(() => {})),
+      ] : [])),
       chat: chat || item.type === 'ask',
       minimise: chat,
       onClose: () => openCard(null),
@@ -918,6 +938,16 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
 
   // The other cards of the open card's deck, a step at a time (the user's choice, 2026-12-08): ‹ 2 of 3 ›,
   // the panel staying where it is.
+  // What a card's head carries beside its close button, in one node.
+  const headExtras = (...nodes) => {
+    const kept = nodes.filter(Boolean);
+    if (kept.length < 2) return kept[0] ?? null;
+    const wrap = el('span', 'thread-head-buttons');
+    wrap.append(...kept);
+    return wrap;
+  };
+  // A comment's thread closed by its tick (No further action), or deleted: nothing to write.
+  const closedThread = (item) => item.type === 'comment' && Boolean(item.request) && (closedByUser(item.request) || Boolean(item.request.deletion));
   function deckStepper(item) {
     const deck = decks.find((d) => d.order.some((i) => i.id === item.id));
     const n = deck?.order.length ?? 0;
@@ -1252,16 +1282,35 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // The right-click menu of a card in the margin or the item open beside the pages (the user's
   // choice, 2026-12-02): Archive clears it from beside the pages, kept with its conversation and
   // decision; Show Archived brings what's archived back into view, faded, to be unarchived.
+  // A comment's thread can be deleted (the user's choice, 2026-12-10: its AI undoes what it changed;
+  // main.js asks first), and one deleted restored; Show Deleted Threads brings those back into view,
+  // faded, to restore.
+  const deletedCount = () => (state.review?.requests ?? []).filter((q) => q.kind === 'comment' && threadGone(q)).length;
   async function cardMenu(cur, event) {
-    const canArchive = (cur?.type === 'finding' || cur?.type === 'comment') && api.archiveItem;
+    const gone = cur?.type === 'comment' && threadGone(cur.request);
+    const canArchive = (cur?.type === 'finding' || cur?.type === 'comment') && api.archiveItem && !gone;
+    const canDelete = cur?.type === 'comment' && api.deleteThread && !cur.request.deletion;
+    const canRestore = gone && api.restoreThread;
     const count = archivedCount();
-    const items = [
+    const deletedHere = deletedCount();
+    const own = [
       ...(canArchive ? [cur.archived ? { id: 'unarchive', label: 'Unarchive' } : { id: 'archive', label: 'Archive' }] : []),
-      ...(count || showArchived ? [...(canArchive ? [{ separator: true }] : []), { id: 'toggle', label: showArchived ? 'Hide Archived' : `Show Archived (${count})` }] : []),
+      ...(canDelete ? [{ id: 'delete', label: 'Delete Thread…' }] : []),
+      ...(canRestore ? [{ id: 'restore', label: 'Restore Thread…' }] : []),
     ];
+    const toggles = [
+      ...(count || showArchived ? [{ id: 'toggle', label: showArchived ? 'Hide Archived' : `Show Archived (${count})` }] : []),
+      ...(deletedHere || showDeleted ? [{ id: 'toggle-deleted', label: showDeleted ? 'Hide Deleted Threads' : `Show Deleted Threads (${deletedHere})` }] : []),
+    ];
+    const items = [...own, ...(own.length && toggles.length ? [{ separator: true }] : []), ...toggles];
     if (!items.length) return;
     const chosen = await openContextMenu({ x: event.clientX, y: event.clientY, items });
-    if (chosen === 'archive' || chosen === 'unarchive') {
+    if (chosen === 'delete' || chosen === 'restore') {
+      await (chosen === 'delete' ? api.deleteThread : api.restoreThread)(cur.id).catch(() => {});
+    } else if (chosen === 'toggle-deleted') {
+      showDeleted = !showDeleted;
+      render();
+    } else if (chosen === 'archive' || chosen === 'unarchive') {
       if (chosen === 'archive' && focused === cur.id) openCard(null);
       await api.archiveItem(cur.id, chosen === 'archive').catch(() => {});
       onNote({ text: `${chosen === 'archive' ? 'Archived' : 'Unarchived'} “${cur.title}”` });
@@ -1274,7 +1323,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // archived no card is left to right-click.
   pagesEl?.addEventListener('contextmenu', (event) => {
     if (event.target.closest?.('.page-content, .margin-tab, input, textarea')) return;
-    if (!archivedCount() && !showArchived) return;
+    if (!archivedCount() && !showArchived && !deletedCount() && !showDeleted) return;
     event.preventDefault();
     cardMenu(null, event);
   });
@@ -1289,7 +1338,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // a pill, not a dot). The pill is the family's (thread-tab.js), as SmartSpec's cards' are.
   function statePill(cur) {
     const thread = chatMode(cur) ? threads.get(threadKey(cur)) : null;
-    return sharedPill({ running: thread?.running, queued: thread?.queued, unread: Boolean(thread && unread(cur)), done: cur.decided });
+    return sharedPill({ going: cur.going, running: thread?.running, queued: thread?.queued, unread: Boolean(thread && unread(cur)), done: cur.decided });
   }
   // `pills`: the card shows statePill, so the dot says only what that doesn't (replied, to decide).
   function threadDot(cur, { pills = false } = {}) {
@@ -1792,7 +1841,8 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     for (const button of buttons) {
       const key = button.dataset.group ?? 'other';
       if (!groups.has(key)) groups.set(key, el('div', 'toolbar-group'));
-      button.className = `tool-button toolbar-action${button.classList.contains('primary-button') ? ' toolbar-primary' : ''}`;
+      // (The family's toolbar buttons come styled already: decide-buttons.js.)
+      if (!button.classList.contains('tool-button')) button.className = `tool-button toolbar-action${button.classList.contains('primary-button') ? ' toolbar-primary' : ''}`;
       groups.get(key).append(button);
     }
     return ['beside', 'ai', 'view', 'other', 'decide'].filter((key) => groups.has(key)).map((key) => groups.get(key));
@@ -2052,19 +2102,12 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     else if (state.review?.direct) say(`Your AI wrote this from what you asked, without a review. Accept it to make it Draft ${number}, or discard it.`);
     else say(`This is your AI’s draft preview of Draft ${number}.`);
     if (comments) appendPrompt(end, `I’ve commented on the draft preview of ${documentName()}. Update it to do what my comments ask.`, 'Update the preview from my comments');
-    for (const [label, className, action, group] of [
-      [state.comparing ? 'Hide the comparison' : `Compare with ${comparesWith}`, 'secondary-button', onCompare, 'view'],
-      // No Back to the review (the user's choice, 2026-12-08): the drafts menu goes back to any draft.
-      ['Discard', 'secondary-button', api.discardPreview, 'decide'],
-      // Nothing to accept while it's the draft unchanged.
-      ...(unchanged ? [] : [[`Accept as Draft ${number}`, comments ? 'secondary-button' : 'primary-button', api.acceptPreview, 'decide']]),
-    ]) {
-      const button = el('button', className, label);
-      button.type = 'button';
-      button.dataset.group = group;
-      button.addEventListener('click', () => action());
-      end.append(button);
-    }
+    // No Back to the review (the user's choice, 2026-12-08): the drafts menu goes back to any draft.
+    end.append(toolbarButton({ label: state.comparing ? 'Hide the comparison' : `Compare with ${comparesWith}`, group: 'view', onClick: onCompare }));
+    // The family's Discard and Accept as Draft N (decide-buttons.js, the user's choice, 2026-12-11:
+    // the same in every app, Accept always in the accent); nothing to accept while it's the draft
+    // unchanged.
+    end.append(...decideButtons({ draft: number, onDiscard: () => api.discardPreview(), onAccept: unchanged ? null : () => api.acceptPreview() }));
   }
 
   const aiIsWaiting = (what) => state.aiWaiting.some((w) => w.what === what && w.reviewId === state.review?.id);

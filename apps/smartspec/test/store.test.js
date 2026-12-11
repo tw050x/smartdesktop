@@ -533,7 +533,7 @@ describe('comments', () => {
     assert.ok(earlier.every((one) => one.earlier.draftId === draft));
   });
 
-  test('the AI says how it dealt with a comment in its own words, and whether anything more is needed', async () => {
+  test('the AI says how it dealt with a comment in its own words, and suggests closing it with why; only the user closes it', async () => {
     const store = newStore();
     const { schema, draft } = await accepted(store, { items: [rules] });
     const read = await store.addComment(schema, { target: { item: 'rules' }, text: 'FYI, prices change in April.' });
@@ -541,28 +541,27 @@ describe('comments', () => {
     assert.equal((await store.getSchema(schema)).comments, 2);
 
     // An outcome alone is a reply: some comments only need reading.
-    const noted = await store.replyToComment(schema, read.id, { outcome: 'Noted', noFurtherAction: true, author: 'Claude' });
-    assert.deepEqual([noted.outcome, noted.noFurtherAction], ['Noted', true]);
+    const noted = await store.replyToComment(schema, read.id, { outcome: 'Noted', suggestClosing: 'Only needed reading.', author: 'Claude' });
+    assert.deepEqual([noted.outcome, noted.closingSuggested], ['Noted', 'Only needed reading.']);
     await store.replyToComment(schema, fix.id, { text: 'Now says GBP.', outcome: 'Actioned' });
     const [first, second] = await store.listComments(schema);
     assert.equal(first.outcome, 'Noted');
-    assert.equal(first.noFurtherAction.by, 'ai');
-    assert.deepEqual(first.replies[0], { ...first.replies[0], author: 'Claude', outcome: 'Noted' });
+    assert.equal(first.noFurtherAction, undefined, 'the AI never closes it');
+    assert.equal(first.closingSuggested.reason, 'Only needed reading.');
+    assert.deepEqual(first.replies[0], { ...first.replies[0], author: 'Claude', outcome: 'Noted', suggestedClosing: 'Only needed reading.' });
     assert.equal(first.replies[0].text, undefined);
     assert.equal(second.outcome, 'Actioned');
-    assert.equal(second.noFurtherAction, undefined, 'left open: the AI didn\'t say it was done');
-    assert.equal((await store.getSchema(schema)).comments, 1, 'only open comments count');
-
-    // The user can set the flag too, or clear it to open a comment again.
+    assert.equal(second.closingSuggested, undefined);
+    assert.equal((await store.getSchema(schema)).comments, 2, 'open until the user closes them');
+    // The user closes it, the AI's reason kept with it; or opens it again.
+    await store.setNoFurtherAction(schema, read.id, true);
+    assert.deepEqual((await store.listComments(schema))[0].noFurtherAction.suggested, 'Only needed reading.');
     await store.setNoFurtherAction(schema, fix.id, true);
     assert.equal((await store.listComments(schema))[1].noFurtherAction.by, 'user');
     assert.equal((await store.getSchema(schema, { draftId: draft })).comments, 0);
     await store.setNoFurtherAction(schema, read.id, false);
     assert.equal((await store.listComments(schema))[0].noFurtherAction, null);
     assert.equal((await store.getSchema(schema)).comments, 1);
-    // The AI can take its own flag back.
-    await store.replyToComment(schema, fix.id, { outcome: 'Reopened', noFurtherAction: false });
-    assert.equal((await store.listComments(schema))[1].noFurtherAction, null);
   });
 
   test('a reply needs words or an outcome, and an outcome is a word or two', async () => {
@@ -579,11 +578,12 @@ describe('comments', () => {
     const { schema } = await accepted(store, { items: [rules] });
     await store.propose({ schemaId: schema, summary: 'Changed.', note: 'Tighter' });
     const comment = await store.addComment(schema, { proposal: true, target: { item: 'rules' }, text: 'Looks right.' });
-    await store.replyToComment(schema, comment.id, { outcome: 'Noted', noFurtherAction: true });
+    await store.replyToComment(schema, comment.id, { outcome: 'Noted', suggestClosing: 'Nothing to change.' });
+    await store.setNoFurtherAction(schema, comment.id, true);
     assert.equal((await store.getProposal(schema)).comments, 0);
     const { draft } = await store.accept(schema);
     const [kept] = await store.listComments(schema, { draftId: draft });
-    assert.deepEqual([kept.outcome, kept.noFurtherAction.by], ['Noted', 'ai']);
+    assert.deepEqual([kept.outcome, kept.noFurtherAction.by, kept.noFurtherAction.suggested], ['Noted', 'user', 'Nothing to change.']);
   });
 
   test('a comment whose part has gone says so', async () => {

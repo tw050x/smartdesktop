@@ -114,6 +114,15 @@ function describe(entry, { onDraft }) {
           entry.undeclared && lines([`This sets ${list(entry.undeclared.map((name) => `“${name}”`))}, which it no longer declares.`], 'warn'),
         ],
       };
+    // A thread the user deleted or restored, and the AI's undoing or redoing of what it changed.
+    case 'thread-deleting':
+      return { title: 'You deleted a thread', body: [lines([`“${entry.text}”`], 'muted')] };
+    case 'thread-deleted':
+      return { title: `${who} undid the deleted thread’s changes`, body: [lines([`“${entry.text}”`], 'muted'), entry.summary && lines([entry.summary])] };
+    case 'thread-restoring':
+      return { title: 'You restored a thread', body: [lines([`“${entry.text}”`], 'muted')] };
+    case 'thread-restored':
+      return { title: `${who} redid the restored thread’s changes`, body: [lines([`“${entry.text}”`], 'muted'), entry.summary && lines([entry.summary])] };
     default:
       return { title: entry.type };
   }
@@ -157,6 +166,53 @@ function build() {
     }
   }, true);
   document.body.append(mask, panel);
+}
+
+// The threads deleted on schematic `schemaId` (named `name`), in the same panel, newest first: what
+// each said, when, what its AI undid (or that it's still at it), and Restore, which asks first and
+// has the AI make its changes again (the user's choice, 2026-12-10).
+export async function openDeletedThreads({ schemaId, name, api }) {
+  if (!panel) build();
+  lastFocus = document.activeElement;
+  const body = panel.querySelector('.log-body');
+  panel.querySelector('.log-title').textContent = `Deleted threads of ${name}`;
+  panel.inert = false;
+  document.body.classList.add('log-open');
+  panel.querySelector('button').focus();
+  const draw = async () => {
+    let threads;
+    try {
+      threads = await api.deletedThreads(schemaId);
+    } catch (error) {
+      body.replaceChildren(h('p', { className: 'log-empty' }, `Couldn’t read them: ${error.message}`));
+      return;
+    }
+    if (!threads.length) {
+      body.replaceChildren(h('p', { className: 'log-empty' }, 'No deleted threads. A thread you delete is kept here, and can be restored.'));
+      return;
+    }
+    body.replaceChildren(
+      h('p', { className: 'log-intro' }, 'Threads you deleted, newest first. Each is kept for the record; restoring one has your AI make its changes again.'),
+      ...threads.map((thread) => {
+        const state = thread.restoring ? 'Your AI is making its changes again.'
+          : thread.deletion.state === 'pending' ? 'Your AI is undoing its changes.'
+            : thread.deletion.undone ?? null;
+        const restore = !thread.restoring && thread.deletion.state === 'done' && h('button', { className: 'link-button log-show', type: 'button', onclick: async () => {
+          const done = await api.restoreThread(schemaId, thread.thread).catch(() => 'cancel');
+          if (done !== 'cancel') draw();
+        } }, 'Restore');
+        return h('article', { className: 'log-entry thread-deleted' },
+          h('div', { className: 'log-head' },
+            h('span', { className: 'log-dot', 'aria-hidden': 'true' }),
+            h('strong', {}, `“${thread.text.replace(/\s+/g, ' ').slice(0, 140)}”`),
+            h('time', { datetime: thread.deletion.requestedAt, title: new Date(thread.deletion.requestedAt).toLocaleString() }, `${dayOf(thread.deletion.requestedAt)}, ${timeOf(thread.deletion.requestedAt)}`)),
+          state && lines([state], thread.deletion.state === 'pending' || thread.restoring ? 'muted' : ''),
+          restore);
+      }),
+    );
+  };
+  body.replaceChildren(h('p', { className: 'log-empty' }, 'Loading…'));
+  await draw();
 }
 
 // Opens the log of schematic `schemaId` (named `name`); `onDraft(draftId)` shows a draft.

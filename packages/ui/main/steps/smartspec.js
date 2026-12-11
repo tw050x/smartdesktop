@@ -19,6 +19,8 @@ export function describeStep(name, input = {}) {
     case 'list_test_runs': return 'Looking through the test runs';
     case 'generate_secrets': return `Making random values for ${input.names?.length ? input.names.map((name) => `“${name}”`).join(', ') : 'its secrets'}`;
     case 'reply_to_comment': return 'Answering your comment';
+    case 'get_thread_changes': return 'Reading what the thread changed';
+    case 'finish_thread': return 'Finishing with the thread';
     case 'propose_schematic': return input.name ? `Writing the draft preview of ${quoted(input.name)}` : 'Writing the draft preview';
     case 'list_domains': return 'Looking at the domains';
     case 'create_domain': return input.name ? `Making the domain ${quoted(input.name)}` : 'Making a domain';

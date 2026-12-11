@@ -7,7 +7,14 @@ import { describeStep as smartplan } from '@smartdesktop/ui/main/steps/smartplan
 
 // Each step the chat shows, in words, by the app whose tool the AI called: Claude Code names a tool
 // `mcp__<app>__<tool>`, Codex gives the tool and its server apart.
-const BY_APP = { smartdoc, smartspec, smartad, smartprep, smartplan };
+// SmartDesktop's own (desktop-mcp.js).
+const smartdesktop = (tool, input) => ({
+  list_apps: 'Looking at the apps',
+  open_app: input.app ? `Opening ${input.app.replace(/^smart(.)/, (_, c) => `Smart${c.toUpperCase()}`)}` : 'Opening an app',
+  ask_thread: input.label ? `Asking the thread “${input.label}”` : 'Asking a thread',
+  wait_for_threads: 'Waiting for the threads to answer',
+}[tool] ?? tool.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+const BY_APP = { smartdoc, smartspec, smartad, smartprep, smartplan, smartdesktop };
 
 // The AI's own web tools (Claude Code's names; Codex's search is passed in as WebSearch).
 const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return null; } };

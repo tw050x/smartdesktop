@@ -256,6 +256,13 @@ async function onMessage(client, message) {
       await threadSend(client, chatId, { ...message.about, tab: id }, message.text, message.prompt ?? null);
       break;
     }
+    // The user deleting an item's thread in the tab, or restoring one they deleted (`restore`): the
+    // chat owning the tab undoes, or redoes, what it changed (see threadDelete).
+    case 'thread-delete': {
+      const chatId = await chatForTab(client, id);
+      await threadDelete(client, chatId, message);
+      break;
+    }
     // The conversations so far of the items named (their keys), for them to show.
     case 'thread-get': {
       const threads = {};
@@ -288,6 +295,8 @@ const agent = createAgent({
     // for its item to show.
     // A thread's answer done: the next in its chat's line goes (see threadSend).
     if (event.type === 'running' && !event.running && threadAbout.has(event.chatId)) setTimeout(() => threadDone(event.chatId).catch(() => {}));
+    // A chat's own answer done: a deletion it was given meanwhile goes now (see threadDelete).
+    if (event.type === 'running' && !event.running && forChat.has(event.chatId)) setTimeout(() => nextForChat(event.chatId));
     const thread = ['running', 'messages', 'title'].includes(event.type) && threadAbout.get(event.chatId);
     if (thread && appOf(thread.clientId)) {
       agent.load(event.chatId).then((chat) => chat && hub.send(thread.clientId, { type: 'thread', key: thread.about.key, ...threadView(chat) })).catch(() => {});
@@ -395,7 +404,7 @@ const threadView = (thread) => ({
   messages: [
     ...thread.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text).map((m) => ({ role: m.role, text: m.text, at: m.at })),
     // What the user wrote that's waiting its turn (see threadSend).
-    ...lineOf(thread).filter((m) => m.threadId === thread.id).map((m) => ({ role: 'user', text: m.text, waiting: true })),
+    ...lineOf(thread).filter((m) => m.threadId === thread.id && !m.shownAs).map((m) => ({ role: 'user', text: m.text, waiting: true })),
   ],
   running: agent.isRunning(thread.id),
   // Its place in its chat's line while it waits: 1 goes next (the user's choice, 2026-12-08).
@@ -432,27 +441,32 @@ async function tellLine(parentId) {
   }
 }
 // `prompt`: what the AI is sent, when it needs more than what the user wrote (which is what's shown).
-async function threadSend(client, parentId, about, text, prompt = null) {
+// The AI last talked to in a chat, for what's sent for it.
+const lastByIn = (chat) => chat?.messages.findLast((m) => m.role === 'user' || m.role === 'assistant')?.by ?? 'claude';
+// `shownAs`: sent by the chat's AI (see ask_thread), not the user: a line in the thread, not their
+// message, and no line of context in the chat.
+async function threadSend(client, parentId, about, text, prompt = null, { shownAs = null } = {}) {
   const thread = await agent.threadFor(parentId, { ...about, app: client.app, appName: client.name });
   threadAbout.set(thread.id, { clientId: client.id, about: thread.about, parentId });
-  const parent = await agent.load(parentId);
-  const lastBy = parent?.messages.findLast((m) => m.role === 'user' || m.role === 'assistant')?.by ?? 'claude';
-  await agent.note(parentId, { text: `Asked in “${about.label}”`, detail: `In ${client.name}: in ${about.kind ?? 'an item'} “${about.label}”, the user asked its sub thread: ${text}` });
+  const lastBy = lastByIn(await agent.load(parentId));
+  if (!shownAs) await agent.note(parentId, { text: `Asked in “${about.label}”`, detail: `In ${client.name}: in ${about.kind ?? 'an item'} “${about.label}”, the user asked its sub thread: ${text}` });
   const busy = working.get(parentId);
+  const asked = { threadId: thread.id, text, prompt, by: lastBy, since: [], ...(shownAs && { shownAs }) };
   if ((busy && agent.isRunning(busy)) || agent.isRunning(thread.id) || lines.get(parentId)?.length) {
-    lines.set(parentId, [...(lines.get(parentId) ?? []), { threadId: thread.id, text, prompt, by: lastBy, since: [] }]);
+    lines.set(parentId, [...(lines.get(parentId) ?? []), asked]);
     await tellLine(parentId);
-    return true;
+    return thread;
   }
-  return startThread(parentId, thread.id, { text, prompt, by: lastBy, since: [] });
+  await startThread(parentId, thread.id, asked);
+  return thread;
 }
-function startThread(parentId, threadId, { text, prompt, by, since }) {
+function startThread(parentId, threadId, { text, prompt, by, since, shownAs = null }) {
   working.set(parentId, threadId);
   // What the threads before it did since it was asked: it reads the latest before acting.
   const before = since.length
     ? `[Since I asked this, other threads on this have finished, and may have changed what you're working on: ${since.map((s) => `“${s.label}”${s.said ? ` (${s.said})` : ''}`).join('; ')}. Read the latest (the review, the document) before you act.]\n\n`
     : '';
-  return chatSend(threadId, by, text, { prompt: before ? before + (prompt ?? text) : prompt }).catch((error) => {
+  return chatSend(threadId, by, text, { prompt: before ? before + (prompt ?? text) : prompt, shownAs }).catch((error) => {
     // Never started: the line moves on.
     if (working.get(parentId) === threadId) working.delete(parentId);
     setTimeout(() => threadDone(threadId).catch(() => {}));
@@ -461,6 +475,7 @@ function startThread(parentId, threadId, { text, prompt, by, since }) {
 }
 // A thread's answer done: those waiting hear what it did, and the next in line goes.
 async function threadDone(threadId) {
+  asking.delete(threadId);
   const parentId = parentOf(threadId);
   if (!parentId) return;
   if (working.get(parentId) === threadId) working.delete(parentId);
@@ -476,6 +491,53 @@ async function threadDone(threadId) {
   if (next) startThread(parentId, next.threadId, next).catch(() => {});
   await tellLine(parentId);
 }
+
+// --- Deleting a thread ---------------------------------------------------------------------------
+// The user deletes a thread in an app when they've changed their mind about it and what it changed
+// (the user's choice, 2026-12-10): the app keeps it, marked, and the chat owning the tab, the one
+// overseeing its threads, is given the job of undoing what it changed, by asking the thread itself
+// (it knows what it did) and the threads whose waiting changes rely on it (ask_thread,
+// wait_for_threads). The AI does the undoing; the app gives it what it needs to know (`prompt`: what
+// the thread changed, what came after it, and how to say it's done). Restoring is the same, the
+// other way. The thread's own work stops, and what it had waiting leaves the line.
+const asking = new Set(); // threads asked by their chat's AI that haven't answered yet
+const forChat = new Map(); // chat id → [what it's to send once its answer is done]
+async function threadDelete(client, chatId, { key, label = 'a thread', prompt = '', restore = false }) {
+  const thread = key ? await agent.threadOf(client.app, key) : null;
+  if (thread) {
+    if (!restore) {
+      for (const [parentId, line] of lines) {
+        const kept = line.filter((m) => m.threadId !== thread.id);
+        if (kept.length) lines.set(parentId, kept);
+        else lines.delete(parentId);
+      }
+      agent.stop(thread.id);
+    }
+    await agent.markDeleted(thread.id, !restore);
+  }
+  const ask = restore
+    ? `[The user restored the thread “${label}” in ${client.name}, which they had deleted: redo what it changed, as far as it still makes sense now.`
+    : `[The user deleted the thread “${label}” in ${client.name}: they've changed their mind about it and what it changed, so undo its changes.`;
+  const how = `You oversee this tab's threads: delegate to them rather than doing their work. Ask the thread itself (ask_thread, with the app and key below) to ${restore ? 'make its changes again' : 'undo its own changes, as it knows what it did'}. Then ask each thread whose changes ${restore ? 'may need to fit round them' : 'still waiting for the user rely on them'} to look at those again: to revise one so it no longer relies on what's ${restore ? 'changed' : 'gone'} (as a new offer, the old one marked replaced), withdraw one that no longer makes sense (saying why in its thread), or leave alone one that doesn't depend on it. Threads take turns; wait_for_threads waits for their answers. A thread that can't be asked (its app gives no key for it) you deal with yourself. Changes already accepted into a draft can't be changed there: ${restore ? 'redo' : 'undo'} them in the draft preview. When it's all done, say so with the app's tool named below, with a line or two on what was ${restore ? 'redone' : 'undone'}: until then the user can't accept. Don't ask the user anything; keep your reply here to a line.]`;
+  sendForChat(chatId, { shownAs: `${restore ? 'Restoring' : 'Deleting'} the thread “${label}”`, prompt: `${ask} ${how}\n\n${prompt}` });
+}
+// What SmartDesktop sends a chat's AI itself: now, or once its answer is done.
+function sendForChat(chatId, job) {
+  if (agent.isRunning(chatId)) {
+    forChat.set(chatId, [...(forChat.get(chatId) ?? []), job]);
+    return;
+  }
+  agent.load(chatId).then((chat) => chatSend(chatId, lastByIn(chat), '', job)).catch(() => {});
+}
+function nextForChat(chatId) {
+  const waiting = forChat.get(chatId) ?? [];
+  const job = waiting.shift();
+  if (waiting.length) forChat.set(chatId, waiting);
+  else forChat.delete(chatId);
+  if (job) sendForChat(chatId, job);
+}
+// Whether a thread is still to answer: asked and not done, at work, or waiting its turn.
+const stillAnswering = (id) => asking.has(id) || agent.isRunning(id) || [...lines.values()].some((line) => line.some((m) => m.threadId === id));
 
 // --- SmartDesktop's own tools, for the chat's AI (desktop-mcp.js) ---------------------------------
 const FOR = {
@@ -517,6 +579,61 @@ const DESKTOP_TOOLS = [
       await appWindows?.showApp(id).catch(() => false);
       if (caller.chat) opened.set(caller.chat, new Set([...(opened.get(caller.chat) ?? []), one.name]));
       return `${one.name} is open. Its tools are yours once this reply ends: end it briefly, and SmartDesktop carries on the conversation by itself.`;
+    },
+  },
+  {
+    name: 'ask_thread',
+    description: 'Asks one of the sub threads of this chat\'s tabs (an item\'s own conversation in an app: a comment\'s, a finding\'s) to do something, such as undo or revisit its changes when the user deletes a thread. Give the app and the thread\'s key as the app gave them. It takes its turn among the threads, in its own session, which knows what it did; wait_for_threads waits for its answer. Only a chat can ask its threads, not a thread.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        app: { type: 'string', enum: Object.keys(FOR) },
+        key: { type: 'string', description: 'The thread\'s key, as the app gave it' },
+        message: { type: 'string', description: 'What to ask it, with what it needs to know' },
+        label: { type: 'string', description: 'What it\'s about, in a few words (for a thread not started yet)' },
+      },
+      required: ['app', 'key', 'message'],
+    },
+    run: async ({ app: id, key, message, label }, caller) => {
+      const chat = caller.chat && (await agent.load(caller.chat));
+      if (!chat || chat.parent) throw new Error('Only a chat can ask its threads.');
+      const entry = appNamed(id);
+      if (!entry) throw new Error(`${LABEL[id] ?? id} isn't open.`);
+      const said = String(message ?? '').trim();
+      if (!said) throw new Error('Say what to ask it.');
+      const known = await agent.threadOf(id, key);
+      const about = known?.about ?? { key, kind: 'comment', label: String(label ?? '').slice(0, 80) || 'A thread' };
+      const short = said.replace(/\s+/g, ' ');
+      const thread = await threadSend(entry.client, chat.id, { ...about, key, tab: tabOf(chat.id, entry) }, said, `[The chat overseeing this tab's threads asks this (it isn't the user writing); answer it here in a line or two:] ${said}`, { shownAs: `Asked by the chat: ${short.length > 120 ? `${short.slice(0, 119)}…` : short}` });
+      asking.add(thread.id);
+      return `Asked. It answers in its turn: wait_for_threads waits for it.`;
+    },
+  },
+  {
+    name: 'wait_for_threads',
+    description: 'Waits until the threads you asked with ask_thread (by app and key) have answered, for up to `wait` seconds, then gives each one\'s state (answered, working, or waiting its turn) and its last answer. Call it again for those still working.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        threads: { type: 'array', items: { type: 'object', properties: { app: { type: 'string' }, key: { type: 'string' } }, required: ['app', 'key'] } },
+        wait: { type: 'number', description: 'Seconds to wait, at most 50 (default 40)' },
+      },
+      required: ['threads'],
+    },
+    run: async ({ threads = [], wait = 40 }) => {
+      const found = [];
+      for (const one of threads.slice(0, 50)) {
+        const thread = await agent.threadOf(one.app, one.key);
+        found.push({ ...one, id: thread?.id ?? null });
+      }
+      const until = Date.now() + Math.min(50, Math.max(1, Number(wait) || 40)) * 1000;
+      while (found.some((one) => one.id && stillAnswering(one.id)) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 500));
+      return Promise.all(found.map(async ({ app: id, key, id: threadId }) => {
+        if (!threadId) return { app: id, key, state: 'no such thread' };
+        const chat = await agent.load(threadId);
+        const state = !stillAnswering(threadId) ? 'answered' : agent.isRunning(threadId) ? 'working' : 'waiting its turn';
+        return { app: id, key, state, answer: chat?.messages.findLast((m) => m.role === 'assistant' && m.text)?.text ?? null };
+      }));
     },
   },
 ];

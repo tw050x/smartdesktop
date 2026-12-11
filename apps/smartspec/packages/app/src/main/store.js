@@ -149,9 +149,18 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
   const ON_PROPOSAL = 'proposal';
   const commentsOn = async (schemaId, on) => (await readComments(schemaId)).filter((comment) => comment.on === on);
   // The comments something still needs doing about: those without "No further action required".
-  const openCount = async (schemaId, on) => (await commentsOn(schemaId, on)).filter((comment) => !comment.noFurtherAction).length;
-  // A comment is waiting for the AI until it has answered it, unless it needs nothing more.
-  const forTheAi = (comment) => !comment.noFurtherAction && !comment.replies?.length;
+  const openCount = async (schemaId, on) => (await commentsOn(schemaId, on)).filter((comment) => !comment.noFurtherAction && !comment.deletion).length;
+  // A comment is waiting for the AI until it has answered it, unless it needs nothing more (or the
+  // user deleted its thread).
+  const forTheAi = (comment) => !comment.noFurtherAction && !comment.replies?.length && !comment.deletion;
+  // A thread is its first comment and any said again from it (`thread`), by the first one's id.
+  const threadOf = (comment) => comment.thread ?? comment.id;
+  // A thread the user deleted (see requestThreadDeletion) is kept, for the record, but counts for
+  // nothing; it shows while the AI undoes it, and while it's redone once restored, then not.
+  const shownComment = (comment) => !comment.deletion || comment.deletion.state === 'pending' || Boolean(comment.restoring);
+  // A deletion or restoring the AI hasn't finished: the proposal can't be accepted meanwhile (the
+  // user's choice, 2026-12-10).
+  const threadBusy = (comment) => comment.deletion?.state === 'pending' || Boolean(comment.restoring);
   // Where the user's comments on a proposal stand: how many the AI hasn't answered, and whether the
   // user has sent it them (see sendComments) and some of those are still unanswered.
   async function commentsWaiting(schemaId, proposal) {
@@ -885,6 +894,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         within: await withinOf(record, isEarlier(schema, record), new Map(), new Set(), id),
         dependents: await dependentsShowing(id, which, schema.line.at(-1)),
         comments: await openCount(id, which),
+        // Threads the user deleted or restored that the AI is still undoing or redoing (accepting waits).
+        threadsBusy: (await readComments(id)).filter((comment) => threadBusy(comment) && threadOf(comment) === comment.id).map((comment) => ({ thread: comment.id, text: comment.text.slice(0, 120), restoring: Boolean(comment.restoring) })),
         proposal: brief(proposal),
       };
     },
@@ -907,6 +918,8 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         within: await withinOf(proposal, false, new Map(), new Set(), id),
         dependents: await dependentsShowing(id, 'proposal', schema.line.at(-1)),
         comments: await openCount(id, ON_PROPOSAL),
+        // Threads the user deleted or restored that the AI is still undoing or redoing (accepting waits).
+        threadsBusy: (await readComments(id)).filter((comment) => threadBusy(comment) && threadOf(comment) === comment.id).map((comment) => ({ thread: comment.id, text: comment.text.slice(0, 120), restoring: Boolean(comment.restoring) })),
         forTheAi: await commentsWaiting(id, proposal),
         changes,
         // Why each item changes, as the AI said: only for what does change.
@@ -977,11 +990,18 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         const id = existing?.id ?? `${Date.now().toString(36)}-${newId()}`;
         if (!existing) await writeSchema({ id, createdAt: now(), line: [], ...(groupId && { group: groupId }) });
         if (replaced) await recordOutcome(replaced, 'replaced', id);
+        // Which thread asked for this revision, and what it changed from the one before, for undoing
+        // a thread the user deletes (see threadContext): the comments named for the first time, else
+        // (a thread revising its own change again) those named now.
+        const revised = changeKeys(itemChanges(base, record));
+        const named = (answering ?? []).filter((one) => !(replaced?.fromComments ?? []).includes(one));
+        const askedBy = named.length ? named : (answering ?? []);
         const proposal = { ...record, id: newId(), createdAt: now(), basedOn: existing?.line.at(-1) ?? null, ...(by && { by }) };
         await writeJson(proposalFile(id), proposal);
         const { by: _by, ...proposed } = proposal;
         await logDecision(id, {
           type: 'proposed', proposal: proposal.id, ...(by && { by }), ...(replaced && { revises: replaced.id }),
+          ...(askedBy.length && { fromComments: askedBy }), ...(revised.length && { revised }),
           ...(note && { note }), ...(focus && { goal: focus.goal }),
           changes: changeSummary(existing && await latestRecord(existing), proposed),
         });
@@ -1001,6 +1021,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         const schema = await requireSchema(schemaId);
         const proposal = await readProposal(schemaId);
         if (!proposal) throw new Error('There is no proposed change to accept.');
+        if ((await readComments(schemaId)).some(threadBusy)) throw new Error('Your AI is still undoing a thread you deleted (or redoing one you restored): accept once it has finished.');
         const { id: proposalId, basedOn, commentsSent, reasons, approved: _approved, by, fromComments, ...record } = proposal; // (why each item changed, who proposed it and the threads it answers are for the review and the log; `approved`, from before approving was taken out, isn't kept)
         // Uses follow the latest drafts, so another schematic accepted since it was proposed may have
         // come to embed this one.
@@ -1103,7 +1124,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
       const on = proposal ? ON_PROPOSAL : draftId ?? schema.line.at(-1);
       const record = proposal ? await readProposal(schemaId) : on && await readDraft(schemaId, on);
       if (!record) throw new Error(proposal ? `Schematic ${schemaId} has no proposal waiting.` : `Schematic ${schemaId} has no such draft.`);
-      return (await commentsOn(schemaId, on)).map((comment) => ({ ...comment, target: describeTarget(record, comment.target) }));
+      return (await commentsOn(schemaId, on)).filter(shownComment).map((comment) => ({ ...comment, target: describeTarget(record, comment.target) }));
     },
 
     // The unanswered comments on the draft that a draft, or the proposal, came from, where what each
@@ -1120,7 +1141,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
       const again = new Set(comments.filter((comment) => comment.on === on && comment.from).map((comment) => comment.from));
       const draft = schema.line.indexOf(earlier) + 1;
       return comments
-        .filter((comment) => comment.on === earlier && !comment.noFurtherAction && !comment.replies?.length && !again.has(comment.id) && stillThere(record, comment.target))
+        .filter((comment) => comment.on === earlier && !comment.noFurtherAction && !comment.replies?.length && !comment.deletion && !again.has(comment.id) && stillThere(record, comment.target))
         .map((comment) => ({ ...comment, target: describeTarget(record, comment.target), earlier: { draftId: earlier, draft } }));
     },
 
@@ -1152,39 +1173,180 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     },
 
     // The AI answers a comment. `author` is who it is, as the user would know it. It says something,
-    // or how it dealt with the comment in a word or two (`outcome`, its own words), or both; with
-    // `noFurtherAction` true it judges nothing more is needed, and false takes that back.
-    replyToComment(schemaId, commentId, { text, outcome, noFurtherAction, author = 'AI' }) {
+    // or how it dealt with the comment in a word or two (`outcome`, its own words), or both. It never
+    // closes a thread: only the user does (the user's choice, 2026-12-10). It can suggest it, with
+    // why (`suggestClosing`), kept on its reply for the record and on the thread's first comment as
+    // the suggestion standing (`closingSuggested`), which the user takes up with the tick or not.
+    replyToComment(schemaId, commentId, { text, outcome, suggestClosing, author = 'AI' }) {
       return serial(async () => {
         const comments = await readComments(schemaId);
         const comment = comments.find((one) => one.id === commentId);
         if (!comment) throw new Error(`There's no comment ${commentId} on schematic ${schemaId}. get_comments lists them.`);
+        if (comment.deletion?.state === 'done' && !comment.restoring) throw new Error(`The user deleted the thread of comment ${commentId}: it needs no answer.`);
         const said = String(text ?? '').trim();
         const how = String(outcome ?? '').trim().replace(/\s+/g, ' ');
-        if (!said && !how) throw new Error('A reply needs something said, or an outcome.');
+        const why = String(suggestClosing ?? '').trim();
+        if (!said && !how && !why) throw new Error('A reply needs something said, or an outcome.');
         if (how.length > OUTCOME_MAX) throw new Error(`An outcome is a word or two: ${OUTCOME_MAX} characters at most.`);
-        const reply = { id: newId(), author, ...(said && { text: said }), ...(how && { outcome: how }), createdAt: now() };
+        const reply = { id: newId(), author, ...(said && { text: said }), ...(how && { outcome: how }), ...(why && { suggestedClosing: why }), createdAt: now() };
         comment.replies = [...(comment.replies ?? []), reply];
         if (how) comment.outcome = how;
-        if (noFurtherAction === true) comment.noFurtherAction = { by: 'ai', at: now() };
-        else if (noFurtherAction === false) comment.noFurtherAction = null;
+        const root = comments.find((one) => one.id === (comment.thread ?? comment.id)) ?? comment;
+        if (why && !root.noFurtherAction) root.closingSuggested = { reason: why, at: reply.createdAt, reply: reply.id };
         await writeComments(schemaId, comments);
         events.emit('changed', schemaId);
-        return { comment: commentId, reply: reply.id, ...(comment.outcome && { outcome: comment.outcome }), noFurtherAction: Boolean(comment.noFurtherAction) };
+        return { comment: commentId, reply: reply.id, ...(comment.outcome && { outcome: comment.outcome }), closingSuggested: root.closingSuggested?.reason ?? null };
       });
     },
 
-    // The user marks a comment as needing no further action, or takes that back to reopen it.
+    // The user closes a thread (No further action, its tick), or opens it again. Closed on its AI's
+    // suggestion, it keeps why the AI suggested it (`suggested`), for the record.
     setNoFurtherAction(schemaId, commentId, flag) {
       return serial(async () => {
         const comments = await readComments(schemaId);
         const comment = comments.find((one) => one.id === commentId);
         if (!comment) throw new Error(`There's no comment ${commentId}.`);
-        comment.noFurtherAction = flag ? { by: 'user', at: now() } : null;
+        comment.noFurtherAction = flag ? { by: 'user', at: now(), ...(comment.closingSuggested && { suggested: comment.closingSuggested.reason }) } : null;
+        if (flag) delete comment.closingSuggested;
         await writeComments(schemaId, comments);
         events.emit('changed', schemaId);
         return { comment: commentId, noFurtherAction: Boolean(comment.noFurtherAction) };
       });
+    },
+
+    // --- Deleting a thread ---
+    // The user deletes a thread when they've changed their mind about it and what it changed (the
+    // user's choice, 2026-12-10): every comment in it is marked, never removed (comments are an audit
+    // trail), and counts for nothing from then on. The AI undoes what it changed (SmartDesktop's chat
+    // for the tab, delegating to the threads, or an AI connected by hand, which sees it in
+    // get_comments) and says when it's done (finishThread); meanwhile the proposal can't be accepted.
+    // A deleted thread can be restored: its changes are redone the same way.
+    requestThreadDeletion(schemaId, threadId) {
+      return serial(async () => {
+        await requireSchema(schemaId);
+        const comments = await readComments(schemaId);
+        const these = comments.filter((comment) => threadOf(comment) === threadId);
+        if (!these.length) throw new Error(`There's no thread ${threadId} on schematic ${schemaId}.`);
+        if (these.some((comment) => comment.deletion)) throw new Error('That thread is deleted already.');
+        const at = now();
+        for (const comment of these) comment.deletion = { requestedAt: at, state: 'pending' };
+        await writeComments(schemaId, comments);
+        await logDecision(schemaId, { type: 'thread-deleting', by: 'user', thread: threadId, text: these[0].text.slice(0, 200) });
+        events.emit('changed', schemaId);
+        return { thread: threadId };
+      });
+    },
+    requestThreadRestore(schemaId, threadId) {
+      return serial(async () => {
+        await requireSchema(schemaId);
+        const comments = await readComments(schemaId);
+        const these = comments.filter((comment) => threadOf(comment) === threadId);
+        if (!these.length) throw new Error(`There's no thread ${threadId} on schematic ${schemaId}.`);
+        if (these.some((comment) => comment.deletion?.state !== 'done')) throw new Error('That thread isn\'t deleted.');
+        if (these.some((comment) => comment.restoring)) throw new Error('That thread is being restored already.');
+        const at = now();
+        for (const comment of these) comment.restoring = { requestedAt: at };
+        await writeComments(schemaId, comments);
+        await logDecision(schemaId, { type: 'thread-restoring', by: 'user', thread: threadId, text: these[0].text.slice(0, 200) });
+        events.emit('changed', schemaId);
+        return { thread: threadId };
+      });
+    },
+    // The AI says it has undone a deleted thread's changes, or redone a restored one's: `summary`, a
+    // line or two on what, kept with the thread and in the log.
+    finishThread(schemaId, commentId, { summary }) {
+      return serial(async () => {
+        const comments = await readComments(schemaId);
+        const comment = comments.find((one) => one.id === commentId);
+        if (!comment) throw new Error(`There's no comment ${commentId} on schematic ${schemaId}.`);
+        const threadId = threadOf(comment);
+        const these = comments.filter((one) => threadOf(one) === threadId);
+        const said = String(summary ?? '').trim().slice(0, 1000);
+        if (!said) throw new Error('Say what you undid (or redid), in a line or two.');
+        const at = now();
+        let type;
+        if (these.some((one) => one.restoring)) {
+          for (const one of these) {
+            one.past = [...(one.past ?? []), { ...one.deletion, restoredAt: at, restored: said }];
+            delete one.deletion;
+            delete one.restoring;
+          }
+          type = 'thread-restored';
+        } else if (these.some((one) => one.deletion?.state === 'pending')) {
+          for (const one of these) one.deletion = { ...one.deletion, state: 'done', doneAt: at, undone: said };
+          type = 'thread-deleted';
+        } else {
+          throw new Error(`Nothing is waiting on the thread of comment ${commentId}: the user hasn't deleted or restored it.`);
+        }
+        await writeComments(schemaId, comments);
+        await logDecision(schemaId, { type, by: 'ai', thread: threadId, text: these[0].text.slice(0, 200), summary: said });
+        events.emit('changed', schemaId);
+        return { thread: threadId, done: type === 'thread-restored' ? 'restored' : 'deleted' };
+      });
+    },
+    // The threads the user deleted, newest first, for the list of them (Restore there).
+    async deletedThreads(schemaId) {
+      const comments = await readComments(schemaId);
+      const roots = comments.filter((comment) => comment.deletion && threadOf(comment) === comment.id);
+      return roots.map((comment) => ({
+        thread: comment.id, text: comment.text, on: comment.on, target: comment.target,
+        deletion: comment.deletion, restoring: comment.restoring ?? null,
+      })).sort((a, b) => String(b.deletion.requestedAt).localeCompare(String(a.deletion.requestedAt)));
+    },
+    // What the AI needs to undo (or redo) a thread: what was said in it, what it changed in which
+    // draft preview (from the log: each revision names the comments it answers and what it changed),
+    // whether that's still waiting or was accepted into a draft, and the later changes by other
+    // threads (or by none) to the same things, with whether they're still waiting for the user.
+    async threadContext(schemaId, threadId) {
+      const schema = await requireSchema(schemaId);
+      const comments = await readComments(schemaId);
+      const these = comments.filter((comment) => threadOf(comment) === threadId);
+      if (!these.length) throw new Error(`There's no thread ${threadId} on schematic ${schemaId}.`);
+      const ids = new Set(these.map((comment) => comment.id));
+      const rootOf = new Map(comments.map((comment) => [comment.id, threadOf(comment)]));
+      const textOf = new Map(comments.map((comment) => [comment.id, comment.text]));
+      const log = await readLog(schemaId);
+      const proposal = await readProposal(schemaId);
+      // The revisions leading to the proposal waiting, if there is one.
+      const revises = new Map(log.filter((entry) => entry.type === 'proposed').map((entry) => [entry.proposal, entry.revises ?? null]));
+      const waitingNow = new Set();
+      for (let at = proposal?.id ?? null; at && !waitingNow.has(at); at = revises.get(at)) waitingNow.add(at);
+      const holding = new Set(); // proposals with the thread's changes in them
+      const changes = [];
+      const after = [];
+      const accepted = [];
+      const record = proposal ?? (schema.line.length ? await latestRecord(schema) : null);
+      const named = (keys) => keys.map((key) => ({ id: key, title: record?.items.find((item) => item.id === key)?.title ?? (key === CONTRACT ? 'The contract' : key === IMPLEMENTATION ? 'The implementation' : key) }));
+      const touched = new Set();
+      for (const entry of log) {
+        if (entry.type === 'proposed') {
+          if (entry.revises && holding.has(entry.revises)) holding.add(entry.proposal);
+          if ((entry.fromComments ?? []).some((id) => ids.has(id))) {
+            holding.add(entry.proposal);
+            for (const key of entry.revised ?? []) touched.add(key);
+            changes.push({ at: entry.at, changed: named(entry.revised ?? []), waiting: waitingNow.has(entry.proposal) });
+            continue;
+          }
+          const overlap = (entry.revised ?? []).filter((key) => touched.has(key));
+          if (!overlap.length) continue;
+          const threads = [...new Set((entry.fromComments ?? []).map((id) => rootOf.get(id)).filter((id) => id && id !== threadId))];
+          after.push({
+            at: entry.at, changed: named(overlap), waiting: waitingNow.has(entry.proposal),
+            threads: threads.map((id) => ({ key: `${schemaId}/${id}`, comment: id, said: (textOf.get(id) ?? '').slice(0, 200) })),
+            ...(!threads.length && { by: entry.by ?? 'an AI, not in a thread' }),
+          });
+        } else if (entry.type === 'accepted' && holding.has(entry.proposal)) {
+          accepted.push(entry.number);
+        }
+      }
+      return {
+        schematic: schemaId,
+        thread: { key: `${schemaId}/${threadId}`, comment: threadId, comments: these.map(({ id, on, text, replies, outcome }) => ({ id, on, text, replies: (replies ?? []).map(({ text: reply, outcome: how }) => ({ text: reply, outcome: how })), outcome })) },
+        changes,
+        ...(accepted.length && { acceptedIntoDrafts: accepted }),
+        after,
+        proposalWaiting: Boolean(proposal),
+      };
     },
 
     // What became of a proposal: accepted, discarded or replaced, or comments the user has sent the AI

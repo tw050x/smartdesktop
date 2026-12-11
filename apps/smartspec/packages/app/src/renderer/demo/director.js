@@ -730,7 +730,7 @@ export function createDirector({ api }) {
         ...click(marker),
         wait(1600),
         act(closeAll),
-        ...click(() => document.querySelector('[data-action="proposal-accept"]')),
+        ...click(() => document.querySelector('[data-action="preview-accept"]')),
         note(OPENED_DRAFT_1),
         wait(1000),
       ],

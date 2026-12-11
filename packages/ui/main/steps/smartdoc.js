@@ -26,6 +26,9 @@ export function describeStep(name, input = {}) {
     case 'add_highlight': return input.title ? `Picking out ${quoted(input.title)}` : 'Picking out key information';
     case 'add_annotation': return 'Marking the text';
     case 'remove_item': return 'Taking out a finding';
+    case 'withdraw_finding': return 'Withdrawing a finding';
+    case 'get_thread_changes': return 'Reading what the thread changed';
+    case 'finish_thread': return 'Finishing with the thread';
     case 'commit_review': return 'Finishing the review';
     case 'revise_finding': return 'Improving this finding';
     case 'reply_to_comment': return 'Answering your comment';

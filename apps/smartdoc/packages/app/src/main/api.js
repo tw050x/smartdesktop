@@ -88,6 +88,9 @@ export const API = {
     removeRequest: 'remove-request',
     decide: 'decide',
     archiveItem: 'archive-item',
+    // Deleting a comment's thread, or restoring one (see main.js's deleteThread).
+    deleteThread: 'delete-thread',
+    restoreThread: 'restore-thread',
     mcpSetup: 'mcp-setup',
     listFocuses: 'list-focuses',
     setFocus: 'set-focus',

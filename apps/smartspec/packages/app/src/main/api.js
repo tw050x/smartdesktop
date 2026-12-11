@@ -67,6 +67,10 @@ export const API = {
     showHomeMenu: 'home-menu',
     addComment: 'add-comment',
     setNoFurtherAction: 'set-no-further-action',
+    // Deleting a thread (its first comment's id), restoring one, and those deleted (see main.js).
+    deleteThread: 'delete-thread',
+    restoreThread: 'restore-thread',
+    deletedThreads: 'deleted-threads',
     acceptProposal: 'accept-proposal',
     // The user's approval of one change in the proposal (an item's id, or 'contract'), or taking it back.
     decisionLog: 'decision-log',
@@ -160,6 +164,8 @@ export const API = {
     onTestRun: 'test-run',
     onTestStatus: 'test-status',
     onThread: 'thread',
+    // A thread chosen from the accept question's list of those still open: opened.
+    onOpenThread: 'open-thread',
     onWorkspaceChanged: 'workspace-changed',
     onSecretsChanged: 'secrets-changed',
     onSharedSecretsChanged: 'shared-secrets-changed',

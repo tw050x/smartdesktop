@@ -2,6 +2,11 @@
 // and scroll to zoom, scroll to move. It starts fitted to the space. Where you've moved to isn't
 // stored with the schema, as positions are never data.
 
+// Fit, as an icon (the user's choice, 2026-12-10: it was the word, which its tooltip now gives):
+// Lucide's fullscreen (ISC), a box in a frame: what's shown fitting its space (the user's choice of
+// the four, 2026-12-10: the frame alone, Lucide's scan, looked like expanding it).
+const FIT_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="8" x="7" y="8" rx="1"/></svg>';
+
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 4;
 const MARGIN = 24;
@@ -85,9 +90,12 @@ export function makeCanvas(holder, { saved = null, onChange = () => {}, onShow =
   let view = saved;
   let moved = Boolean(saved);
 
-  const button = (label, name, run) => {
+  // `icon`: an svg shown in place of `label`.
+  const button = (label, name, run, icon = null) => {
     const element = document.createElement('button');
-    Object.assign(element, { type: 'button', textContent: label, title: name, onclick: run });
+    Object.assign(element, { type: 'button', title: name, onclick: run });
+    if (icon) element.innerHTML = icon;
+    else element.textContent = label;
     element.setAttribute('aria-label', name);
     return element;
   };
@@ -95,8 +103,12 @@ export function makeCanvas(holder, { saved = null, onChange = () => {}, onShow =
   const centre = () => ({ x: holder.clientWidth / 2, y: holder.clientHeight / 2 });
   // How far out it zooms: all of it in view, if `fitted`.
   const least = () => (fitted && holder.clientWidth ? Math.max(minScale, fitView(content, space(), minScale).scale) : minScale);
-  const amount = document.createElement('span');
-  amount.className = 'canvas-amount';
+  // The zoom, as a button that goes back to 100% (the user's choice, 2026-12-10).
+  const amount = button('', 'Zoom to 100%', () => {
+    if (!view) fit();
+    if (view) zoomBy(1 / view.scale);
+  });
+  amount.classList.add('canvas-amount');
   // Where the content may go freely: as long as it crosses the middle of the space, both ways.
   const range = (scale) => {
     const middle = centre();
@@ -173,11 +185,11 @@ export function makeCanvas(holder, { saved = null, onChange = () => {}, onShow =
     button('−', 'Zoom out', () => zoomBy(1 / 1.25)),
     amount,
     button('+', 'Zoom in', () => zoomBy(1.25)),
-    button('Fit', 'Fit it to the space', () => {
+    button('Fit', 'Fit', () => {
       moved = false;
       fit();
       onChange(null);
-    }),
+    }, FIT_ICON),
   );
   controls.addEventListener('pointerdown', (event) => event.stopPropagation());
   holder.append(controls);

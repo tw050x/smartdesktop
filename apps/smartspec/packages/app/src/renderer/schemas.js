@@ -1,15 +1,18 @@
 import { iconSvg } from '@smartdesktop/ui/main/icons.js';
 import { CONTRACT, IMPLEMENTATION, cellsOf, cellsText, connectedPairs, isInternalLink, neighboursOf, parseLink, partName, TABLE_ROWS_SHOWN, tableSummary } from '../main/items.js';
 import { makeCanvas } from '@smartdesktop/ui/renderer/canvas-view.js';
+import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
+import { decideButtons, toolbarButton } from '@smartdesktop/ui/renderer/decide-buttons.js';
 import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, focusOf, layoutToSave, placeNew, setFocusWidth } from '@smartdesktop/ui/renderer/board.js';
 import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
 import { watchPage } from '@smartdesktop/ui/renderer/page-view.js';
 import { drawOverview, watchOverview } from './overview-view.js';
-import { about, againButton, cellsIn, commentCard, markCells, earlierLine, keyOf, noFurtherActionButton, targetAt, watchComments } from '@smartdesktop/ui/renderer/comments.js';
+import { about, againButton, cellsIn, commentCard, deleteThreadButton, findQuote, markCells, earlierLine, keyOf, noFurtherActionButton, partFor, targetAt, textOf, watchComments } from '@smartdesktop/ui/renderer/comments.js';
+import { quotePicker } from '@smartdesktop/ui/renderer/quote-picker.js';
 import { closeThread as closeCommentBox, openThread as openCommentBox, refreshThread as refreshCommentBox } from '@smartdesktop/ui/renderer/comment-overlay.js';
 import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
 import { statePill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
-import { threadCompose, threadMessages, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
+import { closingSuggestion, threadCompose, threadMessages, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
 import { shadeScrolling } from '@smartdesktop/ui/renderer/scroll-shade.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
@@ -27,7 +30,7 @@ import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
 import { contractPlain, contractStanding, renderContract } from './contract-view.js';
 import { renderImplementation, sourceLine } from './implementation-view.js';
-import { openDecisionLog } from './decision-log.js';
+import { openDecisionLog, openDeletedThreads } from './decision-log.js';
 import { SOURCE_LABELS, WORKSPACE_KINDS } from '../main/implementation.js';
 import { contractPartName, contractText } from '../main/contract.js';
 import { DEFAULT_TARGET, WORKSPACE_TARGET, refOf, runLine as historyLine, targetLabel, viewOf } from '../main/test-history.js';
@@ -1690,6 +1693,11 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
         render();
       } });
     } }, 'Decision log…'));
+    // The threads the user deleted, to look back at and restore (see decision-log.js).
+    draftCard.append(h('button', { className: 'link-button draft-log', type: 'button', onclick: () => {
+      closeDrafts();
+      openDeletedThreads({ schemaId: here.schemaId, name: shown.name, api });
+    } }, 'Deleted threads…'));
   }
   listen(document, 'pointerdown', (event) => {
     if (!draftCard.hidden && !draftCard.contains(event.target) && !draftButton?.contains(event.target)) closeDrafts();
@@ -1708,18 +1716,17 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     bottomBar.hidden = !view;
     if (!view) return bottomBar.replaceChildren();
     const card = view.cards?.[0];
-    bottomBar.replaceChildren(
+    // (Nothing to decide leaves `false`, which replaceChildren would write out as the word.)
+    bottomBar.replaceChildren(...[
       h('div', { className: 'review-bar-start' }, draftNav),
       viewSwitch,
       // As SmartDoc's toolbar buttons (the user's choice, 2026-12-10): in a capsule, each as the draft
-      // picker is, the one to press in the accent.
-      card?.actions?.length > 0 && h('div', { className: 'review-bar-actions toolbar-group' }, ...card.actions.map((action) => h('button', {
-        className: `tool-button toolbar-action${action.kind === 'primary' ? ' toolbar-primary' : ''}`,
-        type: 'button',
-        'data-action': action.id,
-        title: action.title ?? null,
-        onclick: () => action.run?.(),
-      }, action.label))));
+      // picker is, the one to press in the accent; a draft preview's Discard and Accept the family's
+      // (decide-buttons.js, the user's choice, 2026-12-11: the same in every app).
+      card?.actions?.length > 0 && h('div', { className: 'review-bar-actions toolbar-group' }, ...card.actions.flatMap((action) => (action.decide
+        ? decideButtons(action.decide)
+        : [toolbarButton({ label: action.label, primary: action.kind === 'primary', id: action.id, title: action.title ?? null, onClick: () => action.run?.() })]))),
+    ].filter(Boolean));
   }
   const bar = (said, card = null, shortcuts = []) => ({ said, cards: card ? [card] : [], shortcuts: shortcuts.filter(Boolean) });
   const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -1750,21 +1757,24 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
         title: item ? `${item.title}, ${isNew ? `in the new schematic ${name}` : `in the draft preview of ${name}`}` : isNew ? `New schematic: ${name}` : `Draft ${shown.total + 1} preview of ${name}`,
         lines: [
           item?.line,
+          // A thread the user deleted or restored, being undone or redone: no accepting till it's done.
+          shown.threadsBusy?.length ? `Your AI is ${shown.threadsBusy.every((one) => one.restoring) ? 'redoing' : 'undoing'} ${shown.threadsBusy.length === 1 ? 'a thread' : `${shown.threadsBusy.length} threads`} you ${shown.threadsBusy.every((one) => one.restoring) ? 'restored' : 'deleted'}: you can accept once it has finished.` : null,
           sent && !unsent ? `The AI is dealing with your ${many(sent, 'comment')}.`
             : unsent ? `You have ${many(unsent, 'comment')} the AI hasn’t answered${aiWaits ? ', and it’s waiting for the go-ahead' : ''}.` : null,
         ].filter(Boolean),
         decide: isNew ? 'Accept to make it a schematic, or discard it.' : `Accept to make it draft ${shown.total + 1} of ${name}, or discard it.`,
-        actions: [
-          { id: 'proposal-discard', label: 'Discard', run: () => answer(async () => {
+        // The family's Discard and Accept as Draft N (decide-buttons.js), as SmartDoc's.
+        actions: [{ decide: {
+          draft: shown.total + 1,
+          onDiscard: () => answer(async () => {
             await api.discardProposal(here.schemaId);
             // The chat stays the draft's, so it knows what became of the draft preview.
             onNote({ text: `Discarded the draft preview of ${isNew ? 'the new schematic ' : ''}${name}`, detail: `Discarded the draft preview of ${isNew ? 'the new schematic ' : ''}${name} (schematic ${here.schemaId})` });
-          }) },
-          // Named with the draft it makes, as SmartDoc's (a new schematic's first is Draft 1).
-          { id: 'proposal-accept', label: `Accept as Draft ${shown.total + 1}`, kind: 'primary', run: () => answer(async () => {
+          }),
+          onAccept: () => answer(async () => {
             if (await api.acceptProposal(here.schemaId) === 'ask') onAsk(askText);
-          }) },
-        ],
+          }),
+        } }],
       }, [shortcut]);
       // The proposal is decided from the schematic's own view, not from one item in it (the user's
       // choice): full screen, the bar only says how the item shows.
@@ -2842,8 +2852,6 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
       table: () => api.getItem(here.schemaId, target.item, on).catch(() => null),
       send: async (text) => {
         await api.addComment(here.schemaId, { ...on, target: bareTarget(target), text });
-        // The thread is now the comment's, on the cells as they were when it was sent.
-        if (panelKey && target.cells) panelKey = keyOf(target);
         // What the user said there is context for the chat too.
         const title = target.title ?? titleFor(target.item);
         const what = target.quote ? ` (on the words “${target.quote}”)` : target.cells ? ` (on the cells “${target.cellsText ?? ''}”)` : '';
@@ -2852,6 +2860,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
       },
       flag: flagComment(here),
       again: commentAgain(here, on),
+      remove: (root) => removeThread(here, root),
       ...(desktopThere && { chat: chatFor(here, on, target, comments) }),
     });
     const find = (key) => {
@@ -2893,20 +2902,29 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     const { chat, target } = options;
     const root = chat.root;
     const whole = target?.schematic || key === 'whole-new' || key.startsWith('whole:');
+    // Deleted (or restored), while its AI undoes (or redoes) what it changed: said, with nothing to
+    // write or decide meanwhile.
+    const going = goingOf(root);
+    const buttons = [
+      root && !root.earlier && !going && noFurtherActionButton({ id: root.id, noFurtherAction: root.noFurtherAction?.by === 'user' ? root.noFurtherAction : null }, (_, flag) => options.flag(root, flag, chat.name ?? 'New thread'), { tip: false }),
+      root && !going && deleteThreadButton(options.remove && (() => options.remove(root))),
+    ].filter(Boolean);
     threadPanel.show({
       id: key,
       color: 'var(--comment)',
       kind: `${chat.name ?? 'New thread'}${whole ? ' · whole schematic' : ''}`,
-      status: root?.earlier && !root.replies?.length ? `From Draft ${root.earlier.draft}` : root?.outcome ?? '',
+      // No words in its head, only its buttons (the user's choice, 2026-12-10): the AI's outcome read
+      // as finished, and the rest (deleting, from an earlier draft) is said in the thread.
+      status: '',
       chat: true,
       // Not yet made (nothing sent), it's closed, not minimised: there's no card to minimise it to
       // (the user's choice, 2026-12-10), as SmartDoc's new thread.
       minimise: Boolean(root),
       label: options.heading,
-      extra: root && !root.earlier ? noFurtherActionButton(root, options.flag) : null,
+      extra: buttons.length ? h('span', { className: 'thread-head-buttons' }, ...buttons) : null,
       onClose: closeThread,
-      body: [threadAbout(target, options), ...chat.nodes],
-      foot: [chat.compose],
+      body: [threadAbout(target, options), ...chat.nodes, going && h('p', { className: 'item-thread-note' }, going === 'Deleting' ? 'You deleted this thread: your AI is undoing what it changed, and looking again at what relies on it.' : 'You restored this thread: your AI is making its changes again.')],
+      foot: going ? [] : [chat.compose],
       place: () => at && { left: at.x + 12, top: at.y - 24 },
     });
   }
@@ -2915,6 +2933,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   function threadAbout(target, options) {
     if (!target || target.schematic) return null;
     if (target.cells) return cellsCard(target, options);
+    const quote = target.quote && !target.quotes && !options.comments?.length && quoteCard(target);
+    if (quote) return quote;
     const detail = about(target)?.textContent;
     return h('span', { className: 'comment-about' }, options.title ?? target.title ?? target.item, detail ? ` · ${detail}` : '');
   }
@@ -3022,13 +3042,54 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     holder.addEventListener('lostpointercapture', stop);
   }
   // The cells a comment being written is on, chosen on the board's table too (none to clear them).
+  // The bodies an item is drawn in (on the board, full screen).
+  const bodiesOf = (id) => [...el.querySelectorAll(`[data-item="${CSS.escape(id)}"]`)]
+    .map((item) => item.querySelector(':scope > :is(.board-full, .focus-card) .focus-body') ?? (item.matches('.focus-full') ? item.querySelector('.focus-body') : null))
+    .filter(Boolean);
   function pickCells(target = null) {
     for (const cell of el.querySelectorAll('td.picked-cell')) cell.classList.remove('picked-cell', 'joins-below');
     if (!target?.cells) return;
-    for (const item of el.querySelectorAll(`[data-item="${CSS.escape(target.item)}"]`)) {
-      const body = item.querySelector(':scope > :is(.board-full, .focus-card) .focus-body') ?? (item.matches('.focus-full') ? item.querySelector('.focus-body') : null);
-      markCells(cellsIn(body, target.cells), 'picked-cell');
-    }
+    for (const body of bodiesOf(target.item)) markCells(cellsIn(body, target.cells), 'picked-cell');
+  }
+
+  // A thread on words in a written page, while its first message is written: the page's text with
+  // the words chosen and an end to drag at each side (quote-picker.js; the user's choice, 2026-12-10,
+  // as SmartDoc's), the words marked on the board as they change (pickQuote). Null where the page
+  // isn't drawn, or the words aren't in it.
+  function quoteCard(target) {
+    const body = bodiesOf(target.item)[0];
+    const sheet = body?.querySelector('.document-sheet') ?? body;
+    if (!sheet) return null;
+    const { text, blocks } = textOf(sheet);
+    const wanted = target.quote.replace(/\s+/g, ' ').trim();
+    const start = text.indexOf(wanted);
+    if (start === -1) return null;
+    const card = quotePicker({
+      text,
+      blocks,
+      start,
+      end: start + wanted.length,
+      onChange: (from, to) => {
+        target.quote = text.slice(from, to);
+        const range = findQuote(sheet, target.quote);
+        if (range) target.part = partFor(range.startContainer, body);
+        pickQuote(target);
+      },
+    });
+    pickQuote(target);
+    return h('div', { className: 'ref-card quote-ref' },
+      h('div', { className: 'ref-card-head' },
+        h('span', { className: 'ref-card-title' }, 'Asking about'),
+        h('span', { className: 'ref-card-hint' }, 'Drag the ends to change it')),
+      card);
+  }
+  // The words of the thread being written, marked on the board (`thread-quote`), or none.
+  function pickQuote(target = null) {
+    if (typeof CSS === 'undefined' || !CSS.highlights) return;
+    CSS.highlights.delete('thread-quote');
+    if (!target?.quote) return;
+    const ranges = bodiesOf(target.item).map((body) => findQuote(body.querySelector('.document-sheet') ?? body, target.quote)).filter(Boolean);
+    if (ranges.length) CSS.highlights.set('thread-quote', new Highlight(...ranges));
   }
   // The comment box, or with SmartDesktop the thread's panel.
   function openThread({ key, x, y, ...options }) {
@@ -3042,17 +3103,25 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   }
   function closeThread() {
     pickCells();
+    pickQuote();
     closeCommentBox();
     threadPanel?.hide();
     panelKey = null;
+    sentFirst = null;
   }
   // Drawn again: each opens again on what it was on, if that's still there.
+  // A thread whose first message has just been sent, until the board drawn again has it: its
+  // thread's first news from SmartDesktop comes before that, and closed it (the user's choice,
+  // 2026-12-10: it stays open as the first message goes).
+  let sentFirst = null;
   function refreshThread(find) {
     refreshCommentBox(find);
     if (!panelKey || !threadPanel?.shown) return;
     const again = find(panelKey);
-    if (again?.chat) showThreadPanel(panelKey, again);
-    else closeThread();
+    if (again?.chat) {
+      if (sentFirst === panelKey) sentFirst = null;
+      showThreadPanel(panelKey, again);
+    } else if (sentFirst !== panelKey) closeThread();
   }
   listen(document, 'keydown', (event) => {
     if (event.key === 'Escape' && threadPanel?.shown && !event.defaultPrevented) closeThread();
@@ -3074,6 +3143,14 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     threadChats.set(thread.key, { name: thread.name ?? null, messages: thread.messages ?? [], running: Boolean(thread.running), queued: thread.queued ?? null, step: thread.step ?? null, stepsDone: thread.stepsDone ?? 0 });
     if (threadFind) refreshThread(threadFind);
     repaintTab(thread.key);
+  });
+  // A thread chosen in the accept question's list of those still open (see acceptProposal in
+  // main.js): its card clicked, as the user would.
+  api.onOpenThread?.((id) => {
+    const tab = document.querySelector(`.comment-tab[data-comment="${CSS.escape(id)}"]`);
+    if (!tab) return;
+    const box = tab.getBoundingClientRect();
+    tab.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.right, clientY: box.top + 24 }));
   });
   const threadKeyOf = (here, comment) => `${here.schemaId}/${comment.thread ?? comment.id}`;
   // A thread's name, as its AI gave it with its first reply (the user's choice, 2026-12-10: it was
@@ -3122,6 +3199,10 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
       });
       nodes.push(h('div', { className: 'item-thread-raised' }, h('span', {}, 'Changed in the draft preview'), go));
     }
+    // Its AI suggesting it be closed, with why (only the user closes it, with the tick or here).
+    const closed = Boolean(root && !root.earlier && root.noFurtherAction?.by === 'user');
+    const suggestion = root && !root.earlier && closingSuggestion({ suggested: root.closingSuggested, messages, closed, onClose: () => flagComment(here)(root, true) });
+    if (suggestion) nodes.push(suggestion);
     const working = threadWorking(thread);
     if (working) nodes.push(working);
     if (root?.earlier && !current.length) nodes.push(h('p', { className: 'item-thread-note' }, `Asked on Draft ${root.earlier.draft}. Write here to carry it on to this one.`));
@@ -3129,6 +3210,8 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
       placeholder: messages.length ? 'Reply to your AI…' : target?.schematic ? 'Ask about the whole schematic…' : 'Ask your AI about this…',
       label: 'Write to your AI',
       onSend: (text) => sendInThread(here, on, target, root, current.length ? key : null, text),
+      // Closed by its tick (No further action): nothing more to write until it's opened again.
+      closed,
     });
     return { nodes, compose, root, name: thread.name ?? null };
   }
@@ -3138,8 +3221,18 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   // same conversation; after that it goes on in the thread.
   async function sendInThread(here, on, target, root, key, text) {
     if (!key) {
+      // The thread is now the comment's, on the cells or words as they were when it was sent (their
+      // ends may have moved since it opened). Its panel stays open until the board, drawn again,
+      // has it (see refreshThread).
+      // (As the store keeps them: a quote trimmed.)
+      if (panelKey && (target?.cells || target?.quote)) panelKey = keyOf({ ...target, ...(target.quote && { quote: target.quote.trim().slice(0, 500) }) });
+      const first = panelKey;
+      sentFirst = first;
       const made = await api.addComment(here.schemaId, { ...on, target: target?.schematic ? { schematic: true, ...(target.at && { at: target.at }) } : bareTarget(target), text, ...(root?.earlier && { from: root.id }) }).catch(() => null);
-      if (!made) return;
+      if (!made) {
+        if (sentFirst === first) sentFirst = null;
+        return;
+      }
       const madeKey = threadKeyOf(here, made);
       const was = threadChats.get(madeKey)?.messages ?? [];
       threadChats.set(madeKey, { messages: [...(was.length ? was : (root?.earlier ? fromReplies(root) : [])), { role: 'user', text, waiting: true }], running: true });
@@ -3225,16 +3318,26 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   }
 
   // A thread's card, the family's tab (thread-tab.js): `key` is what opens it (see threadsFor's
-  // find), `root` its first comment, whose thread it follows. Completed once none of `comments` needs
-  // anything more.
+  // find), `root` its first comment, whose thread it follows. Completed once the user has closed it
+  // (only the user does: the user's choice, 2026-12-10).
   // `kind` gives its first line, worked out again when the thread changes (it takes its AI's name).
   function commentTab(here, { key, root, comments, kind }) {
     const pillOf = () => {
       const thread = threadChats.get(threadKeyOf(here, root));
-      return statePill({ running: thread?.running, queued: thread?.queued, done: !root.earlier && comments.every((comment) => comment.noFurtherAction) });
+      return statePill({ going: goingOf(root), running: thread?.running, queued: thread?.queued, done: !root.earlier && root.noFurtherAction?.by === 'user' });
     };
     const tab = threadTab({ kind: kind(), title: root.text, pill: pillOf(), color: 'var(--comment)', tag: 'div' });
     tab.classList.add('comment-tab');
+    if (goingOf(root) === 'Deleting') tab.classList.add('thread-going');
+    // Its right-click menu, the family's own (context-menu.js, as SmartDoc's cards'): Delete Thread…
+    // (asked first; see removeThread).
+    tab.addEventListener('contextmenu', async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (root.deletion) return;
+      const chosen = await openContextMenu({ x: event.clientX, y: event.clientY, items: [{ id: 'delete', label: 'Delete Thread…' }], root: layer });
+      if (chosen === 'delete') removeThread(here, root);
+    });
     if (root.earlier) tab.classList.add('earlier');
     tab.dataset.comment = root.id;
     const threadKey = threadKeyOf(here, root);
@@ -3265,6 +3368,16 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
       open({ clientX: box.right, clientY: box.top + 24 });
     });
     return tab;
+  }
+  // A thread the user deleted or restored, while its AI undoes or redoes what it changed.
+  const goingOf = (root) => (root?.restoring ? 'Restoring' : root?.deletion?.state === 'pending' ? 'Deleting' : null);
+  // The user deletes a thread (see main.js's deleteThread, which asks first): its AI undoes what it
+  // changed, the thread showing Deleting meanwhile.
+  async function removeThread(here, root) {
+    const done = await api.deleteThread(here.schemaId, root.thread ?? root.id).catch(() => 'cancel');
+    if (done === 'cancel') return;
+    closeThread();
+    render();
   }
   // The threads' cards on the board, by thread key, for their pills to follow their threads: at work,
   // in the queue, or Completed once nothing more's needed.
@@ -3316,8 +3429,9 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   };
 
   // The user marks a comment as needing no further action, or opens it again.
-  const flagComment = (here) => async (comment, flag) => {
-    await api.setNoFurtherAction(here.schemaId, comment.id, flag);
+  // `ask`: the thread's name, from its panel's tick, which asks before closing it (see main.js).
+  const flagComment = (here) => async (comment, flag, ask = null) => {
+    await api.setNoFurtherAction(here.schemaId, comment.id, flag, ask);
     render();
   };
 

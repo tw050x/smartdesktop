@@ -19,6 +19,9 @@ const CSS = `
 .margin-state.queued .margin-spinner { animation-duration: 2s; }
 @keyframes margin-tab-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .margin-spinner { animation-duration: 3s; } }
+/* A thread the user deleted (or restored) while its AI undoes (or redoes) its changes. */
+.margin-tab.thread-going { opacity: 0.55; }
+.margin-tab.thread-going .margin-title { text-decoration: line-through; }
 `;
 
 function el(tag, className, text) {
@@ -33,13 +36,16 @@ const ORDINAL = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st
 // Where a card stands, as a pill on its first line: at work or its place in the line of threads
 // waiting for the AI, each with a spinner; else Unread (its AI said something not yet read), else
 // Completed. Null when none of these.
-export function statePill({ running = false, queued = null, unread = false, done = false } = {}) {
+// `going`: a thread the user deleted, or restored, while its AI undoes or redoes what it changed
+// ('Deleting', 'Restoring').
+export function statePill({ running = false, queued = null, unread = false, done = false, going = null } = {}) {
   shareStyle(CSS);
   const pill = (words, kind, spin) => {
     const span = el('span', `margin-state ${kind}`, words);
     if (spin) span.append(el('span', 'margin-spinner'));
     return span;
   };
+  if (going) return pill(going, 'busy', true);
   if (running) return pill('Working', 'busy', true);
   if (queued) return pill(`${ORDINAL(queued)} in queue`, 'queued', true);
   if (unread) return pill('Unread', 'unread', false);
