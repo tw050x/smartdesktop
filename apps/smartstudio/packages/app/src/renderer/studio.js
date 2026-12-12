@@ -5,6 +5,7 @@ import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 import { clock, createTimeline } from './timeline.js';
 
 // The tab's content: home (the user's projects, in folders), or one project: a prompt to make
@@ -350,7 +351,17 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
       else if (chosen === 'delete' && await api.deleteProject(project.id)) render();
     });
     makeDraggable(button, 'project', project.id);
-    return button;
+    // Rename and Delete in a row of their own at its foot, at its right (row-actions.js).
+    const holder = h('div', {}, button);
+    rowActions(holder, button, {
+      name: project.name,
+      rename: () => {
+        naming = project.id;
+        render();
+      },
+      remove: async () => { if (await api.deleteProject(project.id)) render(); },
+    });
+    return holder;
   }
 
   // `open`: whether it's open, its column after this one; `within`: what's inside it being made or
@@ -520,8 +531,8 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
         return render();
       }
       try {
-        await api.renameProject(project.id, named);
-        onNote({ text: `Renamed “${project.name}” to “${named}”`, detail: `Renamed the project “${project.name}” (project_id ${project.id}) to “${named}”` });
+        // (Asked first: false if the user kept the old name.)
+        if (await api.renameProject(project.id, named) !== false) onNote({ text: `Renamed “${project.name}” to “${named}”`, detail: `Renamed the project “${project.name}” (project_id ${project.id}) to “${named}”` });
         naming = null;
         render();
       } catch (error) {

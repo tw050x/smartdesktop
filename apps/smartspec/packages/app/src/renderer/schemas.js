@@ -28,6 +28,7 @@ import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 import { contractPlain, contractStanding, renderContract } from './contract-view.js';
 import { renderImplementation, sourceLine } from './implementation-view.js';
 import { openDecisionLog, openDeletedThreads } from './decision-log.js';
@@ -139,8 +140,6 @@ const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"
 // 2026-11-27: it was a plus).
 const NEW_DOMAIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 13.5v7.5M13.5 17.25h7.5"/></svg>';
 const NEW_FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5M9.5 13.5h5"/></svg>';
-const PENCIL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
-const BIN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
 const UNGROUPED = 'ungrouped'; // No domain: where a schema in no domain (no group) is, which always exists
 // Each column's sort orders, the first the default.
 const SORTS = {
@@ -554,14 +553,15 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
           delete: async () => { if (await api.deleteGroup(id)) render(); },
         });
       });
-      const action = (label, icon, run) => {
-        const one = h('button', { className: 'icon-button group-action', type: 'button', title: label, 'aria-label': `${label} ${name}`, onclick: run });
-        one.innerHTML = icon;
-        return one;
-      };
-      return h('div', { className: 'group-row' }, button, h('span', { className: 'group-actions' },
-        action('Rename', PENCIL_ICON, () => startNaming({ kind: 'domain', id })),
-        action('Delete', BIN_ICON, async () => { if (await api.deleteGroup(id)) render(); })));
+      // Rename and Delete in a row of their own under its line, at its right (rename asks before
+      // it's saved, delete before it deletes; row-actions.js).
+      const box = h('div', {}, button);
+      rowActions(box, button, {
+        name,
+        rename: () => startNaming({ kind: 'domain', id }),
+        remove: async () => { if (await api.deleteGroup(id)) render(); },
+      });
+      return box;
     };
     // `open`: whether it's open, its column after this one.
     const folderRow = (folder, item, open) => {

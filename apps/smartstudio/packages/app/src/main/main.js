@@ -7,6 +7,7 @@ import { analyzeStretch } from './analysis.js';
 import { createComfy } from './comfy.js';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
@@ -865,7 +866,12 @@ handle('remove-note', (_ctx, projectId, takeId, noteId) => store.removeNote(proj
 handle('remake-part', (_ctx, projectId, takeId, part) => remakePart(projectId, takeId, part, 'user'));
 handle('get-levels', (_ctx, projectId, takeId) => store.levels(projectId, takeId));
 handle('set-levels', (_ctx, projectId, takeId, levels) => store.setLevels(projectId, takeId, levels));
-handle('rename-project', (_ctx, id, name) => store.rename(id, { name }));
+// A rename asks before it's saved (askToRename): false if the user keeps the old name.
+handle('rename-project', async (ctx, id, name) => {
+  const project = (await store.list()).find((one) => one.id === id);
+  if (!(await askToRename(messageBox, ctx, { what: 'project', from: project?.name, to: name }))) return false;
+  return store.rename(id, { name });
+});
 handle('delete-project', (ctx, id) => deleteProject(ctx, id));
 // Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
 // in a folder deleted goes up a level: no project goes with it), and moving projects between them.

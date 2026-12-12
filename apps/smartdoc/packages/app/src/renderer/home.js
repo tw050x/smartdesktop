@@ -33,6 +33,7 @@ import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 
 const icon = (paths, size = 14) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
@@ -663,7 +664,14 @@ export function createHome({ homeEl, api, onNewVariation = null, layer = documen
       });
     });
     makeDraggable(item, 'document', d.id);
-    item.append(row);
+    // Rename and Delete in a row of their own at its foot, at its right (row-actions.js), kept with
+    // the row, above a label editor opened under it.
+    if (foldersOn) {
+      const holder = el('div');
+      holder.append(row);
+      rowActions(holder, row, { name: d.name, rename: () => startNaming({ docId: d.id }), remove: () => api.deleteDocument(d.id) });
+      item.append(holder);
+    } else item.append(row);
     const editor = labelEditor([d.id]);
     if (editor) item.append(editor);
     return item;

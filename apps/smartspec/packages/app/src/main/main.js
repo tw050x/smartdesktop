@@ -8,6 +8,7 @@ import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { API } from './api.js';
 import { createConnect } from './connect.js';
 import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
@@ -964,7 +965,12 @@ handle('get-layout', (_ctx, schemaId) => layouts.get(schemaId));
 handle('save-layout', (_ctx, schemaId, layout) => layouts.save(schemaId, layout));
 handle('list-groups', () => store.listGroups());
 handle('create-group', (_ctx, name, folderId) => store.createGroup(name, folderId ?? null));
-handle('rename-group', (_ctx, id, name) => store.renameGroup(id, name));
+// A rename asks before it's saved (askToRename).
+handle('rename-group', async (ctx, id, name) => {
+  const group = (await store.listGroups()).groups.find((one) => one.id === id);
+  if (!(await askToRename(messageBox, ctx, { what: 'domain', from: group?.name, to: name }))) return false;
+  return store.renameGroup(id, name);
+});
 handle('delete-group', (ctx, id) => deleteGroup(ctx, id));
 handle('move-schema', (_ctx, schemaId, groupId) => store.moveSchema(schemaId, groupId ?? null));
 // Home's folders, organising the domains (see folders.js).

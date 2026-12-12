@@ -7,6 +7,7 @@ import { createDraftPicker } from './draft-picker.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 
 // The tab's content: home (the user's ads, in folders), or one ad, at a draft or the proposal
 // waiting on it. The main process owns the ads; this asks for what it shows, again whenever they
@@ -313,7 +314,17 @@ export function createAds({ el, adView, bottomBar, draftNav, api, layer = docume
       else if (chosen === 'delete' && await api.deleteAd(ad.id)) render();
     });
     makeDraggable(button, 'ad', ad.id);
-    return button;
+    // Rename and Delete in a row of their own at its foot, at its right (row-actions.js).
+    const holder = h('div', {}, button);
+    rowActions(holder, button, {
+      name: ad.name,
+      rename: () => {
+        naming = ad.id;
+        render();
+      },
+      remove: async () => { if (await api.deleteAd(ad.id)) render(); },
+    });
+    return holder;
   }
 
   // `open`: whether it's open, its column after this one. `waiting`: how many ads in it have a
@@ -475,8 +486,8 @@ export function createAds({ el, adView, bottomBar, draftNav, api, layer = docume
         return render();
       }
       try {
-        await api.renameAd(ad.id, named);
-        onNote({ text: `Renamed “${ad.name}” to “${named}”`, detail: `Renamed the ad “${ad.name}” (ad_id ${ad.id}) to “${named}”` });
+        // (Asked first: false if the user kept the old name.)
+        if (await api.renameAd(ad.id, named) !== false) onNote({ text: `Renamed “${ad.name}” to “${named}”`, detail: `Renamed the ad “${ad.name}” (ad_id ${ad.id}) to “${named}”` });
         naming = null;
         render();
       } catch (error) {

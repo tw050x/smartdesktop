@@ -4,6 +4,7 @@ import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 import { isInternalLink, linksOf, parseLink } from '../main/cards.js';
 import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, layoutToSave, placeNew } from '@smartdesktop/ui/renderer/board.js';
 import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
@@ -409,7 +410,17 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, layer = documen
       else if (chosen === 'delete' && await api.deleteTopic(topic.id)) render();
     });
     makeDraggable(button, 'topic', topic.id);
-    return button;
+    // Rename and Delete in a row of their own at its foot, at its right (row-actions.js).
+    const holder = h('div', {}, button);
+    rowActions(holder, button, {
+      name: topic.name,
+      rename: () => {
+        naming = topic.id;
+        render();
+      },
+      remove: async () => { if (await api.deleteTopic(topic.id)) render(); },
+    });
+    return holder;
   }
 
   // `open`: whether it's open, its column after this one.
@@ -570,8 +581,8 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, layer = documen
         return render();
       }
       try {
-        await api.renameTopic(topic.id, named);
-        onNote({ text: `Renamed “${topic.name}” to “${named}”`, detail: `Renamed the topic “${topic.name}” (topic_id ${topic.id}) to “${named}”` });
+        // (Asked first: false if the user kept the old name.)
+        if (await api.renameTopic(topic.id, named) !== false) onNote({ text: `Renamed “${topic.name}” to “${named}”`, detail: `Renamed the topic “${topic.name}” (topic_id ${topic.id}) to “${named}”` });
         naming = null;
         render();
       } catch (error) {

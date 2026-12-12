@@ -134,12 +134,6 @@ body {
 /* Groups (see homeView): rename and delete show while pointing at a group, and a schema dragged over
    one marks it as where it will go. */
 .browser-head .icon-button, .browser-tools .icon-button { flex: none; width: 26px; height: 26px; }
-.group-row { position: relative; }
-.group-actions { position: absolute; top: 50%; right: 6px; display: flex; gap: 2px; opacity: 0; transform: translateY(-50%); }
-.group-row:hover .group-actions, .group-row:focus-within .group-actions { opacity: 1; }
-.group-row:hover .browser-row, .group-row:focus-within .browser-row { padding-right: 66px; }
-.group-row:hover .browser-arrow, .group-row:focus-within .browser-arrow { opacity: 0; } /* its buttons in its place */
-.group-action { width: 26px; height: 26px; }
 /* A name being typed: a skeleton of the row it makes (the user's choice, 2026-11-28), shaded as a
    row, its icon and the name where its title goes, then a placeholder bar for its line under it. */
 .group-naming { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--hover-tint); }

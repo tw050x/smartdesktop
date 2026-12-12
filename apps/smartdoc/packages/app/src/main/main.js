@@ -12,6 +12,7 @@ import { createConnect } from './connect.js';
 import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
 import { createDesktop } from './desktop.js';
 import { iconFor } from '@smartdesktop/ui/main/icons.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { createItemIcons } from './item-icons.js';
 import { createThreadReads } from './thread-reads.js';
 import { firstTodo, todoOf } from './home-review-state.js';
@@ -1507,7 +1508,12 @@ handle('create-document', async (name, folderId) => {
   return made;
 });
 handle('rename-folder', (id, name) => workspace.renameFolder(id, name));
-handle('rename-document', (docId, name) => workspace.renameDocument(docId, name));
+// A rename asks before it's saved (askToRename): false if the user keeps the old name.
+handle('rename-document', async (docId, name) => {
+  const from = workspace.recent.find((r) => r.id === docId)?.name;
+  if (!(await askToRename(messageBox, current(), { what: 'document', from, to: name }))) return false;
+  return workspace.renameDocument(docId, name);
+});
 handle('rename-variation', (docId, variationId, name) => workspace.renameVariation(docId, variationId, name));
 handle('delete-folder', (id) => workspace.deleteFolder(id));
 handle('move-folder', (id, parentId) => workspace.moveFolder(id, parentId));

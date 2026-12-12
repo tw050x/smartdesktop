@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
@@ -813,7 +814,12 @@ handle('get-ad', (_ctx, id, draftId) => store.get(id, { draftId: draftId ?? unde
 handle('get-proposal', (_ctx, id) => store.getProposal(id));
 handle('accept-proposal', (ctx, id) => acceptProposal(ctx, id));
 handle('discard-proposal', (ctx, id) => discardProposal(ctx, id));
-handle('rename-ad', (_ctx, id, name) => store.rename(id, name));
+// A rename asks before it's saved (askToRename): false if the user keeps the old name.
+handle('rename-ad', async (ctx, id, name) => {
+  const ad = (await store.list()).find((one) => one.id === id);
+  if (!(await askToRename(messageBox, ctx, { what: 'ad', from: ad?.name, to: name }))) return false;
+  return store.rename(id, name);
+});
 handle('delete-ad', (ctx, id) => deleteAd(ctx, id));
 // Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
 // in a folder deleted goes up a level: no ad goes with it), and moving ads between them.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
@@ -697,7 +698,12 @@ handle('mark-read', (_ctx, id, cardId) => store.markRead(id, cardId));
 handle('list-questions', (_ctx, id) => store.listQuestions(id, { all: true }));
 handle('add-question', (_ctx, id, question) => store.addQuestion(id, question));
 handle('set-no-further-action', (_ctx, id, questionId, flag) => store.setNoFurtherAction(id, questionId, flag));
-handle('rename-topic', (_ctx, id, name) => store.rename(id, { name }));
+// A rename asks before it's saved (askToRename): false if the user keeps the old name.
+handle('rename-topic', async (ctx, id, name) => {
+  const topic = (await store.list()).find((one) => one.id === id);
+  if (!(await askToRename(messageBox, ctx, { what: 'topic', from: topic?.name, to: name }))) return false;
+  return store.rename(id, { name });
+});
 handle('delete-topic', (ctx, id) => deleteTopic(ctx, id));
 // Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
 // in a folder deleted goes up a level: no topic goes with it), and moving topics between them.
