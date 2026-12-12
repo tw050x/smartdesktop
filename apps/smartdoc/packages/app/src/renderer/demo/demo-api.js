@@ -10,7 +10,7 @@
 // own; the director sets what's in it as the scene goes (setChat), and which AIs are set up.
 
 import { resolveQuote } from '../../main/anchors.js';
-import { guessIcon } from '@smartdesktop/ui/main/icons.js';
+import { guessIcon } from '@openp41ge/ui/main/icons.js';
 import { CHAT_TITLE, DOCUMENT, DRAFTS, HIGHLIGHTS, IMPROVE, VARIATION } from './scenario.js';
 
 // What the app's MCP panel shows for an installed app.
@@ -43,7 +43,7 @@ export function createDemoApi() {
   // chat for the window, whatever it shows, as in the app), the AIs, what the app window last sent
   // it, and an install or sign-in under way.
   const chat = { shown: false, window: null, ais: structuredClone(AIS), state: null, pending: null };
-  // The chat owns the document's tab (SmartDesktop's chat button on it): named after the AI's first
+  // The chat owns the document's tab (openp41ge's chat button on it): named after the AI's first
   // reply, as the chat's own tab is.
   const chatTitle = () => (chat.window?.main.messages.some((m) => m.role === 'assistant' && m.text?.trim()) ? CHAT_TITLE : 'New chat');
   const chatId = () => 'window/demo';
@@ -288,7 +288,7 @@ export function createDemoApi() {
       emit('agent-event', { chatId: chatId(), conversation: 'main', type: 'messages', messages: [] });
       api.showSetup(false);
     },
-    // SmartDesktop's setup window, shown in the chat's window's place (see chat-window.js).
+    // openp41ge's setup window, shown in the chat's window's place (see chat-window.js).
     showSetup(on) {
       if (Boolean(chat.setup) === on) return;
       chat.setup = on;
@@ -352,9 +352,9 @@ export function createDemoApi() {
     onAgentEvent: on('agent-event'),
     onAgentProgress: on('agent-progress'),
     onChatMode: on('chat-mode'),
-    // The app window's side of the chat, as the app's is with SmartDesktop (see main/desktop.js):
+    // The app window's side of the chat, as the app's is with openp41ge (see main/desktop.js):
     // its chat button, what it offers there, lines of context (nothing to keep here), and where
-    // SmartDesktop stands (always there).
+    // openp41ge stands (always there).
     chatToggle: async () => {
       api.showChat(!chat.shown);
       return { chatOpen: chat.shown };

@@ -12,8 +12,8 @@ import path from 'node:path';
 export const APP_NAME = 'SmartDoc';
 export const APP_ID = 'com.tw050x.smartdoc';
 // The family's repo: every app is released together, at one version, in its latest release, where
-// this app's updater reads its channel's file (smartdoc-mac.yml; SmartDesktop's is latest-mac.yml).
-export const REPOSITORY = 'tw050x/smartdesktop';
+// this app's updater reads its channel's file (smartdoc-mac.yml; openp41ge's is latest-mac.yml).
+export const REPOSITORY = 'openp41ge/apps';
 export const FEED = 'smartdoc-mac.yml';
 export const WEBSITE = 'https://smartdoc.tw050x.net/';
 export const DEFAULT_PORT = 47815;

@@ -1,10 +1,10 @@
 // The family's apps updated together (the user's choice, 2026-12-01: whatever's installed is the
-// same release, as every app is released at one version). SmartDesktop finds each family app
+// same release, as every app is released at one version). openp41ge finds each family app
 // installed on this Mac that's older than the latest release, downloads and checks each new copy in
 // the background (install-desktop.js's fetchApp: the release's checksum, the developer team), and
 // keeps it ready; when the user restarts to update, the apps that are open are asked to quit (their
 // guest server's quit, see guests.js), the new copies are put in place (the old ones to the Bin),
-// and those that were open are opened again. SmartDesktop's own copy is its updater's
+// and those that were open are opened again. openp41ge's own copy is its updater's
 // (electron-updater), as before. No Electron here, so it can be tested on its own.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -16,9 +16,11 @@ import { fetchApp } from './install-desktop.js';
 
 const run = promisify(execFile);
 
-// The family's apps, by id and name (each bundle com.tw050x.<id>, <Name>.app).
+// The family's apps, by id and name (each bundle com.tw050x.<id>, <Name>.app). `formerly`, the
+// name an app's copies had before (openp41ge was SmartDesktop until 2026-12-12): such a copy is
+// replaced by one under the new name.
 export const FAMILY = [
-  { id: 'smartdesktop', name: 'SmartDesktop' },
+  { id: 'openp41ge', name: 'openp41ge', formerly: 'SmartDesktop' },
   { id: 'smartdoc', name: 'SmartDoc' },
   { id: 'smartspec', name: 'SmartSpec' },
   { id: 'smartplan', name: 'SmartPlan' },
@@ -27,8 +29,8 @@ export const FAMILY = [
   { id: 'smartstudio', name: 'SmartStudio' },
 ];
 
-// Where apps are installed: SMARTDESKTOP_INSTALL_DIR (for testing), else both Applications folders.
-export const appDirs = () => (process.env.SMARTDESKTOP_INSTALL_DIR ? [path.resolve(process.env.SMARTDESKTOP_INSTALL_DIR)] : ['/Applications', path.join(os.homedir(), 'Applications')]);
+// Where apps are installed: OPENP41GE_INSTALL_DIR (for testing), else both Applications folders.
+export const appDirs = () => (process.env.OPENP41GE_INSTALL_DIR ? [path.resolve(process.env.OPENP41GE_INSTALL_DIR)] : ['/Applications', path.join(os.homedir(), 'Applications')]);
 
 // Compares two versions ("0.27.1"), numbers part by part: below 0 if a is older.
 export function compareVersions(a, b) {
@@ -51,14 +53,18 @@ export async function versionOf(app) {
   }
 }
 
-// Every family app installed in `dirs`: [{ id, name, path, version }].
+// Every family app installed in `dirs`: [{ id, name, path, version }]. A copy under its former
+// name has `into`, where its new copy goes (its old one going to the Bin).
 export async function installedCopies({ dirs = appDirs(), family = FAMILY } = {}) {
   const found = [];
   for (const dir of dirs) {
-    for (const { id, name } of family) {
-      const place = path.join(dir, `${name}.app`);
-      if (!existsSync(place)) continue;
-      found.push({ id, name, path: place, version: await versionOf(place) });
+    for (const { id, name, formerly } of family) {
+      for (const called of [name, formerly].filter(Boolean)) {
+        const place = path.join(dir, `${called}.app`);
+        if (!existsSync(place)) continue;
+        const into = called === name ? null : path.join(dir, `${name}.app`);
+        found.push({ id, name, path: place, version: await versionOf(place), ...(into && { into }) });
+      }
     }
   }
   return found;
@@ -105,21 +111,24 @@ export async function stageUpdates({ release, copies, folder, team, progress = (
   return ready;
 }
 
-// Puts each staged copy in its place, the old one to the Bin first (`trash(path)`, Electron's
-// shell.trashItem; else removed). Gives the paths put in place.
+// Puts each staged copy in its place (`into` for a copy under its former name, else where it
+// was), the old one to the Bin first (`trash(path)`, Electron's shell.trashItem; else removed).
+// Gives the paths put in place.
 export async function putInPlace(staged, { trash } = {}) {
   const done = [];
   for (const one of staged) {
     if (!existsSync(one.staged)) continue;
-    if (existsSync(one.path)) {
-      if (trash) await trash(one.path);
-      else await rm(one.path, { recursive: true, force: true });
+    const target = one.into ?? one.path;
+    for (const old of new Set([one.path, target])) {
+      if (!existsSync(old)) continue;
+      if (trash) await trash(old);
+      else await rm(old, { recursive: true, force: true });
     }
-    await rename(one.staged, one.path).catch(async () => {
-      await run('/usr/bin/ditto', [one.staged, one.path]);
+    await rename(one.staged, target).catch(async () => {
+      await run('/usr/bin/ditto', [one.staged, target]);
       await rm(one.staged, { recursive: true, force: true });
     });
-    done.push(one.path);
+    done.push(target);
   }
   return done;
 }
@@ -161,18 +170,18 @@ export async function quitApps(entries, { wait = 20000, grace = 10000, post = (u
   };
 }
 
-// Opens apps (their .app paths) in the background, as SmartDesktop starts them: their tabs go to it.
+// Opens apps (their .app paths) in the background, as openp41ge starts them: their tabs go to it.
 export const openApps = (paths) => Promise.all(paths.map((place) => run('/usr/bin/open', ['-g', place]).catch(() => {})));
 
 // "SmartDoc", "SmartDoc and SmartPlan", "SmartDoc, SmartPlan and SmartSpec".
 export const namesOf = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
-// SmartDesktop's update status, from its own (`own`, electron-updater's: { state, next, percent,
+// openp41ge's update status, from its own (`own`, electron-updater's: { state, next, percent,
 // message }) and the family's (`family`: { state: idle, checking, downloading, ready or error,
 // names (the apps being downloaded), staged (those ready), next, percent, message }), as the update
-// toast shows it: one download, then one Restart to Update for all (`self`, SmartDesktop's own
+// toast shows it: one download, then one Restart to Update for all (`self`, openp41ge's own
 // among them; `apps`, the others' names; `summary`, what the toast says).
-export function combineStatus(own, family, name = 'SmartDesktop') {
+export function combineStatus(own, family, name = 'openp41ge') {
   const apps = family.state === 'ready' ? family.staged.map((one) => one.name) : [];
   const next = own.next ?? family.next;
   const loading = [own, family].filter((one) => one.state === 'downloading');

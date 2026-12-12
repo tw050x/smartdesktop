@@ -1,5 +1,5 @@
 // Settings: a modal in the window, opened from the app menu's Settings… (⌘,), the same in every app
-// with tabs (SmartDesktop's settings are a window of its own). Closes with its close button, Escape,
+// with tabs (openp41ge's settings are a window of its own). Closes with its close button, Escape,
 // or a click outside it. Holds the app's Appearance: as the system is, light or dark, applied at
 // once (main.js keeps it); and the app's version (`name` and its version). Its updates show in the
 // update toast (update-toast.js), and the app menu's Check for Updates… looks for one now. An app

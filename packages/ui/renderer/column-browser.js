@@ -103,9 +103,9 @@ export function createColumnBrowser({ el = document.createElement('div'), classN
   // Home rising in as it arrives is the app's own animation (`arriving` on the row of columns);
   // once it has, it's let go, so only new columns move after that.
   // Home that has just taken another app's place in the window (its first column's type chosen,
-  // SmartDesktop's `smartdesktopArrival`) doesn't rise in: it's the same place, its first column
+  // openp41ge's `openp41geArrival`) doesn't rise in: it's the same place, its first column
   // swapped (the user's choice).
-  let swapped = globalThis.smartdesktopArrival === 'swap';
+  let swapped = globalThis.openp41geArrival === 'swap';
   let arrived = null;
   new MutationObserver(() => {
     if (!el.classList.contains('arriving') || arrived) return;
@@ -196,7 +196,7 @@ export function createColumnBrowser({ el = document.createElement('div'), classN
   }
   // Home swapping for another app's (its first column's type chosen, home-type.js): the first
   // column fades out where it is, no sliding (the user's choice), and the other home's fades in, in
-  // the same place, once it's shown (SmartDesktop says so: `smartdesktop-shown`). `back()` undoes
+  // the same place, once it's shown (openp41ge says so: `openp41ge-shown`). `back()` undoes
   // the fade, if the other home didn't come.
   const FADE_MS = 160;
   el.fadeOut = () => {
@@ -210,7 +210,7 @@ export function createColumnBrowser({ el = document.createElement('div'), classN
   // anew before it's shown.)
   let fadeIn = swapped;
   let shownYet = false;
-  if (swapped) window.addEventListener('smartdesktop-shown', () => (shownYet = true), { once: true });
+  if (swapped) window.addEventListener('openp41ge-shown', () => (shownYet = true), { once: true });
   function heldForFadeIn() {
     fadeIn = false;
     el.style.opacity = '0';
@@ -221,10 +221,10 @@ export function createColumnBrowser({ el = document.createElement('div'), classN
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-in' });
       el.style.opacity = '';
     };
-    // A home swapped in fades in once SmartDesktop's Home says it's shown (desktop-home.js, once
+    // A home swapped in fades in once openp41ge's Home says it's shown (desktop-home.js, once
     // it has drawn and the one before has gone); said before it first drew, it fades in now.
     if (shownYet) go();
-    else window.addEventListener('smartdesktop-shown', go, { once: true });
+    else window.addEventListener('openp41ge-shown', go, { once: true });
   }
   // From `from` on, taken away (see show).
   el.leave = (from = 0) => {

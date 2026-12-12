@@ -2,7 +2,7 @@ import { customScrollbar } from './scrollbar.js';
 import { rubberBand } from './rubber-band.js';
 import { failureText } from './ai-progress.js';
 
-// SmartDesktop's chat panel, shared with SmartDoc's and SmartSpec's website demos, which draw the
+// openp41ge's chat panel, shared with SmartDoc's and SmartSpec's website demos, which draw the
 // chat with it (their chat-window.js), so the sites show the chat as it is.
 //
 // A chat: where the user works with their own Claude or ChatGPT (see main/agent.js) on what's open
@@ -12,7 +12,7 @@ import { failureText } from './ai-progress.js';
 // empty chat says what to ask there, and the shortcuts over the message box are theirs. Without an
 // AI set up, it says so, and the setup window does the rest.
 //
-// It came from the chat SmartDoc and SmartSpec each had (chat-panel.js, before SmartDesktop): one
+// It came from the chat SmartDoc and SmartSpec each had (chat-panel.js, before openp41ge): one
 // conversation, no threads (the user found them hard to find and unclear), and nothing to decide in
 // it: that's done in the apps, where what's decided is. What the user does there is posted to the
 // conversation as quiet lines of context (see note in main/agent.js), which go to the AI with their
@@ -23,7 +23,7 @@ import { failureText } from './ai-progress.js';
 // once what brought it has gone and come again (`key` says which it is).
 const DEFAULT_HINT = 'Ask about what’s open in SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan, or ask your AI to work on it. Each step shows here as it’s done.';
 const CHATLESS_HINT = 'Open SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan to chat';
-// With none open but some SmartDesktop can open (`canOpen`), the AI opens what it needs itself.
+// With none open but some openp41ge can open (`canOpen`), the AI opens what it needs itself.
 const OPENS_APPS_HINT = 'Ask your AI anything: it opens SmartDoc, SmartSpec, SmartAd, SmartPrep or SmartPlan when it needs them. Each step shows here as it’s done.';
 
 // The send button's icons: an up arrow with a chevron head to send, a square to stop the AI.
@@ -138,7 +138,7 @@ export function createChatPanel({ el, api, chatId }) {
   const ready = () => Boolean(setup()?.installed && setup()?.loggedIn);
   const aiName = () => setup()?.name ?? (provider === 'codex' ? 'ChatGPT' : 'Claude');
   // Neither app open: the AI would have no tools, so nothing can be sent, and it says why.
-  // No app open, and none SmartDesktop can open for the AI (`canOpen`).
+  // No app open, and none openp41ge can open for the AI (`canOpen`).
   const chatless = () => !state.connected?.length && !state.canOpen;
 
   async function send(text) {

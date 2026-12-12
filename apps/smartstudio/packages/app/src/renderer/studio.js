@@ -1,11 +1,11 @@
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
-import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
+import { rubberBand } from '@openp41ge/ui/renderer/rubber-band.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 import { clock, createTimeline } from './timeline.js';
 
 // The tab's content: home (the user's projects, in folders), or one project: a prompt to make
@@ -81,7 +81,7 @@ const STATUS = { queued: 'Waiting', running: 'Making…', failed: 'Failed' };
 // request, in the chat.
 // Where a take's file plays from: studio-media:// in SmartStudio's own window (main.js serves it);
 // shown in another app's window, or a browser, the page is served over HTTP, and so is its media,
-// beside its pages (see @smartdesktop/ui's main/guests.js).
+// beside its pages (see @openp41ge/ui's main/guests.js).
 function takeSource(projectId, file) {
   const take = `take/${encodeURIComponent(projectId)}/${encodeURIComponent(file)}`;
   if (!/^https?:$/.test(location.protocol)) return `studio-media://${take}`;
@@ -100,11 +100,11 @@ const IMAGE_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" 
 const bytes = (size) => (size >= 1024 ** 3 ? `${(size / 1024 ** 3).toFixed(1)} GB` : size >= 1024 ** 2 ? `${(size / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`);
 
 // `layer`: whose class says a project is open (the page's body; the home's own element in
-// SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()`
+// openp41ge's Home, home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()`
 // its keys let go.
 export function createStudio({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {}, onAsk = () => {} }) {
   // Home's columns, in the family's column browser, its first column's title the selection box of
-  // what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js). A subfolder's
+  // what home shows (@openp41ge/ui's renderer/column-browser.js, home-type.js). A subfolder's
   // column lies over its folder's: one clicked goes back to that folder.
   const homeColumns = createColumnBrowser({
     className: 'browser home-projects',
@@ -238,7 +238,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
   // --- Home ---------------------------------------------------------------------------------
 
   // Home: the user's projects, in folders (the user's choice, 2026-11-28: all folders work the same,
-  // as SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @smartdesktop/ui's
+  // as SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @openp41ge/ui's
   // main/folders.js), a column for each folder open from the top level, each subfolder's stacked
   // over its folder's so their titles read as breadcrumbs (column-browser.js). A column is its
   // folders, by name, then its projects, most recently changed first; under its title, New folder
@@ -626,7 +626,7 @@ export function createStudio({ el, bottomBar, goal: goalEl, api, layer = documen
     const takes = h('div', { className: 'studio-takes', 'aria-label': 'Takes' });
     const empty = h('p', { className: 'studio-empty' }, 'Nothing made yet. Describe what you want above and press Generate. Your AI can make takes here too.');
     // The user's files given to the project, to steer what's made (resources: dropped on a
-    // SmartDesktop window), each with its player; shown only once there are any.
+    // openp41ge window), each with its player; shown only once there are any.
     const resourceList = h('div', { className: 'studio-resources', 'aria-label': 'Resources' });
     const resourceHeading = h('h2', { className: 'studio-heading', hidden: true }, 'Resources');
     let resourcesShown = null;

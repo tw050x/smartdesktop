@@ -1,5 +1,5 @@
 // What an AI is doing, from the SmartStudio tool it calls, as the user would say it: each step the
-// chat shows (SmartDesktop's steps.js and agent.js, once SmartDesktop connects to SmartStudio), one
+// chat shows (openp41ge's steps.js and agent.js, once openp41ge connects to SmartStudio), one
 // file for both. No Node here, so a website's demo could use it too.
 
 // A stretch of a take, as minutes and seconds: 0:42–0:51.

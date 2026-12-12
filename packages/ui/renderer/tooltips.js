@@ -17,7 +17,7 @@ const WARM = 400; // how long after one closes the next opens at once
 const GAP = 6;
 
 //
-// `root`: where it listens (the page, or a home module's shadow root in SmartDesktop's Home);
+// `root`: where it listens (the page, or a home module's shadow root in openp41ge's Home);
 // `layer`: where the card goes (in the shadow root too, so the app's own styles draw it); `own`:
 // false for a page showing none of its own (SmartDoc's, the user's choice, 2026-12-08), its titles
 // still taken off so the browser's never show, and the top bar's still drawn (`showAt`); there an

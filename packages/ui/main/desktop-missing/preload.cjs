@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// The SmartDesktop-missing window's only reach into the app: installing, its progress, its answer and
+// The openp41ge-missing window's only reach into the app: installing, its progress, its answer and
 // its height (see desktop-missing.js).
 contextBridge.exposeInMainWorld('desktopMissing', {
   install: () => ipcRenderer.send('desktop-missing-install'),

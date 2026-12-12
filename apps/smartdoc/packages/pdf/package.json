@@ -20,7 +20,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tw050x/smartdesktop.git",
+    "url": "git+https://github.com/openp41ge/apps.git",
     "directory": "apps/smartdoc/packages/pdf"
   },
   "homepage": "https://smartdoc.tw050x.net/",

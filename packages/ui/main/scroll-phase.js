@@ -7,8 +7,8 @@ import path from 'node:path';
 // (`scroll-phase`: { fingers, coasting }), whose rubber banding follows them as a native scroll view
 // does (renderer/rubber-band.js; each preload passes them on). Only the changes are sent: a few each
 // scroll. Without the module (not built, another platform, or it failed to load), the pages go on
-// as they did, guessing. The user's choice, 2026-11-28 for SmartDesktop's windows, 2026-12-02 for the
-// apps' own (an app used without SmartDesktop).
+// as they did, guessing. The user's choice, 2026-11-28 for openp41ge's windows, 2026-12-02 for the
+// apps' own (an app used without openp41ge).
 //
 // `file`: the app's built module (its main.js knows where its build/ is).
 export function startScrollPhases(file) {

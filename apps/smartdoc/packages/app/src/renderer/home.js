@@ -1,5 +1,5 @@
 // The home screen, shown with no document open: columns to browse the documents in the list, in the
-// family's column browser (@smartdesktop/ui's renderer/column-browser.js: each choice adds a column
+// family's column browser (@openp41ge/ui's renderer/column-browser.js: each choice adds a column
 // on the right, the row of them scrolling sideways). Choosing a document lists its variations ("Original", its own drafts, then one per
 // purpose, such as a job a CV is tailored to); choosing a variation lists its drafts, newest
 // first, each with a line for each review it has (one per tool: where it stands), which opens
@@ -12,7 +12,7 @@
 // above the list, the columns are the path), so folders nest to any depth, a column each. The first
 // column's title is what home shows, to choose another app's (home-type.js). Things move by
 // dragging onto a folder or a column's list, where hovering over a folder opens it on the way; or by
-// Cut and Paste. Folders only organise the list (see @smartdesktop/ui/main/folders.js).
+// Cut and Paste. Folders only organise the list (see @openp41ge/ui/main/folders.js).
 //
 // What waits on the user shows as a pill: on a draft, what its review needs (Decide, Apply), and a
 // draft preview waiting as a row of its own at the top of the drafts; on a variation, a document and
@@ -22,18 +22,18 @@
 // right-click an item to add one, typing a name or choosing one of its scope, and right-click a label
 // for its color. Labels show on everything below the item they're on (see main/labels.js).
 
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
 import { takeOverNote } from './take-over-note.js';
 import { levelOf } from './home-level.js';
 import { actionFor, firstTodo, todoOf } from '../main/home-review-state.js';
 import { LABEL_COLORS, NO_LABELS, labelsOn, labelsToChoose } from '../main/labels.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
-import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
+import { openContextMenu } from '@openp41ge/ui/renderer/context-menu.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 
 const icon = (paths, size = 14) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/></svg>';
@@ -83,7 +83,7 @@ function makeColumn(name, id) {
 }
 
 // `homeEl`: where the columns go. `onNewVariation(request)`: the new variation card (variation-card.js).
-// `layer`: where its cards go (the page's body; the home's own element in SmartDesktop's Home,
+// `layer`: where its cards go (the page's body; the home's own element in openp41ge's Home,
 // home-module.js). Gives `update(documents)`, `select(docId)` and `stop()`, letting go of what it
 // listens to on the page.
 export function createHome({ homeEl, api, onNewVariation = null, layer = document.body }) {

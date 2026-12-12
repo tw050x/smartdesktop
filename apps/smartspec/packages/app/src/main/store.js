@@ -1161,7 +1161,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
           target: commentTarget(record, target),
           text: said,
           ...(typeof from === 'string' && from && { from }),
-          // Said again from an earlier one, it's the same conversation (its thread, in SmartDesktop).
+          // Said again from an earlier one, it's the same conversation (its thread, in openp41ge).
           ...(typeof from === 'string' && from && { thread: (await readComments(schemaId)).find((one) => one.id === from)?.thread ?? from }),
           createdAt: now(),
           replies: [],
@@ -1217,7 +1217,7 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
     // --- Deleting a thread ---
     // The user deletes a thread when they've changed their mind about it and what it changed (the
     // user's choice, 2026-12-10): every comment in it is marked, never removed (comments are an audit
-    // trail), and counts for nothing from then on. The AI undoes what it changed (SmartDesktop's chat
+    // trail), and counts for nothing from then on. The AI undoes what it changed (openp41ge's chat
     // for the tab, delegating to the threads, or an AI connected by hand, which sees it in
     // get_comments) and says when it's done (finishThread); meanwhile the proposal can't be accepted.
     // A deleted thread can be restored: its changes are redone the same way.

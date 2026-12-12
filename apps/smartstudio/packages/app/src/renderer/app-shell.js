@@ -1,13 +1,13 @@
 import { APP_MARKUP } from './app-markup.js';
-import { watchArrowKeys } from '@smartdesktop/ui/renderer/arrow-nav.js';
-import { createTabStrip } from '@smartdesktop/ui/renderer/tab-strip.js';
-import { installTooltips } from '@smartdesktop/ui/renderer/tooltips.js';
-import { rubberBandAll } from '@smartdesktop/ui/renderer/rubber-band.js';
-import { createIconPicker } from '@smartdesktop/ui/renderer/icon-picker.js';
+import { watchArrowKeys } from '@openp41ge/ui/renderer/arrow-nav.js';
+import { createTabStrip } from '@openp41ge/ui/renderer/tab-strip.js';
+import { installTooltips } from '@openp41ge/ui/renderer/tooltips.js';
+import { rubberBandAll } from '@openp41ge/ui/renderer/rubber-band.js';
+import { createIconPicker } from '@openp41ge/ui/renderer/icon-picker.js';
 import { createStudio } from './studio.js';
-import { createServerStatus } from '@smartdesktop/ui/renderer/server-status.js';
+import { createServerStatus } from '@openp41ge/ui/renderer/server-status.js';
 import { createSettings } from './settings.js';
-import { createUpdateToast } from '@smartdesktop/ui/renderer/update-toast.js';
+import { createUpdateToast } from '@openp41ge/ui/renderer/update-toast.js';
 import { startChat } from './chat-link.js';
 
 // The window's interface, given the API it works through (window.smartstudio, from the preload

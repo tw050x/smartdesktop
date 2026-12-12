@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { ICONS } from '@smartdesktop/ui/main/icons.js';
+import { ICONS } from '@openp41ge/ui/main/icons.js';
 
 // The app's MCP server: its instructions and tools. Kept apart from the HTTP server (mcp-server.js)
 // and Electron, so the tests can build it too: the launcher keeps a copy of what it lists

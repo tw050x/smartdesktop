@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Resources (the user's choice, 2026-11-30): files the user gives an app (dropped on a SmartDesktop
+// Resources (the user's choice, 2026-11-30): files the user gives an app (dropped on a openp41ge
 // window, say) to steer what's made, never what's made itself: a song to sound like, a picture to
 // start a clip from, a logo for an ad. Each is copied into the app's data (the user's choice: the
 // original can move or go), in a folder of what it belongs to (a project's, an ad's):

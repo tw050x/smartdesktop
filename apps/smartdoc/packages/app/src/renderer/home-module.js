@@ -1,13 +1,13 @@
-// SmartDoc's home as a module, for SmartDesktop's Home (@smartdesktop/ui's renderer/home-module.js):
+// SmartDoc's home as a module, for openp41ge's Home (@openp41ge/ui's renderer/home-module.js):
 // the documents' columns (a column for each folder open), then the variations and drafts, drawn in
 // the home's own element, with what Home does beside it: the new variation card and the icon
 // picker. Built as `home-module.js` (see vite.config.js); SmartDoc's own Home tab (without
-// SmartDesktop) is its index.html, as before. (Dropping a PDF on home to open it needs the file's
+// openp41ge) is its index.html, as before. (Dropping a PDF on home to open it needs the file's
 // place on this Mac, which only a page of SmartDoc's own has.)
 import css from './styles.css?inline';
 import { STATUS_MARKUP } from './app-markup.js';
-import { homeModule } from '@smartdesktop/ui/renderer/home-module.js';
-import { createIconPicker } from '@smartdesktop/ui/renderer/icon-picker.js';
+import { homeModule } from '@openp41ge/ui/renderer/home-module.js';
+import { createIconPicker } from '@openp41ge/ui/renderer/icon-picker.js';
 import { createHome } from './home.js';
 import { createVariationCard } from './variation-card.js';
 

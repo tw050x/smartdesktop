@@ -1,21 +1,21 @@
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
 import { CONTRACT, IMPLEMENTATION, cellsOf, cellsText, connectedPairs, isInternalLink, neighboursOf, parseLink, partName, TABLE_ROWS_SHOWN, tableSummary } from '../main/items.js';
-import { makeCanvas } from '@smartdesktop/ui/renderer/canvas-view.js';
-import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
-import { decideButtons, toolbarButton } from '@smartdesktop/ui/renderer/decide-buttons.js';
-import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, focusOf, layoutToSave, placeNew, setFocusWidth } from '@smartdesktop/ui/renderer/board.js';
-import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
-import { watchPage } from '@smartdesktop/ui/renderer/page-view.js';
+import { makeCanvas } from '@openp41ge/ui/renderer/canvas-view.js';
+import { openContextMenu } from '@openp41ge/ui/renderer/context-menu.js';
+import { decideButtons, toolbarButton } from '@openp41ge/ui/renderer/decide-buttons.js';
+import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, focusOf, layoutToSave, placeNew, setFocusWidth } from '@openp41ge/ui/renderer/board.js';
+import { focusWidth, watchBoard } from '@openp41ge/ui/renderer/board-view.js';
+import { watchPage } from '@openp41ge/ui/renderer/page-view.js';
 import { drawOverview, watchOverview } from './overview-view.js';
-import { about, againButton, cellsIn, commentCard, deleteThreadButton, findQuote, markCells, earlierLine, keyOf, noFurtherActionButton, partFor, targetAt, textOf, watchComments } from '@smartdesktop/ui/renderer/comments.js';
-import { quotePicker } from '@smartdesktop/ui/renderer/quote-picker.js';
-import { closeThread as closeCommentBox, openThread as openCommentBox, refreshThread as refreshCommentBox } from '@smartdesktop/ui/renderer/comment-overlay.js';
-import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
-import { statePill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
-import { closingSuggestion, threadCompose, threadMessages, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
-import { shadeScrolling } from '@smartdesktop/ui/renderer/scroll-shade.js';
-import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
-import { watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
+import { about, againButton, cellsIn, commentCard, deleteThreadButton, findQuote, markCells, earlierLine, keyOf, noFurtherActionButton, partFor, targetAt, textOf, watchComments } from '@openp41ge/ui/renderer/comments.js';
+import { quotePicker } from '@openp41ge/ui/renderer/quote-picker.js';
+import { closeThread as closeCommentBox, openThread as openCommentBox, refreshThread as refreshCommentBox } from '@openp41ge/ui/renderer/comment-overlay.js';
+import { createThreadPanel } from '@openp41ge/ui/renderer/thread-panel.js';
+import { statePill, threadTab } from '@openp41ge/ui/renderer/thread-tab.js';
+import { closingSuggestion, threadCompose, threadMessages, threadWorking } from '@openp41ge/ui/renderer/thread-chat.js';
+import { shadeScrolling } from '@openp41ge/ui/renderer/scroll-shade.js';
+import { rubberBand } from '@openp41ge/ui/renderer/rubber-band.js';
+import { watchLongPress } from '@openp41ge/ui/renderer/long-press.js';
 import { itemView, kindLabel, sequenceKey, wipeView } from './item-views.js';
 import { markInline, markSides, readText } from './diff-marks.js';
 import { markScrolling } from './scroll-marks.js';
@@ -23,12 +23,12 @@ import { diffOf, sideDiff } from './item-diffs.js';
 import { CROSS, openCompare } from './compare-view.js';
 import { plainText, renderMarkdown } from './markdown.js';
 import { levelOf } from './home-level.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 import { contractPlain, contractStanding, renderContract } from './contract-view.js';
 import { renderImplementation, sourceLine } from './implementation-view.js';
 import { openDecisionLog, openDeletedThreads } from './decision-log.js';
@@ -190,7 +190,7 @@ const smoothly = () => typeof document.startViewTransition === 'function' && doc
 // the AI, about what the user looked at or did ({ text, detail, focus, about }: see note in
 // main/agent.js).
 // `layer`: where its cards, menus and dialogs go, and whose class says a schematic is open (the
-// page's body; the home's own element in SmartDesktop's Home, home-module.js). Gives `{ ready, stop }`:
+// page's body; the home's own element in openp41ge's Home, home-module.js). Gives `{ ready, stop }`:
 // `ready` once first drawn, `stop()` letting go of what it listens to on the page.
 export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // A level: { schemaId, draftId (null for the latest), proposal (showing the proposed change),
@@ -2004,7 +2004,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     // Comments on the whole schematic, as cards on the board.
     const wholeCards = onWhole.map((comment) => h('article', { className: 'board-item board-comment', 'data-item': `${WHOLE}${comment.id}`, 'aria-label': 'Comment on the whole schematic' },
       h('div', { className: 'board-card comment-board-card' }, wholeCommentCard(here, on, comment))));
-    // With SmartDesktop, the threads on items are cards too, as SmartDoc's beside its pages are (the
+    // With openp41ge, the threads on items are cards too, as SmartDoc's beside its pages are (the
     // user's choice, 2026-12-09: no markers): each tied to its item (`data-with`), showing only while
     // that item is open in the middle, dragged about as any card.
     const itemThreads = desktopThere ? groups : [];
@@ -2835,7 +2835,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   // The boxes of comments for the board: `open(target, x, y, writing)` opens the box on what
   // `target` is on, with the comments already there; `find(key)` gives what opens it again after the
   // page is drawn again (see comment-overlay.js).
-  // With SmartDesktop on this Mac, each is a thread (the user's choice, 2026-12-09, as SmartDoc's
+  // With openp41ge on this Mac, each is a thread (the user's choice, 2026-12-09, as SmartDoc's
   // cards are): a conversation with the AI, the comment its first message, what's written after it
   // going on in the same conversation (see chatFor).
   function threadsFor(here, on, groups, titleFor) {
@@ -2889,7 +2889,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   // choice, 2026-12-09: the same card): its kind and outcome along its head with No further action
   // and its minimise button, what it's on and the conversation, and the box to write in at its foot.
   // Moved by its head and resized from its edges, kept where it was put; it stays open until
-  // minimised (Escape too). Without SmartDesktop, comments keep their box (comment-overlay.js).
+  // minimised (Escape too). Without openp41ge, comments keep their box (comment-overlay.js).
   let threadPanel = null;
   let panelKey = null;
   function showThreadPanel(key, options, at = null) {
@@ -3091,7 +3091,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     const ranges = bodiesOf(target.item).map((body) => findQuote(body.querySelector('.document-sheet') ?? body, target.quote)).filter(Boolean);
     if (ranges.length) CSS.highlights.set('thread-quote', new Highlight(...ranges));
   }
-  // The comment box, or with SmartDesktop the thread's panel.
+  // The comment box, or with openp41ge the thread's panel.
   function openThread({ key, x, y, ...options }) {
     if (!options.chat) {
       openCommentBox({ key, x, y, ...options });
@@ -3111,7 +3111,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   }
   // Drawn again: each opens again on what it was on, if that's still there.
   // A thread whose first message has just been sent, until the board drawn again has it: its
-  // thread's first news from SmartDesktop comes before that, and closed it (the user's choice,
+  // thread's first news from openp41ge comes before that, and closed it (the user's choice,
   // 2026-12-10: it stays open as the first message goes).
   let sentFirst = null;
   function refreshThread(find) {
@@ -3127,7 +3127,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
     if (event.key === 'Escape' && threadPanel?.shown && !event.defaultPrevented) closeThread();
   });
 
-  // Each comment's thread with the AI, with SmartDesktop (see main.js's add-comment): what was said,
+  // Each comment's thread with the AI, with openp41ge (see main.js's add-comment): what was said,
   // by thread key (`<schematic>/<the comment's thread, or its id>`), and whether its AI is at work.
   // Asked for as a box opens, then kept up to date as it goes (onThread).
   const threadChats = new Map();
@@ -3258,7 +3258,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
   // is called once it's written, to put its card where it was pressed on the board; on the overview
   // it's kept with the comment, as `at`.
   function commentOnWhole(here, on, shown, event, placed, at = null) {
-    // With SmartDesktop, a thread: its first message makes the comment, and the box stays on it.
+    // With openp41ge, a thread: its first message makes the comment, and the box stays on it.
     if (desktopThere) {
       here.wholeNew = null;
       here.placeWhole = placed;
@@ -3292,7 +3292,7 @@ export function createSchemas({ el, bottomBar, crumbs, draftNav, viewSwitch, api
         h('span', { className: 'comment-earlier-foot' }, earlierLine(comment), againButton(comment, commentAgain(here, on))))
       : commentCard(comment, { onNoFurtherAction: flagComment(here) });
     if (!desktopThere) return card;
-    // With SmartDesktop it's a thread, and its card is the family's tab, as SmartDoc's side cards are
+    // With openp41ge it's a thread, and its card is the family's tab, as SmartDoc's side cards are
     // (the user's choice, 2026-12-09): its kind and where its thread stands, and a short title; what's
     // said is in its panel, opened by a click. Dragged about the board as any card (a div, as the
     // board doesn't pick up its buttons).

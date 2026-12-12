@@ -13,9 +13,9 @@ name: Release
 #   - the macOS app, signed and notarised: a disk image per architecture (<Name>-mac-<arch>.dmg) and a
 #     zip per architecture with its blockmap (<app>-<version>-mac-<arch>.zip)
 #   - its update file, which its updater and its CLI's install read in the latest release: its
-#     channel's, <app>-mac.yml (SmartDesktop's latest-mac.yml, as copies of it from before read)
+#     channel's, <app>-mac.yml (openp41ge's latest-mac.yml, as copies of it from before read)
 #   - its installer ("Install <Name>.app", packages/installer), signed, notarised and stapled, zipped
-#     as Install-<Name>.zip (every app but SmartDesktop, which they install): the websites link to
+#     as Install-<Name>.zip (every app but openp41ge, which they install): the websites link to
 #     …/releases/latest/download/Install-<Name>.zip
 # and SHA256SUMS.txt for them all. Then each app's npm packages already on npm (its CLI, SmartDoc's
 # PDF converter) are staged on npm for a maintainer to approve: npm trusts this workflow (trusted
@@ -50,7 +50,7 @@ jobs:
         id: version
         run: |
           node scripts/check-versions.mjs
-          echo "version=$(node -p "require('./apps/smartdesktop/packages/app/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./apps/openp41ge/packages/app/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Check for a successful Prerequisites run on this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        app: [smartdoc, smartspec, smartad, smartprep, smartplan, smartstudio, smartdesktop]
+        app: [smartdoc, smartspec, smartad, smartprep, smartplan, smartstudio, openp41ge]
     env:
       APP: ${{ matrix.app }}
     steps:
@@ -149,9 +149,9 @@ jobs:
             xcrun stapler validate "$dir/$NAME.app"
           done
 
-      # The installer the app's website offers (every app but SmartDesktop, which they install).
+      # The installer the app's website offers (every app but openp41ge, which they install).
       - name: Build the installer
-        if: matrix.app != 'smartdesktop'
+        if: matrix.app != 'openp41ge'
         env:
           NAME: ${{ steps.about.outputs.name }}
         run: packages/installer/build.sh "$APP" "$NAME" "apps/$APP/dist/installer"
@@ -159,7 +159,7 @@ jobs:
       # Signed with the same certificate as the app (from CSC_LINK, in a keychain of its own),
       # notarised and stapled, so it opens with no warning.
       - name: Sign and notarise the installer
-        if: matrix.app != 'smartdesktop' && steps.signing.outputs.signed == 'true'
+        if: matrix.app != 'openp41ge' && steps.signing.outputs.signed == 'true'
         working-directory: apps/${{ matrix.app }}/dist/installer
         env:
           NAME: ${{ steps.about.outputs.name }}
@@ -190,7 +190,7 @@ jobs:
           security delete-keychain "$keychain"
 
       - name: Zip the installer
-        if: matrix.app != 'smartdesktop'
+        if: matrix.app != 'openp41ge'
         working-directory: apps/${{ matrix.app }}/dist
         env:
           NAME: ${{ steps.about.outputs.name }}
@@ -305,7 +305,7 @@ jobs:
           TAG: ${{ steps.check.outputs.tag }}
           PREVIOUS: ${{ steps.check.outputs.previous }}
         run: |
-          gh release create "$TAG" artifacts/* --target "$GITHUB_SHA" --title "SmartDesktop $VERSION" --latest \
+          gh release create "$TAG" artifacts/* --target "$GITHUB_SHA" --title "openp41ge $VERSION" --latest \
             --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"}
 
       # Staged: the trusted publisher only allows `npm stage publish` (npm 11.15.0 or later; Node 22

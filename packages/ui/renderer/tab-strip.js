@@ -4,7 +4,7 @@
 // icon that can't be closed or moved, and the only tab showing home; each other tab shows a document
 // (a schematic, a topic, a board…), by its name, with a button to close it. An AI working in a tab
 // has its name in a pill at the tab's start, inside it, as Chrome marks a tab an AI controls (the
-// user's choice, 2026-11-26); a chat's (SmartDesktop's) brings that chat forward when clicked, any
+// user's choice, 2026-11-26); a chat's (openp41ge's) brings that chat forward when clicked, any
 // other does nothing. The window has tabs rather than opening more windows (the user's choice; more
 // windows are still allowed). The status pill opens the status panel (server-status.js) in the tab
 // showing.
@@ -25,13 +25,13 @@
 //
 // The app draws it in the window's own page (tabs.html, see tabs.js), above the tabs' pages, from
 // what the main process sends (`onTabs`: { tabs, back, forward, status }); the website's demo draws
-// it in its page, from what its stand-in API sends. The same in every app (@smartdesktop/ui):
+// it in its page, from what its stand-in API sends. The same in every app (@openp41ge/ui):
 // SmartDoc's New renderer switch shows only when the state says where it stands (`reader`).
 import { iconSvg } from '../main/icons.js';
 import { shareStyle } from './shared-styles.js';
 
 const HOME_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/></svg>';
-// A chat in SmartDesktop owning the tab: a speech bubble, a button beside its close button.
+// A chat in openp41ge owning the tab: a speech bubble, a button beside its close button.
 const CHAT_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const CLOSE_PANEL_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -308,7 +308,7 @@ export function createTabStrip({ el, api }) {
         close.addEventListener('click', () => api.tabClose?.(tab.id));
         node.append(title);
         // A tab a chat owns, with no AI in it now, has a button beside its close button bringing that
-        // chat forward in SmartDesktop, ready to type in (the user's choice); with its AI in it, the
+        // chat forward in openp41ge, ready to type in (the user's choice); with its AI in it, the
         // pill before the tab does.
         if (tab.chat && !tab.ai) {
           const chat = document.createElement('button');

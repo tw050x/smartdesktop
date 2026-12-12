@@ -1,5 +1,5 @@
-// The site's app window (window.html): SmartDesktop's window as the app draws it. Its top bar is the
-// family's own (@smartdesktop/ui's tab-strip.js, the code SmartDesktop's windows run), given the
+// The site's app window (window.html): openp41ge's window as the app draws it. Its top bar is the
+// family's own (@openp41ge/ui's tab-strip.js, the code openp41ge's windows run), given the
 // window's tabs by a stand-in for the app's API; each tab's pane is that app's demo, with its own top
 // bar off (?bare), or a still for an app with no demo yet. The AI's pill shows in a tab while its
 // demo's AI is at work, as the demo's stand-in API says (its chat running).

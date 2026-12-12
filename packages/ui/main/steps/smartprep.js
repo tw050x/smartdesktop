@@ -1,5 +1,5 @@
 // What an AI is doing, from the SmartPrep tool it calls, as the user would say it: each step the
-// chat shows (SmartDesktop's steps.js and agent.js), one file for SmartPrep and SmartDesktop alike.
+// chat shows (openp41ge's steps.js and agent.js), one file for SmartPrep and openp41ge alike.
 // No Node here, so a website's demo could use it too.
 
 export function describeStep(name, input = {}) {

@@ -4,7 +4,7 @@ Design adverts for the web with your own AI. SmartAd is a desktop app that your 
 
 This package is the `smartad` command.
 
-SmartAd must be installed in your Applications folder: that's where `setup` and your agents expect it. If you download it from the [releases](https://github.com/tw050x/smartdesktop/releases/latest), drag it into Applications.
+SmartAd must be installed in your Applications folder: that's where `setup` and your agents expect it. If you download it from the [releases](https://github.com/openp41ge/apps/releases/latest), drag it into Applications.
 
 ## Install the app
 

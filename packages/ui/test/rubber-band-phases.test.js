@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-// rubber-band.js in a stand-in page: a window that hears SmartDesktop's scroll phases, animation
+// rubber-band.js in a stand-in page: a window that hears openp41ge's scroll phases, animation
 // frames run by hand, and a list at its end, scrolled with wheel events.
 globalThis.window = new EventTarget();
 let now = 0;
@@ -38,7 +38,7 @@ const run = (ms) => {
     for (const frame of due) frame(now);
   }
 };
-const phase = (name) => window.dispatchEvent(new Event(`smartdesktop-scroll-${name}`));
+const phase = (name) => window.dispatchEvent(new Event(`openp41ge-scroll-${name}`));
 
 test('with macOS’s phases: the fingers pull and hold it out, and lifting them lets go at once', () => {
   const { shows, wheel } = list();

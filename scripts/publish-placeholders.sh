@@ -9,7 +9,7 @@
 #   sh scripts/publish-placeholders.sh
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-version=$(node -p "require('$here/apps/smartdesktop/packages/app/package.json').version")
+version=$(node -p "require('$here/apps/openp41ge/packages/app/package.json').version")
 for json in "$here"/apps/*/packages/*/package.json; do
   [ "$(node -p "Boolean(require('$json').private)")" = true ] && continue
   [ "$(node -p "require('$json').version")" = "$version" ] || continue # (a package of its own version)
@@ -29,10 +29,10 @@ for json in "$here"/apps/*/packages/*/package.json; do
   "version": "0.0.0",
   "description": "A placeholder: the first real version follows shortly. $description",
   "license": "MIT",
-  "homepage": "https://github.com/tw050x/smartdesktop/tree/master/apps/$app",
+  "homepage": "https://github.com/openp41ge/apps/tree/master/apps/$app",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tw050x/smartdesktop.git",
+    "url": "git+https://github.com/openp41ge/apps.git",
     "directory": "$directory"
   },
   "files": ["README.md"]
@@ -41,7 +41,7 @@ JSON
   cat >"$dir/README.md" <<README
 # $name
 
-A placeholder. $name is published from [tw050x/smartdesktop](https://github.com/tw050x/smartdesktop/tree/master/$directory); use the latest version.
+A placeholder. $name is published from [openp41ge/apps](https://github.com/openp41ge/apps/tree/master/$directory); use the latest version.
 README
   printf 'Code from your authenticator for %s: ' "$name"
   read -r otp

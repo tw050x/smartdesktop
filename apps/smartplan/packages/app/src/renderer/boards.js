@@ -1,12 +1,12 @@
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 import { renderMarkdown } from './markdown.js';
-import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
+import { rubberBand } from '@openp41ge/ui/renderer/rubber-band.js';
 
 // The tab's content: home (the user's boards, in one column), or one board: its lists side by
 // side, each a column of cards, as Trello's are. The main process owns the boards; this asks for
@@ -67,11 +67,11 @@ function dueOf(due) {
 // what it shows (none yet) and what to ask the AI about it, as the chat's shortcuts; `onNote(note)`
 // gives the chat a line of context for the AI, about what the user did; and
 // `onChooseIcon(request)` opens the icon picker for a board. `layer`: where its dialogs go, and
-// whose class says a board is open (the page's body; the home's own element in SmartDesktop's Home,
+// whose class says a board is open (the page's body; the home's own element in openp41ge's Home,
 // home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()` its keys let go.
 export function createBoards({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // Home's columns (one, for now), in the family's column browser, its first column's title the
-  // selection box of what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js).
+  // selection box of what home shows (@openp41ge/ui's renderer/column-browser.js, home-type.js).
   // A subfolder's column lies over its folder's: one clicked goes back to that folder.
   const homeColumns = createColumnBrowser({
     className: 'browser home-boards',
@@ -192,7 +192,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   // --- Home ---------------------------------------------------------------------------------
 
   // Home: the user's boards, in folders (the user's choice, 2026-11-28, as SmartDoc's documents and
-  // SmartSpec's domains: @smartdesktop/ui's main/folders.js), a column for each folder open from the
+  // SmartSpec's domains: @openp41ge/ui's main/folders.js), a column for each folder open from the
   // top level, each subfolder's stacked over its folder's so their titles read as breadcrumbs
   // (column-browser.js). A column is its folders, by name, then its boards, most recently changed
   // first; under its title, New folder and New board. Each board's row is its icon and name, what
@@ -534,7 +534,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   // A new board, from the File menu, or New board in a folder's column (`place`, where it goes).
   // The user names it and makes it themselves (Create Board: To do, Doing and Done, opened in a tab),
   // or sends the chat's AI what it's for, to set up its lists and first cards (the user's choice,
-  // 2026-12-12: no prompt to copy). The AI's button shows only while SmartDesktop is installed.
+  // 2026-12-12: no prompt to copy). The AI's button shows only while openp41ge is installed.
   async function newBoard(place = null) {
     const folder = typeof place === 'string' ? folderById(place) : null;
     if (layer.querySelector('.prompt-dialog')) return;
@@ -595,7 +595,7 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
     layer.append(dialog);
     dialog.showModal();
     name.focus();
-    // No SmartDesktop on this Mac: no chat to send it to.
+    // No openp41ge on this Mac: no chat to send it to.
     const status = await api.desktopStatus?.().catch(() => null);
     if (status === 'missing') ask.remove();
   }

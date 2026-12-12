@@ -4,7 +4,7 @@
 // covered the blue pill under the tab showing, and went whenever that page scrolled. Here it's the
 // ordinary tooltip card, as everywhere else (tooltips.js), not the top bar's blue. One window for
 // every top bar of the app, made when first needed and kept, hidden, between tooltips; it never takes
-// the focus or the pointer. Shared by every app (@smartdesktop/ui).
+// the focus or the pointer. Shared by every app (@openp41ge/ui).
 import { BrowserWindow, screen } from 'electron';
 
 const PAD = 10; // room round the card for its shadow

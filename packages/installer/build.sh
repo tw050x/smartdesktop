@@ -34,8 +34,8 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>SmartDesktopApp</key><string>$APP</string>
-  <key>SmartDesktopAppName</key><string>$NAME</string>
+  <key>Openp41geApp</key><string>$APP</string>
+  <key>Openp41geAppName</key><string>$NAME</string>
 </dict>
 </plist>
 PLIST

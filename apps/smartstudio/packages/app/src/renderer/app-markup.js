@@ -1,7 +1,7 @@
 // The window's markup, put in an empty body before starting the interface (see app-shell.js).
-// The status panel (server-status.js), also drawn over SmartDesktop's Home by the home module.
+// The status panel (server-status.js), also drawn over openp41ge's Home by the home module.
 export const STATUS_MARKUP = `
-<!-- SmartDesktop and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
+<!-- openp41ge and the MCP server: a full-height panel that slides in over the right of the window, above a mask that dulls the rest. -->
 <div class="mcp-mask" id="mcp-mask"></div>
 <aside class="mcp-card" id="mcp-card" role="dialog" aria-modal="true" aria-labelledby="mcp-card-title" inert>
   <div class="panel">
@@ -9,14 +9,14 @@ export const STATUS_MARKUP = `
       <p id="ai-release-text"></p>
       <button type="button" class="secondary-button" id="ai-release-button">Release this window</button>
     </div>
-    <!-- The chat: SmartDesktop, which runs the AI chat for SmartDoc, SmartSpec, SmartAd and SmartStudio and sets up the AI
+    <!-- The chat: openp41ge, which runs the AI chat for SmartDoc, SmartSpec, SmartAd and SmartStudio and sets up the AI
          (see server-status.js and main/desktop.js). -->
     <section class="ai-setup">
       <h3>Chat</h3>
-      <p class="panel-hint">The AI chat is SmartDesktop’s, an app of its own that runs your own AI for SmartDoc, SmartSpec, SmartAd and SmartStudio, in one conversation, in a window floating over theirs. You set up the AI there, from its Set Up AI… (in its app menu, or its Dock icon’s menu).</p>
+      <p class="panel-hint">The AI chat is openp41ge’s, an app of its own that runs your own AI for SmartDoc, SmartSpec, SmartAd and SmartStudio, in one conversation, in a window floating over theirs. You set up the AI there, from its Set Up AI… (in its app menu, or its Dock icon’s menu).</p>
       <div class="ai-list">
         <div class="ai-row">
-          <div class="ai-row-text"><strong>SmartDesktop</strong><span id="desktop-state"></span></div>
+          <div class="ai-row-text"><strong>openp41ge</strong><span id="desktop-state"></span></div>
           <button type="button" class="secondary-button" id="desktop-action" hidden></button>
         </div>
       </div>

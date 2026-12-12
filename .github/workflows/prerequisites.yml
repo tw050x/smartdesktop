@@ -74,9 +74,9 @@ jobs:
       run:
         working-directory: apps/${{ matrix.app }}
     steps:
-      - name: Skip Electron's download for SmartDesktop
+      - name: Skip Electron's download for openp41ge
         # Its tests never start Electron; the other apps' setups are as they were.
-        if: matrix.app == 'smartdesktop'
+        if: matrix.app == 'openp41ge'
         run: echo ELECTRON_SKIP_BINARY_DOWNLOAD=1 >> "$GITHUB_ENV"
         working-directory: .
       - uses: actions/checkout@v4

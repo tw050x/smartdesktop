@@ -257,7 +257,7 @@ body.chat-window-body { display: flex; flex-direction: column; background: var(-
 
 /* The update toast (update-toast.js): centred at the bottom of the window, above everything but
    dialogs. A spinner while a check the user asked for looks, the percentage downloaded, or Restart
-   to Update and Later. The same in SmartDoc, SmartSpec and SmartDesktop. */
+   to Update and Later. The same in SmartDoc, SmartSpec and openp41ge. */
 .update-toast[hidden], .update-toast [hidden] { display: none; }
 .update-toast {
   position: fixed; left: 50%; bottom: 20px; z-index: 50; transform: translateX(-50%);
@@ -293,5 +293,5 @@ body.panel-window { display: flex; flex-direction: column; }
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-checked="true"] { background: light-dark(var(--bg), #46464c); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* SmartDesktop is in beta (and says so in its About panel too). */
+/* openp41ge is in beta (and says so in its About panel too). */
 .beta-tag { padding: 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 1px; }

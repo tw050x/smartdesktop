@@ -26,7 +26,7 @@
 // screen, showing only part of its width, should centre on before the cursor's shown (narrowX):
 // where the cursor first goes, or, for the AI at work, the chat.
 
-import { describeStep } from '@smartdesktop/ui/main/steps/smartdoc.js';
+import { describeStep } from '@openp41ge/ui/main/steps/smartdoc.js';
 import { makeCursor } from './hover.js';
 import { DOCUMENT, VARIATION } from './scenario.js';
 
@@ -170,7 +170,7 @@ export function createDirector({ api }) {
   // In the floating panel of the suggestion opened from its card.
   const inPanel = (selector) => document.querySelector(`.margin-opened:not([hidden]) ${selector}`);
   const panelButton = (label) => [...document.querySelectorAll('.margin-opened:not([hidden]) button')].find((b) => b.textContent.trim() === label);
-  // A row of SmartDesktop's setup window, shown in the chat's window (the setup scene).
+  // A row of openp41ge's setup window, shown in the chat's window (the setup scene).
   const setupRow = (name) => [...(chat?.doc.querySelectorAll('.demo-setup .ai-row') ?? [])].find((r) => r.textContent.includes(name));
   const chatInput = () => inChat('.chat-compose textarea');
   const chatSend = () => inChat('.chat-send');
@@ -266,7 +266,7 @@ export function createDirector({ api }) {
       localStorage.setItem(`smartdoc.view.${DOC.id}`, 'document');
       localStorage.setItem('chat-in-window', '1');
       localStorage.setItem('chat-ai', 'claude');
-      localStorage.setItem('chat-ai:demo', 'claude'); // the demo's chat's own (SmartDesktop's chat keeps one per chat)
+      localStorage.setItem('chat-ai:demo', 'claude'); // the demo's chat's own (openp41ge's chat keeps one per chat)
       localStorage.setItem('opened-card-place', JSON.stringify(PANEL_PLACE));
     } catch {}
   }
@@ -1212,7 +1212,7 @@ export function createDirector({ api }) {
       focus: () => WINDOW,
       beats: () => [wait(600), ...click(() => document.querySelector('#view-switch button[data-view="list"]'))],
     },
-    // Setting an AI up in SmartDesktop's setup window (shown in the chat's window's place): installed
+    // Setting an AI up in openp41ge's setup window (shown in the chat's window's place): installed
     // with its maker's installer, how far it's got where the button was, then signed in on its
     // maker's page.
     'f-setup': {

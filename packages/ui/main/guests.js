@@ -18,10 +18,10 @@
 //   GET  /<token>/tabs/<id>/open          what the tab shows, as this app's own request for opening it
 //                                         ({ open }, null if it can't be moved), for moving it on
 //   POST /<token>/tabs/<id>/focused       the window showing the tab says it's the one the user is in
-//   POST /<token>/menu-click              an item of this app's menu chosen in SmartDesktop's menu bar
+//   POST /<token>/menu-click              an item of this app's menu chosen in openp41ge's menu bar
 //                                         ({ id }, see menu-wire.js)
 //   POST /<token>/menu                    another app's menu, for this app's menu bar while one of its
-//                                         tabs is in front ({ app, menu }: SmartDesktop's)
+//                                         tabs is in front ({ app, menu }: openp41ge's)
 //   POST /<token>/tabs/<id>/answer        the window showing the tab answers what this app asked it
 //                                         to show ({ ask, value }: a menu's choice, a message box's
 //                                         response; asked as `guest-ui` events)
@@ -33,7 +33,7 @@
 //                                         was; or `gid`, a guest tab that app made itself, with
 //                                         its `kind` and whether to bring it forward, `focus`) →
 //                                         { ok } or { ok: false, error }
-//   POST /<token>/quit                    SmartDesktop asks the app to quit so it can update it (with
+//   POST /<token>/quit                    openp41ge asks the app to quit so it can update it (with
 //                                         `quit`; the family's apps updated together, see
 //                                         family-update.js) → { ok }, then it quits
 //   POST /<token>/over                    another app's tab is dragged over `point` (on the screen,
@@ -48,7 +48,7 @@
 // back (`returned(tab, at)`), hearing what its window answered (`answered(tab, ask, value)`); and
 // shows others' (`host(request)`, `over(point)`), hearing which of its tabs the user is in
 // (`focused(tab)`). The server it gives back can also make a guest tab itself (`open(options)`): an
-// app with no windows of its own (SmartDesktop showing them) makes its tabs that way. `media(parts)` gives the file for a media path's
+// app with no windows of its own (openp41ge showing them) makes its tabs that way. `media(parts)` gives the file for a media path's
 // parts, or null. Without
 // `api` it serves no pages (it only shows others'); without `host` it shows none.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -169,7 +169,7 @@ export function startGuestServer({ files = null, api = null, open, close, call, 
         if (file !== root && !file.startsWith(root + path.sep)) return json(res, 403, { error: 'Not allowed' });
         const data = await readFile(file).catch(() => null);
         if (!data) return json(res, 404, { error: 'Not found' });
-        // (Another app's page may import them: SmartDesktop's Home imports each app's home-module.js.
+        // (Another app's page may import them: openp41ge's Home imports each app's home-module.js.
         // The token in the path is what keeps them to the family.)
         res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
         return res.end(data);

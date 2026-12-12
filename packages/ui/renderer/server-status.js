@@ -1,9 +1,9 @@
 // The app's status, at the end of the top bar: a pill saying whether the app is ready to work with
-// an AI (every app's: each gives its name, its id and what to ask Claude for): Ready (green) once its server is running, Get SmartDesktop (amber)
+// an AI (every app's: each gives its name, its id and what to ask Claude for): Ready (green) once its server is running, Get openp41ge (amber)
 // while the app that runs the AI chat isn't installed, Starting… (amber) and Not running (red) for
 // the server. The user wanted one status for the app, not the server's alone. Clicking it dulls the
 // window with a mask (leaving the pill clear) and slides in a full-height panel from the right with
-// the chat (SmartDesktop, which sets up the AI: whether it's connected, and getting it), the
+// the chat (openp41ge, which sets up the AI: whether it's connected, and getting it), the
 // server's details and, folded away, how to connect another AI app by hand. The window's top bar
 // draws the panel's top, the pill at its left and its close button at its right. Connect an AI in the menu opens it too. The panel's drag handle, at its left
 // edge, resizes it, and closes it when dragged below the minimum width.
@@ -18,13 +18,13 @@ const copyIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentC
 const copiedIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
 // The pill's short label, and the server's state in the panel.
-const LABELS = { starting: 'Starting…', running: 'Ready', setup: 'Get SmartDesktop', off: 'Not running' };
+const LABELS = { starting: 'Starting…', running: 'Ready', setup: 'Get openp41ge', off: 'Not running' };
 const STATES = { starting: 'Starting…', running: 'Running', off: 'Not running' };
 
 // `name` is the app's ("SmartSpec"), `kind` the id its server answers /whoami with ("smartspec"),
 // and `askFor` what to ask Claude for once it's connected ("design something in SmartSpec").
 //
-// `root`: where its markup is (the page, or a home module's shadow root in SmartDesktop's Home);
+// `root`: where its markup is (the page, or a home module's shadow root in openp41ge's Home);
 // `body`: what its classes go on (mcp-open…, the page's body, or the home's own element); `vars`:
 // what its width goes on. `stop()` lets go of what it set up on the page.
 export function createServerStatus({ api, name, kind, askFor, root = document, body = document.body, vars = document.documentElement }) {
@@ -35,7 +35,7 @@ export function createServerStatus({ api, name, kind, askFor, root = document, b
   const listening = new AbortController();
   const { signal } = listening;
   // The pill's tooltip, saying what it's about.
-  const TITLES = { starting: `${name} is starting`, setup: `${name}’s server is running, but SmartDesktop, which runs the AI chat, isn’t installed`, off: `${name}’s server isn’t running` };
+  const TITLES = { starting: `${name} is starting`, setup: `${name}’s server is running, but openp41ge, which runs the AI chat, isn’t installed`, off: `${name}’s server isn’t running` };
 
   // Why the server isn't running, for the user: what's using its port, if that's it, and what to do.
   function offReason(status) {
@@ -75,9 +75,9 @@ export function createServerStatus({ api, name, kind, askFor, root = document, b
   const releaseText = byId('ai-release-text');
   let status = { state: 'starting' };
   let aiName = null;
-  let desktop = 'off'; // where SmartDesktop stands: 'connected', 'starting', 'off' or 'missing'
+  let desktop = 'off'; // where openp41ge stands: 'connected', 'starting', 'off' or 'missing'
 
-  // The app's state: the server's, and once it's running, whether SmartDesktop is there for the chat.
+  // The app's state: the server's, and once it's running, whether openp41ge is there for the chat.
   const appState = () => {
     if (status.state !== 'running') return status.state;
     return desktop === 'missing' ? 'setup' : 'running';
@@ -126,16 +126,16 @@ export function createServerStatus({ api, name, kind, askFor, root = document, b
     }
   });
 
-  // The chat: SmartDesktop, an app of its own, which runs the AI chat for every app and sets up the
+  // The chat: openp41ge, an app of its own, which runs the AI chat for every app and sets up the
   // AI. Where it stands, and the one thing to do next: open the chat (which starts it),
   // or get it.
   const chatAppState = byId('desktop-state');
   const chatAppAction = byId('desktop-action');
   const DESKTOP = {
-    connected: { text: 'Connected. Open the chat with Window › Show the Chat (⇧⌘C), or from SmartDesktop’s icon in the Dock.' },
+    connected: { text: 'Connected. Open the chat with Window › Show the Chat (⇧⌘C), or from openp41ge’s icon in the Dock.' },
     starting: { text: 'Starting…' },
     off: { text: 'Not running. It starts when you open the chat.', button: 'Open the Chat', run: () => api.chatToggle() },
-    missing: { text: `Not installed. SmartDesktop runs the AI chat for ${name} and the other apps: download it, then open the chat.`, button: 'Get SmartDesktop', run: () => api.getDesktop() },
+    missing: { text: `Not installed. openp41ge runs the AI chat for ${name} and the other apps: download it, then open the chat.`, button: 'Get openp41ge', run: () => api.getDesktop() },
   };
   function showDesktop() {
     const shown = DESKTOP[desktop] ?? DESKTOP.off;

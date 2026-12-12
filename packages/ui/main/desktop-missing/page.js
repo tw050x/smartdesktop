@@ -1,9 +1,9 @@
-// The window an app shows when SmartDesktop has gone (see desktop-missing.js beside it): what it is,
+// The window an app shows when openp41ge has gone (see desktop-missing.js beside it): what it is,
 // Reinstall (its progress as it downloads, checks and installs), or Use Without It.
 const name = new URLSearchParams(location.search).get('app') ?? 'This app';
 const ui = window.desktopMissing;
-document.getElementById('title').textContent = 'SmartDesktop isn’t installed';
-document.getElementById('message').textContent = `${name} opens in SmartDesktop, which holds the windows and the AI chat for all your apps. Reinstall it to carry on, or use ${name} on its own for now.`;
+document.getElementById('title').textContent = 'openp41ge isn’t installed';
+document.getElementById('message').textContent = `${name} opens in openp41ge, which holds the windows and the AI chat for all your apps. Reinstall it to carry on, or use ${name} on its own for now.`;
 const install = document.getElementById('install');
 const without = document.getElementById('without');
 const progress = document.getElementById('progress');

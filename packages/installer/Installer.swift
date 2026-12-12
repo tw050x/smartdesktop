@@ -1,11 +1,11 @@
 // The installer each app's website offers ("Install SmartDoc", the user's choice, 2026-11-26): one
 // small native app, built for each app by build.sh, which reads which app it's for from its
-// Info.plist (SmartDesktopApp, SmartDesktopAppName). It downloads that app, and SmartDesktop if it
+// Info.plist (Openp41geApp, Openp41geAppName). It downloads that app, and openp41ge if it
 // isn't installed (the windows and the AI chat every app opens in), from the family's latest GitHub
 // release (every app released together at one version, tagged v…: each app's files named for it); checks each against its release's SHA256SUMS.txt and that it's
 // signed by the installer's own developer team; installs it in /Applications (or ~/Applications),
-// an old copy to the Bin; and opens the app. As @smartdesktop/ui's install-desktop.js does for an
-// app that finds SmartDesktop gone.
+// an old copy to the Bin; and opens the app. As @openp41ge/ui's install-desktop.js does for an
+// app that finds openp41ge gone.
 //
 // Every app of the family installed is brought up to date with it (the user's choice, 2026-12-01:
 // whatever's installed is the same release), whichever app's installer it is: a copy older than the
@@ -16,14 +16,14 @@
 // repo (before 0.26.0, or updating from an app's own old repo, tw050x/smartdoc…) can't update to the
 // family's releases, so the installer finds them (`findCopies`) and offers each a choice: replaced
 // by the new version or removed (to the Bin); none is kept (the user's choice: an installer run to
-// its end leaves no old copy). The app being installed and SmartDesktop are
-// always replaced, as the new app needs the new SmartDesktop. An old copy that's open is quit first.
+// its end leaves no old copy). The app being installed and openp41ge are
+// always replaced, as the new app needs the new openp41ge. An old copy that's open is quit first.
 // Their data is in the user's Library, not the app, so it carries over.
 //
 // `--headless` installs with no window, saying each step (for checking it), old copies replaced.
 // For testing, the environment can move things: INSTALL_APP_RELEASES and INSTALL_DESKTOP_RELEASES
 // (`owner/repo:tag prefix`), INSTALL_DIR, INSTALL_TEAM (an unsigned build has no team of its own),
-// INSTALL_OPEN=0 (don't open the app after), INSTALL_DESKTOP=1 (SmartDesktop too, even if it's
+// INSTALL_OPEN=0 (don't open the app after), INSTALL_DESKTOP=1 (openp41ge too, even if it's
 // installed), INSTALL_LOOK_IN (folders, `:` between, to look for old copies in instead of the
 // Applications folders and Launch Services) and INSTALL_OLD (replace or remove: what
 // --headless does with old copies of the other apps).
@@ -45,7 +45,7 @@ struct Source {
     if let given = ProcessInfo.processInfo.environment[variable], let colon = given.firstIndex(of: ":") {
       return Source(repo: String(given[..<colon]), prefix: String(given[given.index(after: colon)...]))
     }
-    return Source(repo: "tw050x/smartdesktop", prefix: fallback)
+    return Source(repo: "openp41ge/apps", prefix: fallback)
   }
 }
 
@@ -65,8 +65,16 @@ struct Release: Decodable {
 // The family's apps, by id and name (each bundle id com.tw050x.<id>).
 let FAMILY: [(id: String, name: String)] = [
   ("smartdoc", "SmartDoc"), ("smartspec", "SmartSpec"), ("smartplan", "SmartPlan"), ("smartprep", "SmartPrep"),
-  ("smartad", "SmartAd"), ("smartstudio", "SmartStudio"), ("smartdesktop", "SmartDesktop"),
+  ("smartad", "SmartAd"), ("smartstudio", "SmartStudio"), ("openp41ge", "openp41ge"),
 ]
+
+// Apps of the family's under names they had before: openp41ge was SmartDesktop until 2026-12-12.
+// A copy of one is always old, and removed (its new copy installed under the new name).
+let FORMER: [(id: String, name: String)] = [("smartdesktop", "SmartDesktop")]
+let FORMER_IDS = Set(FORMER.map(\.id))
+
+// The repos the family's releases have come from (tw050x/smartdesktop until the move to openp41ge/apps).
+let FAMILY_REPOS: Set<String> = ["openp41ge/apps", "tw050x/smartdesktop"]
 
 // The first version released from the family's repo: anything older updates from somewhere else.
 let FIRST_FAMILY_VERSION = [0, 26, 0]
@@ -82,7 +90,7 @@ struct OldCopy: Identifiable {
   var choice: Choice = .replace
   // From before the family's releases (findCopies also gives current ones, for the Introduction).
   var old = true
-  // The app being installed and SmartDesktop are always replaced.
+  // The app being installed and openp41ge are always replaced.
   var fixed = false
   var running: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.tw050x.\(app)").filter { $0.bundleURL?.standardizedFileURL.path == url.standardizedFileURL.path }.isEmpty }
 }
@@ -96,7 +104,7 @@ func versionParts(_ version: String) -> [Int] {
 func isOlder(_ a: String, than b: String) -> Bool { versionParts(a).lexicographicallyPrecedes(versionParts(b)) }
 
 // Whether an installed app (its bundle) is from before the family's releases: older than 0.26.0, or
-// updating from a repo other than tw050x/smartdesktop (its app-update.yml, electron-updater's).
+// updating from a repo other than the family's (its app-update.yml, electron-updater's).
 func isOld(_ bundle: URL) -> (old: Bool, version: String) {
   let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
   let version = info["CFBundleShortVersionString"] as? String ?? "?"
@@ -104,7 +112,7 @@ func isOld(_ bundle: URL) -> (old: Bool, version: String) {
   var elsewhere = false
   if let feed = try? String(contentsOf: bundle.appendingPathComponent("Contents/Resources/app-update.yml"), encoding: .utf8) {
     let value = { (key: String) in feed.split(separator: "\n").first { $0.hasPrefix("\(key):") }.map { $0.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces) } }
-    if let owner = value("owner"), let repo = value("repo") { elsewhere = "\(owner)/\(repo)" != "tw050x/smartdesktop" }
+    if let owner = value("owner"), let repo = value("repo") { elsewhere = !FAMILY_REPOS.contains("\(owner)/\(repo)") }
   }
   return (older || elsewhere, version)
 }
@@ -117,7 +125,7 @@ func findCopies() -> [OldCopy] {
   let given = ProcessInfo.processInfo.environment["INSTALL_LOOK_IN"]?.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
   var found: [OldCopy] = []
   var seen = Set<String>()
-  for (id, name) in FAMILY {
+  for (id, name) in FAMILY + FORMER {
     var places = (given ?? [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]).map { $0.appendingPathComponent("\(name).app") }
     if given == nil { places += NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.tw050x.\(id)") }
     for place in places {
@@ -125,7 +133,7 @@ func findCopies() -> [OldCopy] {
       if seen.contains(path) || path.contains("/.Trash/") || path.hasPrefix("/Volumes/") || !manager.fileExists(atPath: path) { continue }
       seen.insert(path)
       let (old, version) = isOld(URL(fileURLWithPath: path))
-      found.append(OldCopy(app: id, name: name, version: version, url: URL(fileURLWithPath: path), old: old))
+      found.append(OldCopy(app: id, name: name, version: version, url: URL(fileURLWithPath: path), old: old || FORMER_IDS.contains(id)))
     }
   }
   return found
@@ -135,7 +143,7 @@ func findCopies() -> [OldCopy] {
 // One app being installed, as the Installation step lists it.
 struct Item: Identifiable {
   enum State: Equatable { case waiting, working(String), installed, skipped(String), failed }
-  let id: String // its id: smartdoc, smartdesktop
+  let id: String // its id: smartdoc, openp41ge
   let name: String
   var state: State = .waiting
   var fraction: Double?
@@ -171,14 +179,14 @@ final class Installation: ObservableObject {
 
   init() {
     let info = Bundle.main.infoDictionary ?? [:]
-    app = environment["INSTALL_APP"] ?? (info["SmartDesktopApp"] as? String) ?? "smartdoc"
-    name = environment["INSTALL_APP_NAME"] ?? (info["SmartDesktopAppName"] as? String) ?? "SmartDoc"
+    app = environment["INSTALL_APP"] ?? (info["Openp41geApp"] as? String) ?? "smartdoc"
+    name = environment["INSTALL_APP_NAME"] ?? (info["Openp41geAppName"] as? String) ?? "SmartDoc"
     let headlessChoice: OldCopy.Choice = environment["INSTALL_OLD"] == "remove" ? .remove : .replace
     installed = findCopies()
     oldCopies = installed.filter(\.old).map { copy in
       var copy = copy
-      copy.fixed = copy.app == app || copy.app == "smartdesktop"
-      if !copy.fixed { copy.choice = headlessChoice }
+      copy.fixed = copy.app == app || copy.app == "openp41ge" || FORMER_IDS.contains(copy.app)
+      if FORMER_IDS.contains(copy.app) { copy.choice = .remove } else if !copy.fixed { copy.choice = headlessChoice }
       return copy
     }
     plan()
@@ -186,14 +194,14 @@ final class Installation: ObservableObject {
   }
 
   // What's installed, from the choices made: the app, the old copies being replaced, the family's
-  // other apps installed (brought up to date, or skipped if they are), and SmartDesktop. (Before
+  // other apps installed (brought up to date, or skipped if they are), and openp41ge. (Before
   // installing only: a row once installed stays.)
   func plan() {
     if running || finished { return }
     var ids = [app]
-    for copy in oldCopies where copy.choice == .replace && copy.app != "smartdesktop" && !ids.contains(copy.app) { ids.append(copy.app) }
-    for copy in installed where !copy.old && copy.app != "smartdesktop" && !ids.contains(copy.app) { ids.append(copy.app) }
-    ids.append("smartdesktop")
+    for copy in oldCopies where copy.choice == .replace && copy.app != "openp41ge" && !ids.contains(copy.app) { ids.append(copy.app) }
+    for copy in installed where !copy.old && copy.app != "openp41ge" && !ids.contains(copy.app) { ids.append(copy.app) }
+    ids.append("openp41ge")
     items = ids.map { id in
       items.first { $0.id == id } ?? Item(id: id, name: FAMILY.first { $0.id == id }?.name ?? (id == app ? name : id))
     }
@@ -263,11 +271,11 @@ final class Installation: ObservableObject {
       for index in items.indices where items[index].state != .installed {
         current = index
         let item = items[index]
-        let source = item.id == "smartdesktop" ? Source.from("INSTALL_DESKTOP_RELEASES", fallback: "v") : Source.from("INSTALL_APP_RELEASES", fallback: "v")
+        let source = item.id == "openp41ge" ? Source.from("INSTALL_DESKTOP_RELEASES", fallback: "v") : Source.from("INSTALL_APP_RELEASES", fallback: "v")
         let (version, release) = try await self.release(source)
         // One installed and up to date is left as it is; one older is replaced where it is.
         let copy = currentCopy(of: item.id)
-        if let copy, !isOlder(copy.version, than: version), environment["INSTALL_DESKTOP"] != "1" || item.id != "smartdesktop" {
+        if let copy, !isOlder(copy.version, than: version), environment["INSTALL_DESKTOP"] != "1" || item.id != "openp41ge" {
           items[index].state = .skipped("Up to date")
           say("\(item.name) \(copy.version) is up to date")
           if item.id == app { installedApp = copy.url }
@@ -278,7 +286,7 @@ final class Installation: ObservableObject {
         items[index].fraction = nil
         if item.id == app { installedApp = path }
       }
-      // The old copies to remove, once everything's in (an old SmartDesktop beside a current one too).
+      // The old copies to remove, once everything's in (an old openp41ge beside a current one too).
       for copy in oldCopies where (copy.choice == .remove || (copy.choice == .replace && !items.contains { $0.id == copy.app })) && FileManager.default.fileExists(atPath: copy.url.path) {
         try await takeAway(copy)
         removed.append(copy.name)
@@ -522,7 +530,7 @@ struct InstallerView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     case .introduction:
       Text("Welcome to \(installation.name)").font(.title2).fontWeight(.semibold)
-      Text("\(installation.name) opens in SmartDesktop, which holds the windows and the AI chat for all your apps.")
+      Text("\(installation.name) opens in openp41ge, which holds the windows and the AI chat for all your apps.")
         .fixedSize(horizontal: false, vertical: true)
       Text("Applications already installed").fontWeight(.medium).padding(.top, 4)
       if installation.installed.isEmpty {
@@ -567,7 +575,7 @@ struct InstallerView: View {
       }
     case .summary:
       Text("\(installation.name) is installed").font(.title2).fontWeight(.semibold)
-      Text("Open it to start. It opens in SmartDesktop, with your AI chat beside it.")
+      Text("Open it to start. It opens in openp41ge, with your AI chat beside it.")
         .fixedSize(horizontal: false, vertical: true)
       let others = installation.items.filter { $0.id != installation.app && $0.state == .installed }.map(\.name)
       if !others.isEmpty {
@@ -586,7 +594,7 @@ struct InstallerView: View {
       Text("\(copy.name) \(copy.version)").fontWeight(.medium).fixedSize()
       if copy.running { Text("Open: it’s quit first").font(.caption).foregroundStyle(.secondary) }
       Spacer(minLength: 8)
-      // (The app being installed and SmartDesktop: Replace, in the same menu, which can't be changed.)
+      // (The app being installed and openp41ge: Replace, in the same menu, which can't be changed.)
       Picker("", selection: Binding(get: { copy.choice }, set: { installation.choose($0, for: copy) })) {
         Text("Replace").tag(OldCopy.Choice.replace)
         Text("Remove").tag(OldCopy.Choice.remove)

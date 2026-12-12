@@ -1,21 +1,21 @@
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 import { isInternalLink, linksOf, parseLink } from '../main/cards.js';
-import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, layoutToSave, placeNew } from '@smartdesktop/ui/renderer/board.js';
-import { focusWidth, watchBoard } from '@smartdesktop/ui/renderer/board-view.js';
-import { watchPage } from '@smartdesktop/ui/renderer/page-view.js';
-import { commentCard, keyOf, onOpenCard, setupComments, targetAt, watchComments } from '@smartdesktop/ui/renderer/comments.js';
-import { closeThread, openThread, refreshThread } from '@smartdesktop/ui/renderer/comment-overlay.js';
+import { bringToMiddle, cleanLayout, defaultLayout, emptyLayout, isCard, layoutToSave, placeNew } from '@openp41ge/ui/renderer/board.js';
+import { focusWidth, watchBoard } from '@openp41ge/ui/renderer/board-view.js';
+import { watchPage } from '@openp41ge/ui/renderer/page-view.js';
+import { commentCard, keyOf, onOpenCard, setupComments, targetAt, watchComments } from '@openp41ge/ui/renderer/comments.js';
+import { closeThread, openThread, refreshThread } from '@openp41ge/ui/renderer/comment-overlay.js';
 import { pickedAt } from './picking.js';
-import { shadeScrolling } from '@smartdesktop/ui/renderer/scroll-shade.js';
-import { watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
+import { shadeScrolling } from '@openp41ge/ui/renderer/scroll-shade.js';
+import { watchLongPress } from '@openp41ge/ui/renderer/long-press.js';
 import { plainText, renderMarkdown } from './markdown.js';
-import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
+import { rubberBand } from '@openp41ge/ui/renderer/rubber-band.js';
 
 // The tab's content: home (the user's topics, in one column), or one topic's board of cards, as
 // SmartSpec's Focus board is (board.js and board-view.js, the same as SmartSpec's): every card has
@@ -98,7 +98,7 @@ const WHOLE = 'comment:';
 // picker for a topic.
 export function createTopics({ el, bottomBar, goal: goalEl, api, layer = document.body, onShown = () => {}, onCards = () => {}, onAsk = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // Home's columns, in the family's column browser, its first column's title the selection box of
-  // what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js). A subfolder's
+  // what home shows (@openp41ge/ui's renderer/column-browser.js, home-type.js). A subfolder's
   // column lies over its folder's: one clicked goes back to that folder.
   const homeColumns = createColumnBrowser({
     className: 'browser home-topics',
@@ -127,7 +127,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, layer = documen
   let naming = null; // the topic being renamed on home
   let homeShowing = false; // home's column rises in only as it arrives, not each time it's drawn again
   let moving = false; // the next drawing animates, as the browser can, to what it shows next
-  let desktopStatus = 'off'; // where SmartDesktop stands: 'missing' means a request is copied instead
+  let desktopStatus = 'off'; // where openp41ge stands: 'missing' means a request is copied instead
 
   // Which tab this is (see main.js): Home, the only one showing home, which opens a topic in a tab
   // of its own; or a topic's, which never shows home (going home shows the Home tab).
@@ -298,7 +298,7 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, layer = documen
   // --- Home ---------------------------------------------------------------------------------
 
   // Home: the user's topics, in folders (the user's choice, 2026-11-28: all folders work the same,
-  // as SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @smartdesktop/ui's
+  // as SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @openp41ge/ui's
   // main/folders.js), a column for each folder open from the top level, each subfolder's stacked
   // over its folder's so their titles read as breadcrumbs (column-browser.js). A column is its
   // folders, by name, then its topics, most recently changed first; under its title, New folder and
@@ -746,8 +746,8 @@ export function createTopics({ el, bottomBar, goal: goalEl, api, layer = documen
   }
   const bar = (said, card = null, shortcuts = []) => ({ said, cards: card ? [card] : [], shortcuts: shortcuts.filter(Boolean) });
 
-  // A request for the AI, from the bar: sent to the chat's AI in SmartDesktop, or, without
-  // SmartDesktop, copied for the user to paste to theirs, the button saying so for a moment.
+  // A request for the AI, from the bar: sent to the chat's AI in openp41ge, or, without
+  // openp41ge, copied for the user to paste to theirs, the button saying so for a moment.
   function askAi(text, button) {
     if (desktopStatus !== 'missing') return onAsk(text);
     api.copyText(text);

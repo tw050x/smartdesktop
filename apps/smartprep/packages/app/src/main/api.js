@@ -1,5 +1,5 @@
 // SmartPrep's page API as data: every call a page can make (name → the channel its handler answers)
-// and every event it can hear (name → channel). The family's preload (@smartdesktop/ui's
+// and every event it can hear (name → channel). The family's preload (@openp41ge/ui's
 // main/preload.cjs) builds `window.smartprep` from it; a guest tab, or later a web client, builds the same
 // from the same list. A page talks to its app only through these (with `platform`, `windowId`,
 // `tabKind` and `pathForFile`, which the preload adds).
@@ -12,7 +12,7 @@ export const API = {
     // A tab's right-click menu (`box`: its place in the top bar), and a topic's icon: the user's
     // choice (`setIcon`), from the card the tab showing draws (`onIconPicker`).
     tabMenu: 'tab-menu',
-    // A tab's chat button: that chat, brought forward in SmartDesktop.
+    // A tab's chat button: that chat, brought forward in openp41ge.
     tabChat: 'tab-chat',
     // Dragging a tab (points on the screen): to another place in the top bar, another window's, or
     // out of them all to a new window. The top bar says where its tabs are (`tabBoxes`), and hears
@@ -35,7 +35,7 @@ export const API = {
     openInTab: 'open-in-tab',
     goHome: 'go-home',
     // Home's selection box: what a home can show (the family's apps installed), and showing another
-    // app's home as the window's Home (@smartdesktop/ui's renderer/home-type.js).
+    // app's home as the window's Home (@openp41ge/ui's renderer/home-type.js).
     homeTypes: 'home-types',
     switchHome: 'switch-home',
     releaseAiControl: 'ai-control-release',
@@ -77,11 +77,11 @@ export const API = {
     setAppearance: 'set-appearance',
     mcpStatus: 'mcp-status',
     retryMcp: 'mcp-retry',
-    // The chat, in SmartDesktop (see main/desktop.js): the window's chat button (`chatToggle`, and
+    // The chat, in openp41ge (see main/desktop.js): the window's chat button (`chatToggle`, and
     // `onChatOpen` as it opens and closes), where the window is ('home', or a topic's id,
     // with the chat's line for it, the topic's name and the cards in the middle), what to offer there
     // (`chatShortcuts`: { hint, shortcuts }) and the actions it asks of this window (`onChatAction`),
-    // lines of context (`chatNote`), and requests for the AI (`chatAsk`); and where SmartDesktop
+    // lines of context (`chatNote`), and requests for the AI (`chatAsk`); and where openp41ge
     // stands ('connected', 'starting', 'off' or 'missing').
     chatToggle: 'chat-toggle',
     chatShows: 'chat-shows',

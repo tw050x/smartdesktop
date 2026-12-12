@@ -54,7 +54,7 @@ const line = (d, x, y, w) => `<rect x="${x}" y="${y}" width="${w}" height="40" r
 // drawn on the card as it faces us (x 292–732, y 252–772).
 const symbols = {
   // A window holding tabs.
-  smartdesktop: ['#4a4e69', '#2b2d42', (d) => `
+  openp41ge: ['#4a4e69', '#2b2d42', (d) => `
     <rect x="352" y="362" width="320" height="300" rx="28" fill="none" stroke="${d}" stroke-width="24"/>
     <path d="M352 436 H672" stroke="${d}" stroke-width="24"/>
     <circle cx="392" cy="400" r="12" fill="${d}"/><circle cx="428" cy="400" r="12" fill="${d}"/>

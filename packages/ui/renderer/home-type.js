@@ -2,7 +2,7 @@
 // 2026-11-26): Documents, Domains, Boards, Topics, Ads, Projects, one for each app of the family
 // installed on this Mac (not what has data). Choosing another shows that app's home in this tab, the
 // window's Home (starting the app if it isn't running): see homeTypes and switchHome in
-// @smartdesktop/ui's main/tabs.js. The family's own menu (menu-picker.js, as the columns' sorts
+// @openp41ge/ui's main/tabs.js. The family's own menu (menu-picker.js, as the columns' sorts
 // are), drawn as the title. Without those calls (the website's demo), it's the title as it was.
 //
 // `api`: the page's (homeTypes, switchHome); `title`: this app's type, shown until the list comes.

@@ -17,7 +17,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tw050x/smartdesktop.git",
+    "url": "git+https://github.com/openp41ge/apps.git",
     "directory": "apps/smartdoc/packages/cli"
   },
   "homepage": "https://smartdoc.tw050x.net/",

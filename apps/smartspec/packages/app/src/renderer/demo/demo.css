@@ -20,7 +20,7 @@
   transform: translateY(-50%);
 }
 .demo .tab-strip { position: relative; }
-/* The chat's window is SmartDesktop's (chat-window.js, desktop.css): its traffic lights in its top
+/* The chat's window is openp41ge's (chat-window.js, desktop.css): its traffic lights in its top
    bar too, and its setup window in its place for the setup scene. */
 .demo .chat-head, .demo .demo-setup .panel-window-head { position: relative; }
 .demo .chat-head::before, .demo .demo-setup .panel-window-head::before {

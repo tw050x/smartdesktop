@@ -4,7 +4,7 @@
 // first is Home, pinned (the user's choice, 2026-11-26, back from a Home button that took the tab
 // showing home, as a browser's): it can't be closed or moved, and only it shows home (`ctx.home`).
 // Each other tab shows one document (a board, a schematic, a topic…), and never home. One Home a
-// window (the user's choice): in SmartDesktop's windows, where every tab is another app's, Home is
+// window (the user's choice): in openp41ge's windows, where every tab is another app's, Home is
 // the home of the app last opened there, and a window given a document with no Home gets that
 // app's. Each tab is what a window was: its own history and AI session (`ctx`, with the tab's id,
 // which a copied prompt names so an AI can take it over).
@@ -82,14 +82,14 @@ const localServer = (url) => {
 export function createTabs({
   id: appId, // the app's id, in each tab's arguments (`--smartplan-window`, `--smartplan-tab`)
   title, // the window's name, which Mission Control shows over it
-  pages, // { preload, tabs, index, home, drop }: the preload script (the family's, with `api`), the top bar's page, a tab's page, and (SmartDesktop's) the Home that draws the apps' home modules and the page a dropped file is offered on
+  pages, // { preload, tabs, index, home, drop }: the preload script (the family's, with `api`), the top bar's page, a tab's page, and (openp41ge's) the Home that draws the apps' home modules and the page a dropped file is offered on
   api = null, // the pages' API as data ({ id, calls, events }: the app's main/api.js), for the family's preload
   topBar = 44, // the top bar's height
   trafficLights = 16, // the height of the area macOS reserves for the traffic lights
   windows,
   hosts,
   colours, // () => the window's colours: { background, bar, symbols }
-  desktop, // () => the app's SmartDesktop connection (desktop.js)
+  desktop, // () => the app's openp41ge connection (desktop.js)
   onFocused = () => {}, // (ctx or null): the tab the user was last in
   changed = () => {}, // after tabs open, close or move: the menu, say
   tabReady = () => {}, // (ctx): its page has loaded
@@ -104,13 +104,13 @@ export function createTabs({
   family = null, // the other apps running (family.js), for guest tabs
   guestOpen = () => null, // (ctx) => what another app's window is to show of this tab, as a guest (the app's own request), or null if it can't
   guestOpened = () => {}, // (ctx, request): a guest tab of this app's is to show what guestOpen gave (sent it as the app's own tabs are)
-  windowless = false, // with SmartDesktop running, this app has no windows of its own: each tab it makes is a guest tab SmartDesktop shows (the user's choice, 2026-11-26)
-  onAppMenu = null, // (app, data): another app's menu, for this one's menu bar (SmartDesktop's, see menu-wire.js)
+  windowless = false, // with openp41ge running, this app has no windows of its own: each tab it makes is a guest tab openp41ge shows (the user's choice, 2026-11-26)
+  onAppMenu = null, // (app, data): another app's menu, for this one's menu bar (openp41ge's, see menu-wire.js)
 }) {
   let guestUrl = null; // this app's guest server's, once it runs (serveGuests)
   let guestServer = null;
-  // SmartDesktop, running, when this app has no windows of its own (`windowless`): its family entry.
-  const shell = () => (windowless && family && guestServer ? family.others(appId).find((entry) => entry.app === 'smartdesktop' && entry.hosting) ?? null : null);
+  // openp41ge, running, when this app has no windows of its own (`windowless`): its family entry.
+  const shell = () => (windowless && family && guestServer ? family.others(appId).find((entry) => entry.app === 'openp41ge' && entry.hosting) ?? null : null);
   // With its API as data, every page (the top bar's and each tab's) has the family's preload, which
   // asks for it as it starts.
   if (api) {
@@ -158,7 +158,7 @@ export function createTabs({
       return { ok: false, error: `${hosted.name} can’t be reached` };
     }
   });
-  // SmartDesktop's Home (createDesktopHome): its page asks for each app's connection, calls an app,
+  // openp41ge's Home (createDesktopHome): its page asks for each app's connection, calls an app,
   // and says which app's home it shows.
   const homeCtx = (event) => {
     const ctx = windows.get(event.sender.id);
@@ -202,7 +202,7 @@ export function createTabs({
   ipcMain.handle('home-fallback', homeAnswer((ctx, app) => switchHome(ctx.host, String(app))));
   ipcMain.handle('home-apps', homeAnswer(() => (family?.others(appId) ?? []).filter((entry) => entry.serving && localServer(entry.url)).map((entry) => entry.app)));
 
-  // A file dropped on a window (SmartDesktop's, `pages.drop`; the user's choice, 2026-11-28): as one
+  // A file dropped on a window (openp41ge's, `pages.drop`; the user's choice, 2026-11-28): as one
   // is dragged in from outside, any page of the window says so (`file-drag`, from its preload, with
   // the file's types), and the drop page is laid over the whole window, top bar and all. It offers
   // the file to each app running that registered its type (`accepts`, family.js), a column each (on
@@ -322,12 +322,12 @@ export function createTabs({
     // Another app's tab here: that app hears it's the one the user is in (for its menus, and where its
     // AI and the chat work).
     if (ctx?.hosted) post(`${ctx.hosted.url}/tabs/${ctx.hosted.gid}/focused`, {}).catch(() => {});
-    // One of this app's tabs in SmartDesktop's window: its menu goes there again, up to date.
+    // One of this app's tabs in openp41ge's window: its menu goes there again, up to date.
     if (ctx?.remote) sendMenu(true);
   };
 
   // The app's menu (an Electron Menu, made by the app's menu.js): its menu bar's, and with no windows
-  // of its own, SmartDesktop's while one of its tabs is in front (as data, its items run here when
+  // of its own, openp41ge's while one of its tabs is in front (as data, its items run here when
   // chosen there: see menu-wire.js).
   let appMenu = null;
   let menuClicks = new Map();
@@ -361,10 +361,10 @@ export function createTabs({
   };
 
   // `bounds`, where to put it (a tab dragged out of a window makes one where it's dropped). It opens
-  // with its Home, or `empty` for a window of guests only (SmartDesktop's), whose Home is an app's
+  // with its Home, or `empty` for a window of guests only (openp41ge's), whose Home is an app's
   // (giving { host }).
   function createWindow({ focus = true, bounds = null, empty = false } = {}) {
-    // With no windows of its own, a window is a tab on home in SmartDesktop's.
+    // With no windows of its own, a window is a tab on home in openp41ge's.
     if (!empty && shell()) return createTab(null, { home: true, focus });
     const colour = colours();
     const frame = process.platform === 'darwin'
@@ -398,7 +398,7 @@ export function createTabs({
     win.webContents.on('did-finish-load', () => sendTabs(host));
     win.loadFile(pages.tabs);
     win.on('resize', () => layoutTabs(host));
-    // The window has the focus: its active tab does, for the menu, the AI chat (SmartDesktop shows the
+    // The window has the focus: its active tab does, for the menu, the AI chat (openp41ge shows the
     // chat while a window of the apps has the focus) and the keyboard.
     win.on('focus', () => {
       host.focusedAt = Date.now(); // the window in front, for where a dragged tab is dropped
@@ -466,7 +466,7 @@ export function createTabs({
     if (home) host.tabs.unshift(ctx);
     else if (after >= 0) host.tabs.splice(after + 1, 0, ctx);
     else host.tabs.push(ctx);
-    // SmartDesktop is told which tab is Home: what happens there goes to no chat.
+    // openp41ge is told which tab is Home: what happens there goes to no chat.
     if (home) desktop().window(id, { home: true, title: 'Home' });
     view.setVisible(false);
     host.win.contentView.addChildView(view);
@@ -502,7 +502,7 @@ export function createTabs({
   // (`guest-close`), or going, closes it here.
   async function createGuestTab(host, { app: guestApp, name: guestName = guestApp, url, open = null, gid: given = null, kind = null }) {
     const tabKind = kind ?? (open ? 'document' : 'home');
-    // An app's home with a module of its own is drawn by SmartDesktop's Home: the window's, if it
+    // An app's home with a module of its own is drawn by openp41ge's Home: the window's, if it
     // has one, showing it now.
     if (tabKind === 'home' && pages.home && await hasModule(url)) {
       const there = homeOf({ host });
@@ -538,7 +538,7 @@ export function createTabs({
     const ctx = { id, host, home: tabKind === 'home', view, contents, get win() { return this.host.win; }, ready: null, session: null, untouched: false, where: null, name: null, history: { back: false, forward: false },
       hosted: { app: guestApp, name: guestName, url, gid, api: guestApi, state: null, stop: () => controller.abort() } };
     windows.set(page.id, ctx);
-    // One Home a window: another app's Home takes the place of the one there (SmartDesktop's
+    // One Home a window: another app's Home takes the place of the one there (openp41ge's
     // windows); a document goes after Home.
     const place = () => {
       if (!ctx.home) return host.tabs.push(ctx);
@@ -612,7 +612,7 @@ export function createTabs({
     return modules.get(url);
   }
 
-  // SmartDesktop's Home (`pages.home`, the user's choice, 2026-11-27): one page of its own as the
+  // openp41ge's Home (`pages.home`, the user's choice, 2026-11-27): one page of its own as the
   // window's Home, drawing each app's home as a module, so switching between them is the page's own
   // doing (no page or tab replaced, nothing loaded). It's one tab, whichever app's home it shows
   // (`homeApp`); `hosted` is that app's connection, so the menu bar, focus and the tab's chat follow
@@ -626,7 +626,7 @@ export function createTabs({
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        additionalArguments: [`--smartdesktop-home-app=${first}`],
+        additionalArguments: [`--openp41ge-home-app=${first}`],
       },
     });
     view.setBackgroundColor(colours().background);
@@ -727,7 +727,7 @@ export function createTabs({
     closeTab(ctx);
   }
 
-  // A window of guests only (SmartDesktop's) with no Home gets the home of `guestApp` (the app of a
+  // A window of guests only (openp41ge's) with no Home gets the home of `guestApp` (the app of a
   // tab in it), behind the tab showing.
   function needsHome(host, guestApp) {
     if (pages.index || !host?.win || host.win.isDestroyed() || homeOf({ host }) || host.addingHome) return;
@@ -746,7 +746,7 @@ export function createTabs({
     if (ctx.desktopHome) for (const conn of ctx.settled.values()) conn.stop();
     else ctx.hosted?.stop();
   }
-  // A Home's page that SmartDesktop's Home took the place of: gone, the tab staying.
+  // A Home's page that openp41ge's Home took the place of: gone, the tab staying.
   function retirePage(ctx) {
     windows.delete(ctx.contents.id);
     stopHosted(ctx);
@@ -775,14 +775,14 @@ export function createTabs({
       if (homeHere()) return activateTab(homeHere());
     }
     if (!localServer(entry.url)) throw new Error('Not an app of the family');
-    // SmartDesktop's Home shows it in place (its module); else its home opens as the window's Home,
+    // openp41ge's Home shows it in place (its module); else its home opens as the window's Home,
     // as any guest Home does, taking the place of the one there.
     const current = homeOf({ host });
     if (current?.desktopHome && await hasModule(entry.url)) return current.showHome(id);
     activateTab(await createGuestTab(host, { app: entry.app, name: entry.name, url: entry.url }));
   }
 
-  // A tab of another app's (`entry`: its family entry), opened by this app (SmartDesktop's New Tab):
+  // A tab of another app's (`entry`: its family entry), opened by this app (openp41ge's New Tab):
   // on that app's home, or showing `open`, in `host` (or a new window), showing, the window brought
   // forward.
   async function openApp(entry, { host = lastFocused?.host, open = null } = {}) {
@@ -795,14 +795,14 @@ export function createTabs({
     return ctx;
   }
 
-  // A tab of this app's in SmartDesktop's window (`windowless`): a guest tab made here, which
-  // SmartDesktop is asked to show (behind the one showing, with `focus` false). It's what createTab
+  // A tab of this app's in openp41ge's window (`windowless`): a guest tab made here, which
+  // openp41ge is asked to show (behind the one showing, with `focus` false). It's what createTab
   // gives, so everything that opens a tab (the user, an AI, a dropped file) opens one there.
-  // SmartDesktop, for an app with no windows of its own: started if it isn't running (the app's
+  // openp41ge, for an app with no windows of its own: started if it isn't running (the app's
   // desktop.js), and waited for until it shows tabs (the user's choice, 2026-11-26: an app opens its
   // tabs there, starting it; only if it can't be started does the app open a window of its own).
-  // The Dock icon follows: hidden while the app's tabs are SmartDesktop's, shown when they're its own.
-  async function ensureSmartDesktop() {
+  // The Dock icon follows: hidden while the app's tabs are openp41ge's, shown when they're its own.
+  async function ensureOpenp41ge() {
     if (!windowless || !family || !guestServer) return false;
     if (!shell()) {
       const started = await Promise.resolve(desktop()?.start?.()).catch(() => false);
@@ -813,18 +813,18 @@ export function createTabs({
     else electronApp.dock?.show();
     return there;
   }
-  // SmartDesktop gone from this Mac (an installed app, with no windows of its own, that can't find it):
+  // openp41ge gone from this Mac (an installed app, with no windows of its own, that can't find it):
   // the window saying so, with Reinstall (desktop-missing/). Gives whether it's there now, its tabs
-  // going there; else (Use Without It) the app opens a window of its own. SMARTDESKTOP_PRETEND_MISSING
+  // going there; else (Use Without It) the app opens a window of its own. OPENP41GE_PRETEND_MISSING
   // shows it in a development build, for checking it.
   async function offerReinstall() {
     if (!windowless) return false;
-    const missing = electronApp.isPackaged ? desktop()?.installed?.() === false : Boolean(process.env.SMARTDESKTOP_PRETEND_MISSING);
+    const missing = electronApp.isPackaged ? desktop()?.installed?.() === false : Boolean(process.env.OPENP41GE_PRETEND_MISSING);
     if (!missing) return false;
     const choice = await askToReinstall(name);
-    return choice === 'installed' && ensureSmartDesktop();
+    return choice === 'installed' && ensureOpenp41ge();
   }
-  // The app opened again (from the Finder, say): one of its tabs in SmartDesktop brought forward, the
+  // The app opened again (from the Finder, say): one of its tabs in openp41ge brought forward, the
   // one last used, if it has any there. Gives whether it had one.
   function showTabs() {
     const tab = lastFocused?.remote && windows.has(lastFocused.contents.id) ? lastFocused : [...windows.values()].find((one) => one.remote);
@@ -844,7 +844,7 @@ export function createTabs({
     const desktop = shell();
     if (!desktop) return;
     // (Always its kind: a tab brought forward before it's shown there is made as what it is.)
-    post(`${desktop.url}/host`, { app: appId, url: guestUrl, gid: ctx.id, kind: kind ?? (ctx.home ? 'home' : 'document'), focus }).catch((error) => console.error('SmartDesktop couldn’t show the tab:', error.message));
+    post(`${desktop.url}/host`, { app: appId, url: guestUrl, gid: ctx.id, kind: kind ?? (ctx.home ? 'home' : 'document'), focus }).catch((error) => console.error('openp41ge couldn’t show the tab:', error.message));
   }
 
   // Another app asks this one to show its tab (guests.js's `host`): in the window last used, at the
@@ -1011,7 +1011,7 @@ export function createTabs({
     accepting = Array.isArray(next) ? next : [];
     announce();
   }
-  // `quit`: how the app quits for SmartDesktop to update it (its updates.js's `quitToUpdate`).
+  // `quit`: how the app quits for openp41ge to update it (its updates.js's `quitToUpdate`).
   async function serveGuests({ files = null, run = null, media = null, accepts = [], quit = null } = {}) {
     const serving = Boolean(files && run && api);
     accepting = accepts;
@@ -1055,7 +1055,7 @@ export function createTabs({
   // Shows a tab, the others hidden behind it.
   function activateTab(ctx) {
     // A guest tab of this app's shows as the window showing it (another app's) chooses; one in
-    // SmartDesktop's window that this app made, it brings forward there.
+    // openp41ge's window that this app made, it brings forward there.
     if (ctx.guest) {
       if (ctx.remote) showRemote(ctx);
       return;
@@ -1195,7 +1195,7 @@ export function createTabs({
   }
 
   // Closes a tab: the tab beside it shows instead. Home closes only with its window, except another
-  // app's Home (SmartDesktop's windows), which goes when its app does, or gives way to another app's
+  // app's Home (openp41ge's windows), which goes when its app does, or gives way to another app's
   // (`replaced`): the window then gets the home of an app it still has a tab of. A workspace an AI
   // works in with no tab (SmartDoc's `headless`) has nothing to close; a guest tab asks the window
   // showing it to close it.
@@ -1320,7 +1320,7 @@ export function createTabs({
     activateTab(host.tabs[(at + delta + host.tabs.length) % host.tabs.length]);
   }
 
-  // A tab's chat button: shows that tab, and its chat in SmartDesktop, brought forward ready to type in.
+  // A tab's chat button: shows that tab, and its chat in openp41ge, brought forward ready to type in.
   function openChatFor(tab) {
     activateTab(tab);
     return desktop().chat(tab.id, true);
@@ -1362,7 +1362,7 @@ export function createTabs({
         (tab.hosted ? tab.view.webContents : host.active.contents).send('icon-picker', request);
       };
       Menu.buildFromTemplate([
-        // The chat that owns it, if one does; and (only with SmartDesktop installed: the user's
+        // The chat that owns it, if one does; and (only with openp41ge installed: the user's
         // choice) a chat for it, named for what it does (the user's choice, 2026-11-26: Open in Chat
         // didn't say): Show the Chat for the tab's own chat (on home, the chat last used), New Chat
         // for This Tab when it has none, starting one that owns it. Either is brought forward ready
@@ -1528,5 +1528,5 @@ export function createTabs({
     handle('switch-home', () => null);
   }
 
-  return { setMenu, ensureSmartDesktop, offerReinstall, showTabs, inSmartDesktop: () => Boolean(shell()), popupMenu, messageBox, confirmSheet, openDialog, saveDialog, createWindow, createTab, activateTab, closeTab, moveTab, sendTabs, sendAllTabs, homeOf, stepTab, openChatFor, tabBounds, handlers, strips, createGuest, removeGuest, serveGuests, setAccepts, hostGuest, moveToApp, openApp };
+  return { setMenu, ensureOpenp41ge, offerReinstall, showTabs, inOpenp41ge: () => Boolean(shell()), popupMenu, messageBox, confirmSheet, openDialog, saveDialog, createWindow, createTab, activateTab, closeTab, moveTab, sendTabs, sendAllTabs, homeOf, stepTab, openChatFor, tabBounds, handlers, strips, createGuest, removeGuest, serveGuests, setAccepts, hostGuest, moveToApp, openApp };
 }

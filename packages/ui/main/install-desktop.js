@@ -1,13 +1,13 @@
-// Installing SmartDesktop from its GitHub release, for an app that finds it gone (the user's choice,
-// 2026-11-26: every app shows a small window with Reinstall if SmartDesktop has gone). The latest
+// Installing openp41ge from its GitHub release, for an app that finds it gone (the user's choice,
+// 2026-11-26: every app shows a small window with Reinstall if openp41ge has gone). The latest
 // release's zip for this Mac's chip is downloaded, checked against the release's SHA256SUMS.txt,
 // unpacked, and checked to be signed by the same developer team as the app installing it (macOS's
 // codesign), then put in /Applications, or ~/Applications if that can't be written to (an old copy
 // to the Bin first). Node's own fetch and crypto, and macOS's ditto and codesign: nothing else.
 //
-// Where releases come from: tw050x/smartdesktop, tags `v…` (the family's repo, every app released
-// together at one version, so a release holds every app's files: SmartDesktop's are smartdesktop-…);
-// SMARTDESKTOP_RELEASES (`owner/repo:tag prefix`) and SMARTDESKTOP_INSTALL_DIR move them, for testing.
+// Where releases come from: openp41ge/apps, tags `v…` (the family's repo, every app released
+// together at one version, so a release holds every app's files: openp41ge's are openp41ge-…);
+// OPENP41GE_RELEASES (`owner/repo:tag prefix`) and OPENP41GE_INSTALL_DIR move them, for testing.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync } from 'node:fs';
@@ -19,26 +19,26 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const APP = 'SmartDesktop.app';
+const APP = 'openp41ge.app';
 
 export function releaseSource() {
-  const [repo, prefix = 'v'] = (process.env.SMARTDESKTOP_RELEASES ?? 'tw050x/smartdesktop:v').split(':');
+  const [repo, prefix = 'v'] = (process.env.OPENP41GE_RELEASES ?? 'openp41ge/apps:v').split(':');
   return { repo, prefix };
 }
 
 // The newest published release whose tag starts with `prefix`: { version, assets: [{ name, url }] }.
 export async function latestRelease({ repo, prefix } = releaseSource(), fetcher = fetch) {
-  const res = await fetcher(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'SmartDesktop installer' } });
+  const res = await fetcher(`https://api.github.com/repos/${repo}/releases?per_page=50`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'openp41ge installer' } });
   if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${repo}'s releases`);
   const releases = (await res.json()).filter((one) => !one.draft && !one.prerelease && one.tag_name.startsWith(prefix));
   const newest = releases.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
-  if (!newest) throw new Error(`No SmartDesktop release in ${repo} yet`);
+  if (!newest) throw new Error(`No openp41ge release in ${repo} yet`);
   return { version: newest.tag_name.slice(prefix.length), assets: newest.assets.map((one) => ({ name: one.name, url: one.browser_download_url, size: one.size })) };
 }
 
-// SmartDesktop's zip for this Mac (`arch`: arm64 or x64) and the checksums, from a release's assets
-// (among every app's: smartdesktop-<version>-mac-<arch>.zip).
-export function pickAssets(assets, arch = process.arch, app = 'smartdesktop') {
+// openp41ge's zip for this Mac (`arch`: arm64 or x64) and the checksums, from a release's assets
+// (among every app's: openp41ge-<version>-mac-<arch>.zip).
+export function pickAssets(assets, arch = process.arch, app = 'openp41ge') {
   const zip = assets.find((one) => one.name.startsWith(`${app}-`) && one.name.endsWith(`-mac-${arch}.zip`));
   const sums = assets.find((one) => one.name === 'SHA256SUMS.txt');
   if (!zip) throw new Error(`The release has no zip for this Mac (${arch})`);
@@ -68,10 +68,10 @@ export const ownApp = () => {
   return at < 0 ? null : process.execPath.slice(0, at + 4);
 };
 
-// Where to install: SMARTDESKTOP_INSTALL_DIR, else /Applications if it can be written to, else
+// Where to install: OPENP41GE_INSTALL_DIR, else /Applications if it can be written to, else
 // ~/Applications.
 async function installDir() {
-  if (process.env.SMARTDESKTOP_INSTALL_DIR) return path.resolve(process.env.SMARTDESKTOP_INSTALL_DIR);
+  if (process.env.OPENP41GE_INSTALL_DIR) return path.resolve(process.env.OPENP41GE_INSTALL_DIR);
   try {
     await access('/Applications', 2); // fs.constants.W_OK
     return '/Applications';
@@ -124,19 +124,19 @@ export async function fetchApp({ release, id, name, team, work, progress = () =>
   return app;
 }
 
-// Downloads, checks and installs the latest SmartDesktop. `progress({ step, received, total })` as it
+// Downloads, checks and installs the latest openp41ge. `progress({ step, received, total })` as it
 // goes; `team`, the team it must be signed by (this app's, by default; a development build, which
 // isn't signed, needs it given or skips the check with `team: false`); `trash(path)` for an old copy
 // (Electron's shell.trashItem). Gives { path, version }.
 export async function installDesktop({ progress = () => {}, team, trash, source = releaseSource(), fetcher = fetch } = {}) {
-  progress({ step: 'Finding the latest SmartDesktop' });
+  progress({ step: 'Finding the latest openp41ge' });
   const release = await latestRelease(source, fetcher);
 
-  const work = await mkdtemp(path.join(os.tmpdir(), 'smartdesktop-install-'));
+  const work = await mkdtemp(path.join(os.tmpdir(), 'openp41ge-install-'));
   try {
-    const app = await fetchApp({ release, id: 'smartdesktop', name: 'SmartDesktop', team, work, progress, fetcher });
+    const app = await fetchApp({ release, id: 'openp41ge', name: 'openp41ge', team, work, progress, fetcher });
 
-    progress({ step: 'Installing SmartDesktop' });
+    progress({ step: 'Installing openp41ge' });
     const dir = await installDir();
     await mkdir(dir, { recursive: true });
     const target = path.join(dir, APP);

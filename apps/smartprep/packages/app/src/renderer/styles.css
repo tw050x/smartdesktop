@@ -1,4 +1,4 @@
-@import '@smartdesktop/ui/renderer/family.css';
+@import '@openp41ge/ui/renderer/family.css';
 
 :root {
   /* Light or dark, as the app's Appearance setting has it (nativeTheme in main.js), or as the
@@ -97,7 +97,7 @@ body:not(.has-topic) .toolbar { display: none; }
 /* Home: the user's topics, in folders, a column for each folder open (the user's choice,
    2026-11-28: all folders work the same, as SmartPlan's), each list scrolling on its own. A row is
    shaded while it's hovered. */
-/* Its columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js: a
+/* Its columns are the family's column browser's (@openp41ge/ui's renderer/column-browser.js: a
    row of columns of one width, scrolling sideways, a subfolder's stacked over its folder's). */
 /* A topic's name being written over its row (see namingRow in topics.js). As every text field in the
    family: the accent outline, in place of the border. */

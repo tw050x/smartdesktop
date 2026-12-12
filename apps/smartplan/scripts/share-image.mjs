@@ -5,7 +5,7 @@
 // the page does. Made on a Mac, so it's drawn in the system's font as the site is, and committed:
 // run `npm run share-image` after the headline or the hero's look changes (or the still in
 // site/shots, made by hand from a test copy of the app). The same in SmartDoc, SmartSpec,
-// SmartDesktop, SmartPrep and SmartPlan apart from these settings. Chrome is found at CHROME, or where macOS or Linux keeps it.
+// openp41ge, SmartPrep and SmartPlan apart from these settings. Chrome is found at CHROME, or where macOS or Linux keeps it.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

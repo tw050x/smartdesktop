@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-REPO="tw050x/smartdesktop"
+REPO="openp41ge/apps"
 
 say() { printf '\n%s\n' "$*"; }
 fail() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }

@@ -3,7 +3,7 @@
 A Mac app for planning work on boards of lists and cards, as Trello's are, with your own AI and
 without the rest of Atlassian. It's one of a family with [SmartDoc](https://github.com/tw050x/smartdoc),
 [SmartSpec](https://github.com/tw050x/smartspec), [SmartAd](https://github.com/tw050x/smartad),
-[SmartPrep](https://github.com/tw050x/smartprep) and [SmartDesktop](https://github.com/tw050x/smartdesktop),
+[SmartPrep](https://github.com/tw050x/smartprep) and [openp41ge](https://github.com/openp41ge/apps),
 whose chat runs your AI across them all.
 
 ## The brief

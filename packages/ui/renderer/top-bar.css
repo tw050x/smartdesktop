@@ -1,6 +1,6 @@
-/* The window's top bar, the same in every app (@smartdesktop/ui's tab-strip.js and top-bar.js): its
+/* The window's top bar, the same in every app (@openp41ge/ui's tab-strip.js and top-bar.js): its
    colours, the bar, the tabs, back, forward and Home, the status pill, its tooltips and where a
-   dragged tab would go. Taken from SmartPlan's styles.css, which the apps' matched; SmartDesktop's
+   dragged tab would go. Taken from SmartPlan's styles.css, which the apps' matched; openp41ge's
    app windows use it, and the apps' own stylesheets can come to it in time. */
 :root {
   /* Light or dark, as the app's Appearance setting has it (nativeTheme in main.js), or as the
@@ -98,9 +98,9 @@ body {
   .tab-icon { flex: 1; }
   .tab:not(:hover) .tab-close { display: none; }
 }
-/* A chat in SmartDesktop owning the tab: a muted speech bubble beside the close button (the sparkle
+/* A chat in openp41ge owning the tab: a muted speech bubble beside the close button (the sparkle
    takes its place while the chat's AI works). */
-/* The chat owning the tab: a button bringing it forward in SmartDesktop (the sparkle while its AI works). */
+/* The chat owning the tab: a button bringing it forward in openp41ge (the sparkle while its AI works). */
 .tab-chat-button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
 .tab-chat-button:hover { background: var(--button-active); color: var(--accent); }
 .tab-chat-button.working { color: var(--accent); }

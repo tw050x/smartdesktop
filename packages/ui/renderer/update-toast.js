@@ -3,8 +3,8 @@
 // updates.js) shows a spinner while it looks, then what it found: up to date, or why it couldn't
 // check, put away after a moment. A new version downloading shows how much has arrived, asked for or
 // not, and once it's downloaded, Restart to Update and Later: Later puts it away until the next
-// version, or until the user checks again. One for every app (@smartdesktop/ui), the app's name
-// coming from what it's given; SmartDesktop's says which of the family's apps update with it.
+// version, or until the user checks again. One for every app (@openp41ge/ui), the app's name
+// coming from what it's given; openp41ge's says which of the family's apps update with it.
 
 const SETTLE_MS = 4000; // how long "up to date" and the like stay
 
@@ -49,7 +49,7 @@ export function createUpdateToast({ api, name }) {
     if (u.asked) putOff = null;
     const parts = {
       checking: u.asked && { spin: true, text: 'Checking for updates…' },
-      // (SmartDesktop's `summary` names the family's apps updated with it.)
+      // (openp41ge's `summary` names the family's apps updated with it.)
       downloading: u.next !== putOff && { text: u.summary ?? `Downloading ${name} ${u.next ?? ''}`.trim(), percent: `${u.percent ?? 0}%` },
       ready: u.next !== putOff && { text: u.summary ?? `${name} ${u.next} is ready to install.`, buttons: true },
       current: u.asked && { text: `${name} is up to date.`, settle: true },

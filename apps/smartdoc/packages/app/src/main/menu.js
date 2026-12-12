@@ -82,7 +82,7 @@ export function buildMenu({ hasWindow, hasDocument, hasDraft, review, canStepBac
       { label: 'Show Previous Tab', accelerator: 'CmdOrCtrl+Shift+[', enabled: hasWindow, click: () => actions.nextTab(-1) },
       { label: 'Show Next Tab', accelerator: 'CmdOrCtrl+Shift+]', enabled: hasWindow, click: () => actions.nextTab(1) },
       { type: 'separator' },
-      // The AI chat, SmartDesktop's (started if it isn't running): it has no button in the window.
+      // The AI chat, openp41ge's (started if it isn't running): it has no button in the window.
       { label: 'Show the Chat', accelerator: 'CmdOrCtrl+Shift+C', enabled: hasWindow, click: actions.showChat },
       { type: 'separator' },
       { role: 'minimize' },

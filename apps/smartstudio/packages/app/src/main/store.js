@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createResources } from '@smartdesktop/ui/main/resources.js';
+import { createResources } from '@openp41ge/ui/main/resources.js';
 
 // Projects live in the app's data folder, one folder each:
 //
@@ -10,7 +10,7 @@ import { createResources } from '@smartdesktop/ui/main/resources.js';
 //   projects/<project id>/media/<take id>.<ext>   what each finished take made
 //   projects/<project id>/media/<take id>.level.json   how loud it is over time (see setLevels)
 //   projects/<project id>/resources/           the user's files given to steer what's made
-//                                              (@smartdesktop/ui's main/resources.js)
+//                                              (@openp41ge/ui's main/resources.js)
 //
 // A project is something being made (a song, a clip, an advert's soundtrack), and its takes are
 // what was asked for and what came back, oldest first. A take is

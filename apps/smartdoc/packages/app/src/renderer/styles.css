@@ -1,4 +1,4 @@
-@import '@smartdesktop/ui/renderer/family.css';
+@import '@openp41ge/ui/renderer/family.css';
 
 :root {
   /* Light or dark, as the app's Appearance setting has it (nativeTheme in main.js), or as the
@@ -415,7 +415,7 @@ body:not(.has-document) .page-resizer, .comparing .page-resizer, .list-view-open
 .has-document .empty-state { display: none; }
 /* With no document open, the (empty) pages would sit over the home screen and catch the pointer. */
 body:not(.has-document) .pages-wrap { display: none; }
-/* Home's columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js):
+/* Home's columns are the family's column browser's (@openp41ge/ui's renderer/column-browser.js):
    one width each, a new one added on the right for each choice, the row scrolling sideways. */
 .home { --column-gap: var(--card-gap); --column-stack-bg: var(--document-bg); }
 /* As home arrives, the columns rise in one after another, left to right. */
@@ -554,7 +554,7 @@ body:not(.has-document) .pages-wrap { display: none; }
 .home-label-editor { display: grid; gap: 4px; padding: 0 10px 8px; }
 .home-label-choice { cursor: pointer; }
 .home-label-choice:hover { background: color-mix(in srgb, var(--label-color) 28%, transparent); }
-/* A column's sort is the family's menu picker (@smartdesktop/ui's renderer/menu-picker.js). */
+/* A column's sort is the family's menu picker (@openp41ge/ui's renderer/menu-picker.js). */
 /* A draft's reviews, a line each under it in its tool's icon and colour. */
 .home-reviews { display: grid; gap: 2px; padding: 0 6px 8px; }
 .home-review {
@@ -1304,11 +1304,11 @@ body:has(.document.dragging) .compare { visibility: hidden; }
 
 
 /* A long press on a page (app-shell.js): a ring growing round the pointer while it's held, as in
-   SmartSpec and SmartPrep (@smartdesktop/ui's long-press.js). */
+   SmartSpec and SmartPrep (@openp41ge/ui's long-press.js). */
 .long-press-ring { position: fixed; z-index: 80; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid var(--comment, var(--accent)); border-radius: 50%; pointer-events: none; animation: long-press 0.38s ease-out forwards; }
 @keyframes long-press { from { transform: scale(0.3); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
 
-/* An item as its conversation (margin-review.js, with SmartDesktop): the panel an inline chat, a
+/* An item as its conversation (margin-review.js, with openp41ge): the panel an inline chat, a
    finding its AI's opening message with its choices in it, the box to write in at its foot; and the
    card it's minimised to, with a dot while its AI works and another when it's replied unread. */
 .margin-opened.chat .margin-opened-body > .margin-card:not(.finding-message) { padding: 0; }

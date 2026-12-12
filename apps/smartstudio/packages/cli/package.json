@@ -17,10 +17,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tw050x/smartdesktop.git",
+    "url": "git+https://github.com/openp41ge/apps.git",
     "directory": "apps/smartstudio/packages/cli"
   },
-  "homepage": "https://github.com/tw050x/smartdesktop/tree/master/apps/smartstudio",
+  "homepage": "https://github.com/openp41ge/apps/tree/master/apps/smartstudio",
   "keywords": [
     "mcp",
     "music",

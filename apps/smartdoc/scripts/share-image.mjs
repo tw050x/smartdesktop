@@ -4,7 +4,7 @@
 // site's light look. The icon and headline are read from site/index.html, so the picture says what
 // the page does. Made on a Mac, so it's drawn in the system's font as the site is, and committed:
 // run `npm run share-image` after the headline or the hero's look changes (after `npm run demo`
-// and `npm run shots`, for a fresh still). The same in SmartDoc, SmartSpec and SmartDesktop
+// and `npm run shots`, for a fresh still). The same in SmartDoc, SmartSpec and openp41ge
 // apart from these settings. Chrome is found at CHROME, or where macOS or Linux keeps it.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ const CARD = `<!doctype html><html><head><meta charset="utf-8"><style>
   .words { position: absolute; left: 72px; top: 64px; bottom: 60px; width: 470px; display: flex; flex-direction: column; }
   .brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 600; letter-spacing: -0.02em; }
   .brand svg { width: 52px; height: 52px; }
-  .brand .bubble { fill: var(--card); stroke: var(--line); } /* (SmartDesktop's icon) */
+  .brand .bubble { fill: var(--card); stroke: var(--line); } /* (openp41ge's icon) */
   h1 { margin: auto 0; font-size: 58px; line-height: 1.06; letter-spacing: -0.035em; }
   h1 .blue { color: var(--blue); }
   h1 .brown { color: var(--brown); }

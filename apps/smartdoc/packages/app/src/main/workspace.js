@@ -5,7 +5,7 @@ import path from 'node:path';
 import { resolveQuote } from './anchors.js';
 import { commentsSincePreview, currentRequests, earlierComments, isDone, noFurtherAction, madeAt, notCommentedAgain, onEarlierPreview, previewComments, threadBusy, unansweredRequests } from './comments.js';
 import { renderHtmlToPdf } from './render-draft.js';
-import * as folders from '@smartdesktop/ui/main/folders.js';
+import * as folders from '@openp41ge/ui/main/folders.js';
 import * as labels from './labels.js';
 import { olderDraftRefusal } from './older-drafts.js';
 import { createStore, logTo } from './store.js';
@@ -1180,10 +1180,10 @@ export function createWorkspace(shared) {
       const entry = { id: `request-${Date.now().toString(36)}-${review.requests.length}`, kind: request.kind, anchors: request.anchors ?? [], note: request.note ?? '', details: request.details ?? {}, createdAt: new Date().toISOString() };
       // Made again from an earlier version's comment ("Comment again"), which then stops showing.
       if (typeof request.from === 'string') entry.from = request.from;
-      // Its conversation with the AI (SmartDesktop's sub thread), carried on from the earlier
+      // Its conversation with the AI (openp41ge's sub thread), carried on from the earlier
       // comment's: the same chat, on this version now.
       if (typeof request.thread === 'string') entry.thread = request.thread;
-      // Carried on by itself (with SmartDesktop, where comments are chats): what the AI said on it
+      // Carried on by itself (with openp41ge, where comments are chats): what the AI said on it
       // comes too, and its first asking.
       if (request.carried && typeof request.from === 'string') {
         entry.carried = true;
@@ -1460,7 +1460,7 @@ export function createWorkspace(shared) {
     // The user deletes a comment's thread when they've changed their mind about it and what it
     // changed: its comments are marked, never removed (an audit trail), and count for nothing; the AI
     // undoes what it changed (the findings raised in it or from it, and what of them is written into
-    // the draft preview), with SmartDesktop's chat for the tab delegating to the threads, or an AI
+    // the draft preview), with openp41ge's chat for the tab delegating to the threads, or an AI
     // connected by hand, which sees it in get_review; it says when it's done (finishThread), and the
     // preview can't be accepted meanwhile. `withIdeas`: a whole-document request's ideas (findings
     // raised from it, each a thread of its own) go with it, else they stay as they are.
@@ -1513,7 +1513,7 @@ export function createWorkspace(shared) {
     // What the AI needs to undo (or redo) a comment's thread: what was said in it, the findings
     // raised in it (or, for a whole-document request, from it), each one's decision and whether it's
     // written into the draft preview, and the findings since on the same text, from other threads.
-    // Each thread's key is SmartDesktop's (for its chat's ask_thread).
+    // Each thread's key is openp41ge's (for its chat's ask_thread).
     threadContext(id) {
       const r = requireType(requireReview(), 'improve');
       const these = threadRequests(r, id);

@@ -1,8 +1,8 @@
-# @smartdesktop/ui
+# @openp41ge/ui
 
-The interface every SmartDesktop app shares: the windows of tabs and their top bar, and the
+The interface every openp41ge app shares: the windows of tabs and their top bar, and the
 components the apps reuse (the tooltips, the icons, rubber banding…). Each app uses it as a local
-dependency (`"@smartdesktop/ui": "file:../../../../packages/ui"` in its `packages/app/package.json`).
+dependency (`"@openp41ge/ui": "file:../../../../packages/ui"` in its `packages/app/package.json`).
 It's private: never published to npm.
 
 - `main/`: for the main process (Electron's), or for both processes where it touches neither the
@@ -13,5 +13,5 @@ It's private: never published to npm.
 
 A component comes here once it's the same in the apps that have it, or can be made the same with
 an option for what differs. Import a file by its path:
-`import { createTabDrag } from '@smartdesktop/ui/main/tab-drag.js'`. `npm test` here runs its own
+`import { createTabDrag } from '@openp41ge/ui/main/tab-drag.js'`. `npm test` here runs its own
 tests.

@@ -4,7 +4,7 @@ A Mac app for making music and video with your own AI, on your own generation se
 a machine with a GPU (an Asus Ascent GX10, at first). It's one of a family with
 [SmartDoc](https://github.com/tw050x/smartdoc), [SmartSpec](https://github.com/tw050x/smartspec),
 [SmartAd](https://github.com/tw050x/smartad), [SmartPrep](https://github.com/tw050x/smartprep),
-[SmartPlan](https://github.com/tw050x/smartplan) and [SmartDesktop](https://github.com/tw050x/smartdesktop),
+[SmartPlan](https://github.com/tw050x/smartplan) and [openp41ge](https://github.com/openp41ge/apps),
 whose chat runs your AI across them all.
 
 ## The brief

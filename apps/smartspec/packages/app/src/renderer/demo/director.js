@@ -19,7 +19,7 @@
 // show(name) resolves with the part of the window the scene is about (its focus, in the window's
 // own pixels), for the site to bring into view, or null if another scene was asked for meanwhile.
 
-import { describeStep } from '@smartdesktop/ui/main/steps/smartspec.js';
+import { describeStep } from '@openp41ge/ui/main/steps/smartspec.js';
 import { makeCursor } from './hover.js';
 import { CHECKOUT_GOAL, COMMENT } from './scenario.js';
 
@@ -635,7 +635,7 @@ export function createDirector({ api }) {
 
     // --- The home page: a schematic, from asking for it to handing it on ---
 
-    // The chat opened (from the Window menu, or SmartDesktop's icon in the Dock: the window has no
+    // The chat opened (from the Window menu, or openp41ge's icon in the Dock: the window has no
     // button for it), and a new schematic asked for in it.
     ask: {
       narrowX: CHAT_X,

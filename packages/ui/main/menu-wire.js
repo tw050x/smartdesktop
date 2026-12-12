@@ -1,10 +1,10 @@
-// An app's menus shown in SmartDesktop's menu bar while one of its tabs is in front (the user's choice,
-// 2026-11-26: the menu bar is SmartDesktop's, the tab's app adding its own items). The app gives its
+// An app's menus shown in openp41ge's menu bar while one of its tabs is in front (the user's choice,
+// 2026-11-26: the menu bar is openp41ge's, the tab's app adding its own items). The app gives its
 // menu as data (`toData`: labels, shortcuts, enabled and checked, each item it can run by an id), and
-// runs the item SmartDesktop says was chosen (`clicks`). What SmartDesktop has its own of is left
+// runs the item openp41ge says was chosen (`clicks`). What openp41ge has its own of is left
 // out: the app menu's standard items (About, Services, Hide, Quit…) and the Window menu, and the
-// Edit menu's standard items (its own, Find say, go at the end of SmartDesktop's: `edit`); items
-// macOS does itself (a role) are left out too, as they'd act on SmartDesktop's windows.
+// Edit menu's standard items (its own, Find say, go at the end of openp41ge's: `edit`); items
+// macOS does itself (a role) are left out too, as they'd act on openp41ge's windows.
 export function toData(menu) {
   const clicks = new Map(); // id → the MenuItem to run
   let next = 0;
@@ -43,7 +43,7 @@ export function toData(menu) {
   return { data: { app: tidy(appItems), edit: tidy(editItems), menus: menus.map((one) => ({ ...one, submenu: tidy(one.submenu) })) }, clicks };
 }
 
-// SmartDesktop's side: an app's menu data as a template for Electron's Menu, each item's click
+// openp41ge's side: an app's menu data as a template for Electron's Menu, each item's click
 // running `choose(id)`.
 export function toTemplate(items, choose) {
   return items.map((item) => {

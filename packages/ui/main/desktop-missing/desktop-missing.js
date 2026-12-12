@@ -1,5 +1,5 @@
-// The window an app shows when SmartDesktop has gone (the user's choice, 2026-11-26: every app shows a
-// small window with Reinstall if SmartDesktop has gone): what SmartDesktop is, Reinstall (downloaded,
+// The window an app shows when openp41ge has gone (the user's choice, 2026-11-26: every app shows a
+// small window with Reinstall if openp41ge has gone): what openp41ge is, Reinstall (downloaded,
 // checked and installed by install-desktop.js, its progress shown), or Use Without It (the app's own
 // window, as before). Its page (page.html, page.js) and preload are beside it, loaded as they are.
 // Resolves with 'installed' or 'without'.

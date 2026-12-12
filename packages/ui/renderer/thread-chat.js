@@ -1,6 +1,6 @@
 // A thread's chat, the family's (taken from SmartDoc's cards, 2026-12-09, for SmartSpec's comments
 // to be threads too): each card or comment is a conversation with the AI, a sub thread of the tab's
-// chat in SmartDesktop. Its parts: what was said (`threadMessages`: the user's as written, the AI's
+// chat in openp41ge. Its parts: what was said (`threadMessages`: the user's as written, the AI's
 // as Markdown), what its AI is doing now or its place in line (`threadWorking`), and the box to
 // write in (`threadCompose`: grows with what's written, Return sends, Shift-Return a new line; never
 // shut while the AI works, as what's sent then waits its turn; shut only while the thread is closed,

@@ -1,16 +1,16 @@
-import { createChatPanel } from '@smartdesktop/ui/renderer/chat-panel.js';
-import { clearAiProgress, failureText, progressLine, progressMark, trackAiProgress } from '@smartdesktop/ui/renderer/ai-progress.js';
-import { installTooltips } from '@smartdesktop/ui/renderer/tooltips.js';
+import { createChatPanel } from '@openp41ge/ui/renderer/chat-panel.js';
+import { clearAiProgress, failureText, progressLine, progressMark, trackAiProgress } from '@openp41ge/ui/renderer/ai-progress.js';
+import { installTooltips } from '@openp41ge/ui/renderer/tooltips.js';
 import { CHAT_TITLE } from './demo/scenario.js';
 
-// The website demo's chat window, standing in for SmartDesktop's (its chat.html and chat.js), the
+// The website demo's chat window, standing in for openp41ge's (its chat.html and chat.js), the
 // app the chat is: its top bar, a column with the chat's tab (named by the AI after its first reply,
-// "New chat" till then) and `+`, and the chat itself, SmartDesktop's own: chat-panel.js and the
-// demo's desktop.css are copies of SmartDesktop's chat-panel.js and styles.css, as they are (keep
-// them the same). It also shows SmartDesktop's setup window, in its place (`onChatSetup`), for the
+// "New chat" till then) and `+`, and the chat itself, openp41ge's own: chat-panel.js and the
+// demo's desktop.css are copies of openp41ge's chat-panel.js and styles.css, as they are (keep
+// them the same). It also shows openp41ge's setup window, in its place (`onChatSetup`), for the
 // scene setting an AI up.
 //
-// The demo's stand-in API drives it, as SmartDesktop's main process drives its chat: what's said and
+// The demo's stand-in API drives it, as openp41ge's main process drives its chat: what's said and
 // whether the AI's at work (`onAgentEvent`, its window's one conversation, 'main'), what the app's
 // window offers (`onChatState`: the empty chat's hint and the shortcuts, which that window acts on
 // when asked: `chatAction`), and the app's tab the chat works in (`onTabs`). The same in SmartDoc
@@ -23,7 +23,7 @@ export function startChatWindow(api) {
   installTooltips();
   trackAiProgress(api);
 
-  // What SmartDesktop's chat asks of its main process, answered by the demo's API.
+  // What openp41ge's chat asks of its main process, answered by the demo's API.
   const desktop = {
     agentStatus: () => api.agentStatus(),
     chatLoad: async () => {
@@ -61,12 +61,12 @@ export function startChatWindow(api) {
   column.append(row, body);
   grid.append(column);
 
-  // SmartDesktop's setup window, shown in the chat's place for the setup scene.
+  // openp41ge's setup window, shown in the chat's place for the setup scene.
   const setup = el('div', 'demo-setup panel-window');
   setup.hidden = true;
   setup.innerHTML = `<header class="panel-window-head"><h1>Set up your AI</h1></header>
     <main class="panel-window-body">
-      <p class="panel-intro">SmartDesktop is the chat for SmartDoc and SmartSpec. It runs your own AI on this Mac, signed in with your own account on its maker’s site, and gives it the apps’ tools, so it can work on what you have open. SmartDesktop never sees your sign-in.</p>
+      <p class="panel-intro">openp41ge is the chat for SmartDoc and SmartSpec. It runs your own AI on this Mac, signed in with your own account on its maker’s site, and gives it the apps’ tools, so it can work on what you have open. openp41ge never sees your sign-in.</p>
       <p class="panel-intro">Set up one or both. You choose which to talk to under the chat’s message box.</p>
       <div class="ai-list" id="ai-list"></div>
     </main>
@@ -119,7 +119,7 @@ export function startChatWindow(api) {
   api.onChatSetup?.((on) => showSetup(on));
   api.chatReady?.();
 
-  // --- The setup window (SmartDesktop's setup.js, the same rows) --------------------------------
+  // --- The setup window (openp41ge's setup.js, the same rows) --------------------------------
   const list = setup.querySelector('#ai-list');
   const busy = new Set();
   const failed = {};

@@ -23,7 +23,7 @@ for (const [name, channel] of Object.entries(events)) api[name] = on(channel);
 
 contextBridge.exposeInMainWorld(id, api);
 
-// A file dragged in from outside (the Finder, say): in SmartDesktop's windows, its drop page is laid
+// A file dragged in from outside (the Finder, say): in openp41ge's windows, its drop page is laid
 // over the whole window, offering the file to the apps that take it (tabs.js, `file-drag`); anywhere
 // else nothing hears this. Only its types: a file's name and place aren't known until it's dropped.
 // (Each preload has this: a sandboxed preload can load no file of its own.)
@@ -32,9 +32,9 @@ window.addEventListener('dragenter', (event) => {
   ipcRenderer.send('file-drag', [...event.dataTransfer.items].filter((item) => item.kind === 'file').map((item) => item.type));
 }, true);
 
-// The trackpad's scroll phases from macOS, in the app's own windows and SmartDesktop's (scroll-phase.js): passed to
-// the page's rubber banding (@smartdesktop/ui's renderer/rubber-band.js) as an event on the window
-// named for the state, `smartdesktop-scroll-fingers`, `-coasting` or `-idle`.
+// The trackpad's scroll phases from macOS, in the app's own windows and openp41ge's (scroll-phase.js): passed to
+// the page's rubber banding (@openp41ge/ui's renderer/rubber-band.js) as an event on the window
+// named for the state, `openp41ge-scroll-fingers`, `-coasting` or `-idle`.
 ipcRenderer.on('scroll-phase', (_event, phase) => {
-  window.dispatchEvent(new Event(`smartdesktop-scroll-${phase?.fingers ? 'fingers' : phase?.coasting ? 'coasting' : 'idle'}`));
+  window.dispatchEvent(new Event(`openp41ge-scroll-${phase?.fingers ? 'fingers' : phase?.coasting ? 'coasting' : 'idle'}`));
 });

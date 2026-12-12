@@ -3,7 +3,7 @@
 A Mac app for preparing for interviews, and for learning about anything unfamiliar, with your own
 AI. It's one of a family with [SmartDoc](https://github.com/tw050x/smartdoc),
 [SmartSpec](https://github.com/tw050x/smartspec), [SmartPrep](https://github.com/tw050x/smartprep) and
-[SmartDesktop](https://github.com/tw050x/smartdesktop), whose chat runs your AI across them all.
+[openp41ge](https://github.com/openp41ge/apps), whose chat runs your AI across them all.
 
 ## The brief
 
@@ -32,7 +32,7 @@ AI. It's one of a family with [SmartDoc](https://github.com/tw050x/smartdoc),
 
 `site/` is smartprep.tw050x.net, one page, published to GitHub Pages by the Website workflow
 (`.github/workflows/pages.yml`) when it changes. It uses the family's `site.css` (keep it the same
-as SmartDoc's, SmartSpec's and SmartDesktop's). Its hero's pills show four made-up kinds of user
+as SmartDoc's, SmartSpec's and openp41ge's). Its hero's pills show four made-up kinds of user
 (as SmartDoc's hero shows its tools), each with a still of the app's window (`site/shots/board-*.webp`
 for the Larder backend interview, `product-*`, `talk-*` and `paper-*`, light and dark), made by hand
 from a test copy of the app (`SMARTPREP_USER_DATA`, `SMARTPREP_PORT`), and its share picture

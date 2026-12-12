@@ -49,7 +49,7 @@ export function createCommentComposer({ wrapEl, api, canComment, cardPlace, onDo
     }
   }
 
-  // With SmartDesktop on this Mac, a comment is a conversation with the AI about the text (its own
+  // With openp41ge on this Mac, a comment is a conversation with the AI about the text (its own
   // sub thread, see margin-review.js): the box asks, Return sends, and its conversation opens.
   let chat = false;
   Promise.resolve(api.desktopInstalled?.()).then((there) => { chat = Boolean(there) && Boolean(api.threadSend); }).catch(() => {});

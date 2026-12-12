@@ -12,10 +12,10 @@ import path from 'node:path';
 export const APP_NAME = 'SmartAd';
 export const APP_ID = 'com.tw050x.smartad';
 // The family's repo: every app is released together, at one version, in its latest release, where
-// this app's updater reads its channel's file (smartad-mac.yml; SmartDesktop's is latest-mac.yml).
-export const REPOSITORY = 'tw050x/smartdesktop';
+// this app's updater reads its channel's file (smartad-mac.yml; openp41ge's is latest-mac.yml).
+export const REPOSITORY = 'openp41ge/apps';
 export const FEED = 'smartad-mac.yml';
-export const DOWNLOAD_PAGE = 'https://github.com/tw050x/smartdesktop/releases/latest';
+export const DOWNLOAD_PAGE = 'https://github.com/openp41ge/apps/releases/latest';
 export const DEFAULT_PORT = 47835;
 export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 

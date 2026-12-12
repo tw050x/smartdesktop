@@ -20,7 +20,7 @@
 import { EventEmitter } from 'node:events';
 import { restore, snapshot } from 'node:fs/promises';
 import { createStore } from '../../main/store.js';
-import { guessIcon } from '@smartdesktop/ui/main/icons.js';
+import { guessIcon } from '@openp41ge/ui/main/icons.js';
 import { CHAT_TITLE, CHECKOUT, CHECKOUT_GOAL, CHECKOUT_TITLE, COMMENT, DOMAINS, NOTIFICATIONS, PAYMENTS, REPLY, REVISION, SERVICE_AUTH, STOCK } from './scenario.js';
 
 // What the app's MCP panel shows for an installed app.
@@ -65,7 +65,7 @@ export function createDemoApi() {
     forward: false,
     status: { state: 'running', label: 'Ready', title: 'SmartSpec is ready to work with your AI' },
   });
-  // The chat owns the document's tab (SmartDesktop's chat button on it): named after the AI's first
+  // The chat owns the document's tab (openp41ge's chat button on it): named after the AI's first
   // reply, as the chat's own tab is.
   const chatTitle = () => (chat.window?.main.messages.some((m) => m.role === 'assistant' && m.text?.trim()) ? CHAT_TITLE : 'New chat');
   const chatId = () => 'window/1';
@@ -217,8 +217,8 @@ export function createDemoApi() {
       if (!chat.shown) api.showChat(true);
       emit('chat-ask', text);
     },
-    // The app window's side of the chat, as the app's is with SmartDesktop (see main/desktop.js):
-    // its chat button, what it offers there, and where SmartDesktop stands (always there).
+    // The app window's side of the chat, as the app's is with openp41ge (see main/desktop.js):
+    // its chat button, what it offers there, and where openp41ge stands (always there).
     chatToggle: async () => {
       api.showChat(!chat.shown);
       return { chatOpen: chat.shown };
@@ -303,7 +303,7 @@ export function createDemoApi() {
       emit('agent-event', { chatId: chatId(), conversation: 'main', type: 'messages', messages: [] });
       api.showSetup(false);
     },
-    // SmartDesktop's setup window, shown in the chat's window's place (see chat-window.js).
+    // openp41ge's setup window, shown in the chat's window's place (see chat-window.js).
     showSetup(on) {
       if (Boolean(chat.setup) === on) return;
       chat.setup = on;

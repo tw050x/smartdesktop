@@ -1,13 +1,13 @@
 // The trackpad's scroll phases, from macOS, for the pages in the family's windows (the user's
-// choice, 2026-11-28, SmartDesktop's first; every app's own windows since 2026-12-02): a page sees only a stream of scrolls, and can't tell the user's fingers from
+// choice, 2026-11-28, openp41ge's first; every app's own windows since 2026-12-02): a page sees only a stream of scrolls, and can't tell the user's fingers from
 // the trackpad coasting on after they lift, so its rubber banding guessed, and stuck or juddered
-// (@smartdesktop/ui's renderer/rubber-band.js). macOS says, on each scroll event: `phase`, the
+// (@openp41ge/ui's renderer/rubber-band.js). macOS says, on each scroll event: `phase`, the
 // fingers (began, or may begin: on the trackpad; ended or cancelled: lifted), and `momentumPhase`,
 // the coast (began, ended). This watches the app's own scroll events (a local monitor: only this
 // app's, and only to read them, each passed on unchanged) and calls back with the state each
 // time it changes: { fingers, coasting }. A mouse wheel has no phases, and changes nothing.
 //
-// Built into each app by @smartdesktop/ui's scripts/build-native.mjs with Node-API (stable across Node
+// Built into each app by @openp41ge/ui's scripts/build-native.mjs with Node-API (stable across Node
 // and Electron versions), for Apple silicon and Intel in one file; loaded by main/scroll-phase.js.
 #import <AppKit/AppKit.h>
 #include <node_api.h>

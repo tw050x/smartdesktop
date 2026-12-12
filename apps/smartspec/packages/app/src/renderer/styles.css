@@ -1,4 +1,4 @@
-@import '@smartdesktop/ui/renderer/family.css';
+@import '@openp41ge/ui/renderer/family.css';
 
 :root {
   /* Light or dark, as the app's Appearance setting has it (nativeTheme in main.js), or as the
@@ -129,7 +129,7 @@ body {
 
 /* Home: schemas › drafts, each list scrolling on its own. A row is shaded while it's hovered or
    selected, the selected one's title in the accent colour. */
-/* Home's columns are the family's column browser's (@smartdesktop/ui's renderer/column-browser.js):
+/* Home's columns are the family's column browser's (@openp41ge/ui's renderer/column-browser.js):
    each choice adds a column on the right, scrolling sideways, as SmartDoc's home. */
 /* Groups (see homeView): rename and delete show while pointing at a group, and a schema dragged over
    one marks it as where it will go. */
@@ -177,7 +177,7 @@ body {
 }
 .browser-head { display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 16px; }
 .browser-head h2 { display: flex; align-items: center; flex: 1; min-width: 0; min-height: 26px; margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-/* A column's sort is the family's menu picker (@smartdesktop/ui's renderer/menu-picker.js); a column's
+/* A column's sort is the family's menu picker (@openp41ge/ui's renderer/menu-picker.js); a column's
    buttons are in a row of their own under its title, at its left. */
 .browser-tools { display: flex; align-items: center; gap: 2px; box-sizing: border-box; min-height: 34px; margin-top: -4px; padding: 0 10px 8px 12px; }
 .browser-column-unused .sort-picker { visibility: hidden; }
@@ -528,11 +528,11 @@ button.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .card-comment .comment-replies { width: auto; margin: 0; padding: 6px 0 0 10px; border-top: 0; border-left: 2px solid var(--border); }
 .card-comments-writer { display: grid; gap: 8px; }
 .card-comments-add { justify-self: start; }
-/* A comment as a thread with the AI (with SmartDesktop): the family's card panel (thread-panel.js),
+/* A comment as a thread with the AI (with openp41ge): the family's card panel (thread-panel.js),
    as SmartDoc's, over the board and its comment markers; what it's on at the top of its chat. */
 .margin-opened { z-index: 90; }
 .margin-opened-body > .comment-about { flex: none; display: block; -webkit-line-clamp: unset; padding: 8px 10px; border-left: 3px solid var(--comment); border-radius: 4px; background: var(--subtle-bg); }
-/* A comment on the whole schematic, with SmartDesktop: the family's tab (thread-tab.js), as
+/* A comment on the whole schematic, with openp41ge: the family's tab (thread-tab.js), as
    SmartDoc's side cards, on a card of the board's with nothing of its own round it. */
 .board-item.board-comment > .comment-board-card:has(> .comment-tab) { border: 0; background: none; box-shadow: none; }
 .comment-tab { cursor: grab; }

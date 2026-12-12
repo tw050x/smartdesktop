@@ -2,7 +2,7 @@
 // app's data), so a card says Unread across restarts (the user's choice, 2026-12-09: a good
 // experience starts with knowing what's new). Keyed by the card's thread key
 // (`<document id>/<thread>`), the count of the AI's messages seen. Not in the page's own storage:
-// in SmartDesktop's windows its address, and so its storage, changes each launch.
+// in openp41ge's windows its address, and so its storage, changes each launch.
 //
 // A card never opened that has a reply has it unread. The first time this file is made, every
 // thread already there counts as read (`fresh`), so replies from before it was kept aren't all news.

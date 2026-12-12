@@ -1,4 +1,4 @@
-// The site's chat window (chat.html): SmartDesktop's chat window, its chats in columns, each an
+// The site's chat window (chat.html): openp41ge's chat window, its chats in columns, each an
 // app's demo chat (its own top bar off, ?bare), attached by the home page to that app's demo in the
 // site's window (window.js). Only the chat of the app the window shows has the focus: the others'
 // tabs lose their blue line.

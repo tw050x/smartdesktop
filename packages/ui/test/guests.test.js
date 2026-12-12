@@ -200,7 +200,7 @@ test('bytes cross a guest tab’s connection as bytes, both ways', async () => {
   }
 });
 
-test('SmartDesktop can ask an app to quit for an update, only one that says how', async () => {
+test('openp41ge can ask an app to quit for an update, only one that says how', async () => {
   let quits = 0;
   const willing = await startGuestServer({ open() {}, close() {}, call() {}, quit: () => { quits += 1; } });
   const unable = await startGuestServer({ open() {}, close() {}, call() {} });

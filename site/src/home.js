@@ -2,7 +2,7 @@
 // demo in turn, and how it works, an app window in a space the view moves across as the page
 // scrolls. Without this script they're stills and a list (home.css).
 
-// The hero's two windows: the site's window component (window.html: SmartDesktop's window, the
+// The hero's two windows: the site's window component (window.html: openp41ge's window, the
 // family's own top bar with a tab for each app) and its chat window (chat.html: two chats side by
 // side), the chat floating just over the window's right edge. Each app with a demo (a slide with
 // data-scene) plays a real exchange in both: its demo in its tab of the window, its demo chat in its
@@ -188,7 +188,7 @@ function startDuo(duo) {
 
 const WIDE = matchMedia('(min-width: 900px)');
 
-// How it works: SmartDesktop's app window and its chat's window in a space larger than the view.
+// How it works: openp41ge's app window and its chat's window in a space larger than the view.
 // The app window is at 0, 0 in the space (1280 × 800: the site's window component, as in the hero);
 // the chat's beside it (CHAT_AT: the chat component, one column). Each step looks at a part of the space (data-focus,
 // FOCUS below), fitted to the room its caption leaves; each window is in its place when the step's

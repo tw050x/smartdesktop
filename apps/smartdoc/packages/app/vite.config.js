@@ -11,7 +11,7 @@ export default defineConfig({
       input: {
         main: 'src/renderer/index.html',
         tabs: 'src/renderer/tabs.html',
-        // Its home as a module, for SmartDesktop's Home (home-module.js): kept at a name of its own,
+        // Its home as a module, for openp41ge's Home (home-module.js): kept at a name of its own,
         // its exports kept.
         home: 'src/renderer/home-module.js',
       },

@@ -1,11 +1,11 @@
-// SmartDesktop's Home (the user's choice, 2026-11-27): one page, its `home.html`, as the Home of
+// openp41ge's Home (the user's choice, 2026-11-27): one page, its `home.html`, as the Home of
 // each app window, drawing each app's home as a module (home-module.js) in place. Choosing another
 // type in the first column swaps one app's home for the other's here: the new one drawn over the
 // old, held back until it has drawn, then the old taken away and the new one's first column faded
 // in. No tab, view or page is replaced, and nothing loads: the modules of the apps running are
 // imported as the page starts, and their connections made.
 //
-// `bridge`: the page's `smartdesktopHome` (main/home-preload.cjs).
+// `bridge`: the page's `openp41geHome` (main/home-preload.cjs).
 import { rubberBandAll } from './rubber-band.js';
 
 export function startDesktopHome(bridge) {
@@ -62,7 +62,7 @@ export function startDesktopHome(bridge) {
     try {
       loaded = await load(app, gid);
     } catch (error) {
-      // An app that isn't running (Topics chosen with SmartPrep quit, say) is started by SmartDesktop
+      // An app that isn't running (Topics chosen with SmartPrep quit, say) is started by openp41ge
       // (switchHome), which then has its home shown here (`onSwitch`). Before, its connection failed
       // and the home before it came back, so choosing Topics showed Boards again.
       if (ticket !== asked || !/isn’t running/.test(error?.message ?? '')) throw error;
@@ -71,12 +71,12 @@ export function startDesktopHome(bridge) {
     const { conn, module } = loaded;
     if (ticket !== asked) return;
     // An app whose home isn't a module (an older copy of it) opens its home the ordinary way, by
-    // SmartDesktop, in this Home's place.
+    // openp41ge, in this Home's place.
     if (!module) return bridge.fallback(app);
     const el = document.createElement('div');
     el.className = 'home-app';
     el.dataset.app = app;
-    globalThis.smartdesktopArrival = swap ? 'swap' : null;
+    globalThis.openp41geArrival = swap ? 'swap' : null;
     document.body.append(el);
     const subs = [];
     let mounted;
@@ -102,13 +102,13 @@ export function startDesktopHome(bridge) {
     }
     bridge.showing(app);
     emit(app, 'tab-lines', lines);
-    if (swap) window.dispatchEvent(new Event('smartdesktop-shown'));
+    if (swap) window.dispatchEvent(new Event('openp41ge-shown'));
   }
 
   // A home that couldn't be drawn leaves the one showing; with none showing, the window's first app's
   // is shown rather than nothing (a home that failed to mount left the window's Home empty).
   const recover = (app) => (error) => {
-    console.error(`SmartDesktop's Home couldn't show ${app}'s home:`, error);
+    console.error(`openp41ge's Home couldn't show ${app}'s home:`, error);
     if (!current && app !== bridge.first) show(bridge.first).catch(() => {});
   };
   bridge.onSwitch(({ app }) => show(app, { swap: Boolean(current) }).catch(recover(app)));

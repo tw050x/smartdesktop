@@ -21,9 +21,9 @@
 // coast fades out in small scrolls further and further apart, which pulled it out a little again
 // as it came home, a small scroll at the end (the user saw it).
 // All that is guessing, as a page isn't told when the fingers touch or leave the trackpad. In the
-// family's windows (SmartDesktop's, and since 2026-12-02 each app's own) it is: macOS's own scroll
-// phases (@smartdesktop/ui's native/scroll-phase.mm, built into each app, passed on by each page's
-// preload as `smartdesktop-scroll-fingers`, `-coasting` and `-idle` on
+// family's windows (openp41ge's, and since 2026-12-02 each app's own) it is: macOS's own scroll
+// phases (@openp41ge/ui's native/scroll-phase.mm, built into each app, passed on by each page's
+// preload as `openp41ge-scroll-fingers`, `-coasting` and `-idle` on
 // the window), and then it does as a Mac's own scroll views do (the user's choice, 2026-11-28): it
 // pulls only while the fingers are on the trackpad, holds while they rest there, lets go the moment
 // they lift, and ignores the coast but for one bounce when a flick coasts into the end. A mouse
@@ -100,7 +100,7 @@ const phase = { native: false, fingers: false, coasting: false, changedAt: 0 };
 const phaseHeard = new Set();
 if (typeof window !== 'undefined') {
   for (const [name, fingers, coasting] of [['fingers', true, false], ['coasting', false, true], ['idle', false, false]]) {
-    window.addEventListener(`smartdesktop-scroll-${name}`, () => {
+    window.addEventListener(`openp41ge-scroll-${name}`, () => {
       Object.assign(phase, { native: true, fingers, coasting, changedAt: performance.now() });
       for (const heard of phaseHeard) heard();
     });
@@ -319,9 +319,9 @@ function createBand(scroller, axis) {
   };
 }
 
-// Elements with a rubber band of their own (rubberBand), marked on the element: in SmartDesktop's Home
+// Elements with a rubber band of their own (rubberBand), marked on the element: in openp41ge's Home
 // each app's home brings its own copy of this file, and every copy must see them.
-const OWN = Symbol.for('smartdesktop.rubberBand');
+const OWN = Symbol.for('openp41ge.rubberBand');
 const bands = new WeakMap(); // element → { x, y } bands, made as they're needed
 function bandOf(scroller, axis) {
   let pair = bands.get(scroller);

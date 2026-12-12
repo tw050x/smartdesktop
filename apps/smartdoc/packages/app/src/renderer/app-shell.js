@@ -1,29 +1,29 @@
 import { GlobalWorkerOptions } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { clearPages, nearestTextPosition, pageTexts, registerPage, selectionAnchors, sentenceAnchorAt } from './anchors.js';
-import { longPressed, watchLongPress } from '@smartdesktop/ui/renderer/long-press.js';
+import { longPressed, watchLongPress } from '@openp41ge/ui/renderer/long-press.js';
 import { createCommentComposer } from './comment-composer.js';
 import { promptNamingWindow } from './take-over-note.js';
 import { createCompareView } from './compare.js';
 import { createFindBar } from './find-bar.js';
 import { createFocusPicker } from './focus-picker.js';
 import { createHistoryNav } from './history-nav.js';
-import { createTabStrip } from '@smartdesktop/ui/renderer/tab-strip.js';
-import { createIconPicker } from '@smartdesktop/ui/renderer/icon-picker.js';
+import { createTabStrip } from '@openp41ge/ui/renderer/tab-strip.js';
+import { createIconPicker } from '@openp41ge/ui/renderer/icon-picker.js';
 import { createHighlightsList } from './highlights-list.js';
 import { CARD_INSET, MIN_CARD_WIDTH, PAGE_SPACE, createMarginReview } from './margin-review.js';
 import { createDraftPicker } from './draft-picker.js';
-import { installTooltips } from '@smartdesktop/ui/renderer/tooltips.js';
-import { rubberBandAll } from '@smartdesktop/ui/renderer/rubber-band.js';
-import { customScrollbar } from '@smartdesktop/ui/renderer/scrollbar.js';
+import { installTooltips } from '@openp41ge/ui/renderer/tooltips.js';
+import { rubberBandAll } from '@openp41ge/ui/renderer/rubber-band.js';
+import { customScrollbar } from '@openp41ge/ui/renderer/scrollbar.js';
 import { redraw, revealAnchors, setMarks } from './overlays.js';
 import { RENDER_SCALE, drawPage, fitPageTo, sharpenPage } from './pdf-page.js';
 import { getDocument, getDocumentForPictures, useOwnReader, usingOwnReader } from './pdf-engine.js';
 import { parsePages } from '../main/text-stats.js';
 import { createHome } from './home.js';
-import { createServerStatus } from '@smartdesktop/ui/renderer/server-status.js';
+import { createServerStatus } from '@openp41ge/ui/renderer/server-status.js';
 import { createSettings } from './settings.js';
-import { createUpdateToast } from '@smartdesktop/ui/renderer/update-toast.js';
+import { createUpdateToast } from '@openp41ge/ui/renderer/update-toast.js';
 import { createToolSwitcher } from './tool-switcher.js';
 import { createVariationCard } from './variation-card.js';
 import { APP_MARKUP } from './app-markup.js';
@@ -635,7 +635,7 @@ export function startApp(appApi) {
   });
 
 
-  // The chat is SmartDesktop's (see main/desktop.js), floating over the apps' windows. This window
+  // The chat is openp41ge's (see main/desktop.js), floating over the apps' windows. This window
   // tells it what to offer while it's about this window: the review's next step to ask the AI for
   // (or the go-ahead an AI in another app waits for), as a shortcut, and what to say while the chat
   // is empty; and lines of context about what the user looks at and decides here.
@@ -708,7 +708,7 @@ export function startApp(appApi) {
     onDone: (added) => {
       getSelection().removeAllRanges();
       marginReview.update({ filter: null });
-      // With SmartDesktop, the comment is a conversation: it opens, its AI already answering.
+      // With openp41ge, the comment is a conversation: it opens, its AI already answering.
       if (added?.id) marginReview.openWhenShown(added.id);
     },
   });
@@ -740,7 +740,7 @@ export function startApp(appApi) {
   // A long press on a page asks about what it's on (the user's choice, 2026-12-02: the family's
   // way to prompt about a tab's content, as SmartSpec's comments are made): on selected text, that
   // text; elsewhere on the page, the sentence nearest the spot pressed. It opens the box to write in
-  // (comment-composer.js), and with SmartDesktop the conversation that follows (margin-review.js).
+  // (comment-composer.js), and with openp41ge the conversation that follows (margin-review.js).
   // Pressing on the selection doesn't let it go (the browser keeps it until the pointer comes up,
   // for a drag), so it's read as the press fires.
   const pressedInSelection = (event) => {
@@ -750,7 +750,7 @@ export function startApp(appApi) {
   };
   // Off the pages (the space round them and between them, the margins), a long press asks about the
   // whole document (the user's choice, 2026-12-08: to ask for a review of it all, its ideas then
-  // coming as cards of their own, each its own chat), with SmartDesktop only: a comment box with
+  // coming as cards of their own, each its own chat), with openp41ge only: a comment box with
   // nothing to point at has nowhere to go.
   const offPages = (target) => !target.closest?.('.page, .margin-layer > *, button, a, input, textarea, [contenteditable]');
   watchLongPress(document.getElementById('pages-wrap'), {
@@ -768,13 +768,13 @@ export function startApp(appApi) {
       if (!anchors.length) return;
       getSelection().removeAllRanges();
       marginReview.update({ filter: null });
-      // With SmartDesktop, the same chat panel as an item's; without, the comment box.
+      // With openp41ge, the same chat panel as an item's; without, the comment box.
       if (!marginReview.ask(anchors, { inferred: !selected.length })) composer.openAt(anchors);
     },
   });
 
   // A selection made without the pointer (⌘A, or Select All from the Edit menu, which in
-  // SmartDesktop's window is its menu's) is offered too, once it settles.
+  // openp41ge's window is its menu's) is offered too, once it settles.
   let mouseDown = false;
   window.addEventListener('mousedown', () => (mouseDown = true), true);
   window.addEventListener('mouseup', () => (mouseDown = false), true);

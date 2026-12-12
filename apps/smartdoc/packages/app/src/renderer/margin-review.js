@@ -1,14 +1,14 @@
 import { anchorRects, blockBreaks, pageContent, pageNumbers, pageText } from './anchors.js';
-import { openContextMenu } from '@smartdesktop/ui/renderer/context-menu.js';
-import { closingSuggestion, threadCompose as sharedCompose, threadWorking } from '@smartdesktop/ui/renderer/thread-chat.js';
-import { createThreadPanel } from '@smartdesktop/ui/renderer/thread-panel.js';
-import { decideButtons, toolbarButton } from '@smartdesktop/ui/renderer/decide-buttons.js';
-import { statePill as sharedPill, threadTab } from '@smartdesktop/ui/renderer/thread-tab.js';
+import { openContextMenu } from '@openp41ge/ui/renderer/context-menu.js';
+import { closingSuggestion, threadCompose as sharedCompose, threadWorking } from '@openp41ge/ui/renderer/thread-chat.js';
+import { createThreadPanel } from '@openp41ge/ui/renderer/thread-panel.js';
+import { decideButtons, toolbarButton } from '@openp41ge/ui/renderer/decide-buttons.js';
+import { statePill as sharedPill, threadTab } from '@openp41ge/ui/renderer/thread-tab.js';
 import { changeParts } from './overlays.js';
 import { renderMarkdown } from './markdown.js';
 import { kindIcon } from './kind-icons.js';
 import { closedByUser, earlierComments, noFurtherAction, notCommentedAgain, onVersion, threadGone } from '../main/comments.js';
-import { deleteThreadButton, noFurtherActionButton } from '@smartdesktop/ui/renderer/comments.js';
+import { deleteThreadButton, noFurtherActionButton } from '@openp41ge/ui/renderer/comments.js';
 
 // The review, laid out in the margins either side of the pages. Each item (a finding, a note or a
 // highlight) is a tab beside the line its text starts on: findings about a whole section
@@ -116,7 +116,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       const kind = FINDING_KINDS[item.kind] ?? FINDING_KINDS.flag;
       return {
         id: item.id, type: 'finding', item, side: kind.side, anchors: item.anchors, archived: Boolean(item.archived),
-        // With SmartDesktop, a finding answering a comment lives in that comment's chat.
+        // With openp41ge, a finding answering a comment lives in that comment's chat.
         parent: desktopThere && item.inResponseTo && (review.requests ?? []).some((q) => q.id === item.inResponseTo && q.kind === 'comment' && !q.archived) ? item.inResponseTo : null,
         label: kind.label, color: kind.color, title: item.title,
         decidable: true, decided: item.decision.status !== 'pending', open: item.decision.status === 'pending',
@@ -177,7 +177,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     });
   }
 
-  // With SmartDesktop, comments are chats (the user's choice, 2026-12-03: "earlier comments" may not
+  // With openp41ge, comments are chats (the user's choice, 2026-12-03: "earlier comments" may not
   // last), so an earlier version's comment whose text is still here is carried on to this version
   // by itself: a comment of this one, in the same chat, its replies with it, the AI sent nothing.
   // Once it's this version's it stops being an earlier one (notCommentedAgain), so each goes once.
@@ -268,10 +268,10 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // The panel floats over the window, free of the page (it doesn't scroll or zoom with it), and the
   // user moves it by its top (the user's choice). It opens beside its card's tab, which hides while
   // it's open, until the user has moved one: then where they put it last (kept for next time).
-  // Each comment's and finding's own conversation with the AI (a sub thread, in SmartDesktop; the
+  // Each comment's and finding's own conversation with the AI (a sub thread, in openp41ge; the
   // user's choice, 2026-12-02): what was said, by item key (`<document>/<item>`), and whether its AI
   // is at work. Asked for when an item is first opened, then kept up to date as it goes (onThread).
-  // Only with SmartDesktop on this Mac: an AI connected by hand reads the review as before.
+  // Only with openp41ge on this Mac: an AI connected by hand reads the review as before.
   const threads = new Map(); // key → { messages, running }
   const asked = new Set(); // keys asked for already
   let desktopThere = false;
@@ -289,7 +289,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // An item's conversation, by the item or its id. A comment carried on from an earlier version's
   // (or an earlier one not carried on yet) is that comment's conversation still (`thread`).
   const threadKey = (cur) => `${state.document?.id ?? ''}/${typeof cur === 'string' ? cur : cur.request?.thread ?? cur.earlier?.thread ?? cur.id}`;
-  // An item drawn as its conversation (with SmartDesktop): its panel is an inline chat, minimised to
+  // An item drawn as its conversation (with openp41ge): its panel is an inline chat, minimised to
   // its card in the margin. An earlier version's comment is one too (the user's choice, 2026-12-03:
   // comments are chats now), carried on to this version by writing in it.
   // A highlight is one too (2026-12-09), on its draft: a change asked for there goes on the preview.
@@ -356,7 +356,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     const stamp = /^[a-z]+-([0-9a-z]+)-/.exec(id ?? '')?.[1];
     return stamp ? parseInt(stamp, 36) : 0;
   };
-  // An item's conversation (with SmartDesktop) as a timeline: what the user and the AI said, and,
+  // An item's conversation (with openp41ge) as a timeline: what the user and the AI said, and,
   // for a finding, each suggestion it offered, in the order they came. The AI never changes what's
   // already in it (the user's choice, 2026-12-02): a revised finding is a new offer after what came
   // before, its choices live, the earlier ones kept as they were and marked replaced. Gives the
@@ -503,7 +503,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
 
   // The box to write to an item's AI in: grows with what's written (to five lines), Return sends,
   // Shift-Return makes a new line, and its send button. Never shut while the AI works: what's sent
-  // then waits and goes in order (SmartDesktop's threadSend).
+  // then waits and goes in order (openp41ge's threadSend).
   function threadCompose(cur, said, onSend = null, closed = false) {
     return sharedCompose({
       closed,
@@ -867,7 +867,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       body.append(...timeline.nodes);
       // What its AI is doing, step by step, so it's plain something is happening (the user's
       // choice, 2026-12-03), with how many steps it has taken so far; or waiting its turn behind
-      // other threads (see SmartDesktop's line). Both the family's (thread-chat.js).
+      // other threads (see openp41ge's line). Both the family's (thread-chat.js).
       const working = threadWorking(timeline);
       if (working) body.append(working);
       if (item.type === 'earlier') earlierFoot(body, foot, item, timeline.said);
@@ -1329,7 +1329,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   });
 
   const tab = (deck) => itemTab(deck.cur, deck.order.length);
-  // Its conversation (with SmartDesktop): a dot while its AI works, one when it has something to
+  // Its conversation (with openp41ge): a dot while its AI works, one when it has something to
   // decide, one when it has said something the user hasn't seen; else null.
   // Where a card stands, as a pill on its first line (the user's choice, 2026-12-08, in place of a ✓
   // and a dot over its text): its place in the line of threads waiting for the AI, or at work, each
@@ -1347,7 +1347,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     const deciding = shown.some((i) => i.parent === cur.id && !i.decided);
     // With pills (working, in queue, unread), the only dot left is something to decide.
     if (pills && (thread?.running || thread?.queued || !deciding)) return null;
-    // At work: a spinner; waiting its turn (SmartDesktop's line, one thread at a time): its place
+    // At work: a spinner; waiting its turn (openp41ge's line, one thread at a time): its place
     // in the line in a ring going round (the user's choice, 2026-12-08: a breathing dot said neither).
     if (thread?.running) return Object.assign(el('span', 'margin-thread-dot working'), { ariaLabel: 'Your AI is working on this' });
     if (thread?.queued) return Object.assign(el('span', 'margin-thread-dot queued', String(thread.queued)), { ariaLabel: `Waiting its turn: number ${thread.queued}` });
@@ -1375,7 +1375,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       const shared = threadTab({ kind: cur.whole ? `${labelOf(cur)} · whole document` : labelOf(cur), title: cur.title, pill: statePill(cur), extra: deck.order.length > 1 ? el('span', 'margin-stack', String(deck.order.length)) : null });
       button.append(...shared.childNodes);
     }
-    // Its conversation (with SmartDesktop): a dot while its AI works, another when it has said
+    // Its conversation (with openp41ge): a dot while its AI works, another when it has said
     // something the user hasn't seen.
     const dot = threadDot(cur, { pills: !iconOnly && !folded });
     if (dot) button.append(dot);
@@ -1476,7 +1476,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // draft it's only there to read.
   function commentBody(card, cur) {
     const { request } = cur;
-    // With SmartDesktop, a comment is a conversation with the AI about the text (its sub thread): the
+    // With openp41ge, a comment is a conversation with the AI about the text (its sub thread): the
     // text it's on, then the conversation (threadTimeline), in place of the comment and its replies.
     if (desktopThere) {
       if (request.anchors.length) card.append(referenceCard('Asked about', request.anchors));
@@ -1519,7 +1519,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
   // A comment from an earlier version, not dealt with there, whose text is still here, with what the
   // AI said about it. Commenting again makes it this version's, anchored where its text is now.
   function earlierBody(card, cur) {
-    // With SmartDesktop it's a chat: the text it's on, then its conversation (threadTimeline).
+    // With openp41ge it's a chat: the text it's on, then its conversation (threadTimeline).
     if (desktopThere) {
       card.append(referenceCard('Asked about', cur.anchors));
       return;
@@ -1818,7 +1818,7 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
     renderBarBody();
     // No Ask your AI menu and no prompts to copy (the user's choice, 2026-12-09): only an AI
     // connected by hand that's waiting on the user (Claude Code's `smartdoc wait`, say), with or
-    // without SmartDesktop, gets a button to tell it to go ahead. SmartDesktop's chat AI never waits.
+    // without openp41ge, gets a button to tell it to go ahead. openp41ge's chat AI never waits.
     if (state.document && !state.filter) {
       for (const action of aiActions().filter((a) => a.what && !a.prompt)) addGoButton(action);
     }
@@ -2172,9 +2172,9 @@ export function createMarginReview({ layer, pagesEl, bar, actions = null, beside
       if (shown.some((i) => i.id === id)) openCard(id);
     },
     // Opens an item as soon as it's on the page (a comment just made, once the review has it).
-    // A long press's question, in the item's chat panel (false if it can't be: no SmartDesktop).
+    // A long press's question, in the item's chat panel (false if it can't be: no openp41ge).
     ask: askAbout,
-    // Whether a long press opens a chat (SmartDesktop there to answer it).
+    // Whether a long press opens a chat (openp41ge there to answer it).
     chatting: () => desktopThere && Boolean(api.addRequest),
     askSelecting,
     askSelected,

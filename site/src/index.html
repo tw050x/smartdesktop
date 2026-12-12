@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SmartDesktop: your work, with your own AI</title>
-  <meta name="description" content="SmartDesktop is a family of Mac apps for documents, system designs, plans, study, music and video and adverts, worked on with your own Claude or ChatGPT in one chat across them all.">
-  <link rel="canonical" href="https://smartdesktop.tw050x.net/">
-  <link rel="icon" href="icons/smartdesktop.png">
+  <title>openp41ge: your work, with your own AI</title>
+  <meta name="description" content="openp41ge is a family of Mac apps for documents, system designs, plans, study, music and video and adverts, worked on with your own Claude or ChatGPT in one chat across them all.">
+  <link rel="canonical" href="https://openp41ge.dev/">
+  <link rel="icon" href="icons/openp41ge.png">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="home.css">
   <!-- Before the first paint: the page has scripts (so the hero draws as it will play, not as its
@@ -24,7 +24,7 @@
 <body>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="./"><img src="icons/smartdesktop.png" alt="">SmartDesktop</a>
+      <a class="brand" href="./"><img src="icons/openp41ge.png" alt="">openp41ge</a>
       <nav aria-label="Main">
         <a href="#apps">Apps</a>
         <a href="#features">Features</a>
@@ -35,7 +35,7 @@
   </header>
 
   <main>
-    <!-- The hero: the headline, then SmartDesktop's window with its chat's window floating at its
+    <!-- The hero: the headline, then openp41ge's window with its chat's window floating at its
          right edge, both live (home.js): the site's window and chat components (window.html,
          chat.html), the family's own top bar with a tab for each app, each app's demo playing a real
          exchange in its tab and its chat. A pill under the windows for each app fills while its
@@ -48,17 +48,17 @@
         <p class="hero-lede">Every app opens its work as tabs in one window, and one chat works across all of them.</p>
       </div>
       <div class="duo" data-duo>
-        <!-- The two windows: the site's window component (window.html: SmartDesktop's window, the
+        <!-- The two windows: the site's window component (window.html: openp41ge's window, the
              family's own top bar, a tab per app) and its chat window (chat.html: two chats side by
              side), each drawn at the app's size and scaled; a still of each until they're ready. -->
         <div class="duo-stage">
           <div class="duo-app">
-            <picture class="duo-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="SmartDesktop's window, a CV open in SmartDoc's tab"></picture>
-            <iframe class="duo-frame" src="window.html" title="SmartDesktop's window" tabindex="-1"></iframe>
+            <picture class="duo-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="openp41ge's window, a CV open in SmartDoc's tab"></picture>
+            <iframe class="duo-frame" src="window.html" title="openp41ge's window" tabindex="-1"></iframe>
           </div>
           <div class="duo-chat">
-            <picture class="duo-still"><source srcset="shots/chatwin-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chatwin-light.webp" alt="SmartDesktop's chat window, two chats side by side"></picture>
-            <iframe class="duo-frame" src="chat.html?apps=smartdoc,smartspec" title="SmartDesktop's chat" tabindex="-1"></iframe>
+            <picture class="duo-still"><source srcset="shots/chatwin-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chatwin-light.webp" alt="openp41ge's chat window, two chats side by side"></picture>
+            <iframe class="duo-frame" src="chat.html?apps=smartdoc,smartspec" title="openp41ge's chat" tabindex="-1"></iframe>
           </div>
         </div>
         <!-- The slides, one for each app's tab: its pill's name, the scenes its demo plays (sets apart
@@ -74,7 +74,7 @@
       </div>
     </section>
 
-    <!-- How it works: SmartDesktop's app window and its chat's in a space larger than the view
+    <!-- How it works: openp41ge's app window and its chat's in a space larger than the view
          (home.js). Each step looks at part of it, the view moving across the space and in or out
          (data-focus: a part, named in home.js); the app window (data-window) and the chat's
          (data-chat) each brought in when the step's about them and kept out of view when not; both
@@ -83,11 +83,11 @@
          the page scrolls through it. The caption goes on its side (data-caption), clear of the
          windows. Without scripts, or narrow, the steps as a list with a still of the window. -->
     <section id="features" class="world" aria-labelledby="features-title" data-world>
-      <h2 id="features-title" class="visually-hidden">How SmartDesktop works</h2>
+      <h2 id="features-title" class="visually-hidden">How openp41ge works</h2>
       <div class="world-view">
         <div class="world-plane" aria-hidden="true">
-          <div class="world-app"><iframe class="world-frame" src="window.html" title="SmartDesktop's window" tabindex="-1"></iframe></div>
-          <div class="world-chat"><iframe class="world-frame" src="chat.html?apps=smartdoc,smartspec&amp;single" title="SmartDesktop's chat" tabindex="-1"></iframe></div>
+          <div class="world-app"><iframe class="world-frame" src="window.html" title="openp41ge's window" tabindex="-1"></iframe></div>
+          <div class="world-chat"><iframe class="world-frame" src="chat.html?apps=smartdoc,smartspec&amp;single" title="openp41ge's chat" tabindex="-1"></iframe></div>
         </div>
         <ol class="world-steps">
           <li class="step" data-app="smartdoc" data-scene="ask" data-focus="chat" data-caption="left" data-window="hidden" data-chat="shown">
@@ -98,7 +98,7 @@
           <li class="step" data-app="smartdoc" data-scene="review" data-focus="whole" data-caption="bottom" data-window="shown" data-chat="shown">
             <p class="kicker">App windows</p>
             <h3>It works in your apps’ windows.</h3>
-            <p>Your work opens as tabs in SmartDesktop’s windows, and the AI works in the tab, step by step, while you watch.</p>
+            <p>Your work opens as tabs in openp41ge’s windows, and the AI works in the tab, step by step, while you watch.</p>
           </li>
           <li class="step" data-app="smartspec" data-scene="f-board" data-focus="tabs" data-caption="right" data-window="shown" data-chat="hidden">
             <p class="kicker">Tabs</p>
@@ -116,14 +116,14 @@
             <p>The AI proposes; you comment, accept or discard. Only your acceptance makes a new draft.</p>
           </li>
         </ol>
-        <picture class="world-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="SmartDesktop's window, a CV open in SmartDoc's tab"></picture>
+        <picture class="world-still"><source srcset="shots/window-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/window-light.webp" alt="openp41ge's window, a CV open in SmartDoc's tab"></picture>
       </div>
     </section>
 
     <section id="apps" class="section" aria-labelledby="apps-title">
       <div class="wrap">
         <h2 id="apps-title">What each tab is for</h2>
-        <p class="lede">Install the apps you need. Each adds its own kind of tab to SmartDesktop.</p>
+        <p class="lede">Install the apps you need. Each adds its own kind of tab to openp41ge.</p>
         <div class="cards">
           <a class="card app-card" href="smartdoc/"><span class="app-head"><img src="icons/smartdoc.png" alt=""><span><strong>Documents</strong><span>SmartDoc</span></span></span><p>Review and redraft PDFs with your AI, accepting or rejecting each change.</p><span class="more">Learn more →</span></a>
           <a class="card app-card" href="smartspec/"><span class="app-head"><img src="icons/smartspec.png" alt=""><span><strong>Domains</strong><span>SmartSpec</span></span></span><p>Design systems as schematics, with contracts your code is tested against.</p><span class="more">Learn more →</span></a>
@@ -149,8 +149,8 @@
 
     <section id="install" class="section closing" aria-labelledby="install-title">
       <div class="wrap">
-        <h2 id="install-title">Get SmartDesktop</h2>
-        <p class="lede">Free, for Mac. Pick the apps you want; SmartDesktop comes with them.</p>
+        <h2 id="install-title">Get openp41ge</h2>
+        <p class="lede">Free, for Mac. Pick the apps you want; openp41ge comes with them.</p>
         <a class="button large" href="install/">Install</a>
       </div>
     </section>
@@ -158,8 +158,8 @@
 
   <footer class="footer">
     <div class="wrap">
-      <span>SmartDesktop is in beta, so it may change significantly from one version to the next.</span>
-      <span class="end"><a href="docs/">Docs</a><a href="https://github.com/tw050x/smartdesktop">GitHub</a></span>
+      <span>openp41ge is in beta, so it may change significantly from one version to the next.</span>
+      <span class="end"><a href="docs/">Docs</a><a href="https://github.com/openp41ge/apps">GitHub</a></span>
     </div>
   </footer>
 </body>

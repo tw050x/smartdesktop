@@ -3,18 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
-import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
-import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
+import { guessIcon, isIcon } from '@openp41ge/ui/main/icons.js';
+import { startScrollPhases } from '@openp41ge/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
-import { createTabs } from '@smartdesktop/ui/main/tabs.js';
-import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
-import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
+import { createTabs } from '@openp41ge/ui/main/tabs.js';
+import { acceptQuestion, notYetQuestion } from '@openp41ge/ui/main/confirm/accept.js';
+import { askToRename } from '@openp41ge/ui/main/rename-question.js';
 import { API } from './api.js';
 import { createConnect } from './connect.js';
 import { MCP_PORT, portHolder, startMcpServer } from './mcp-server.js';
 import { clientLabel, createSessions } from './sessions.js';
 import { buildMenu } from './menu.js';
-import { createFamily, familyFolder } from '@smartdesktop/ui/main/family.js';
+import { createFamily, familyFolder } from '@openp41ge/ui/main/family.js';
 import { createStore } from './store.js';
 import { contractPartName } from './contract.js';
 import { createLayouts } from './layouts.js';
@@ -43,7 +43,7 @@ if (!app.isPackaged) {
 // One copy of the app runs at a time (per data folder). Every AI app connects to it, and opening
 // it again just brings its window forward.
 if (!app.requestSingleInstanceLock()) app.exit(0);
-// A tab in SmartDesktop's window has no window of its own here: opened again then, the app does
+// A tab in openp41ge's window has no window of its own here: opened again then, the app does
 // as when it's activated (its tabs brought forward there, or a window of its own).
 app.on('second-instance', () => {
   if (!app.isReady()) return;
@@ -112,7 +112,7 @@ nativeTheme.on('updated', () => {
 });
 
 // --- Windows and their tabs ------------------------------------------------------------------
-// The family's windows of tabs (@smartdesktop/ui's main/tabs.js): Home first, pinned, and each other
+// The family's windows of tabs (@openp41ge/ui's main/tabs.js): Home first, pinned, and each other
 // tab showing one schematic, opened from Home (or an AI's proposal there) in a tab, the one already
 // showing it if there is one. The window says where each tab is as it moves (`chat-shows`: `where`,
 // and the schematic's `name`). What's SmartSpec's own is given here.
@@ -147,7 +147,7 @@ const tabs = createTabs({
   release: (ctx) => {
     if (ctx.session) ctx.session.ctx = null;
   },
-  // Guest tabs: a schematic's tab can be shown in another app's window (SmartDesktop's, say), opening
+  // Guest tabs: a schematic's tab can be shown in another app's window (openp41ge's, say), opening
   // the same schematic there (its latest draft); and SmartSpec's windows show other apps' tabs.
   name: 'SmartSpec',
   family: createFamily(familyFolder(app)),
@@ -156,7 +156,7 @@ const tabs = createTabs({
     return schemaId ? { path: [{ schemaId, label: ctx.name ?? '' }] } : null;
   },
   guestOpened: (ctx, request) => ctx.contents.send('open-level', request),
-  // With SmartDesktop running, SmartSpec has no windows of its own: its tabs are in SmartDesktop's
+  // With openp41ge running, SmartSpec has no windows of its own: its tabs are in openp41ge's
   // (the user's choice, 2026-11-26), and it has no Dock icon.
   windowless: true,
 });
@@ -165,7 +165,7 @@ const tabAlive = (ctx) => Boolean(ctx && (ctx.guest || !ctx.win.isDestroyed()));
 // A menu, a question or a sheet over a tab's window (in a guest tab, the window showing it shows them).
 const { popupMenu, messageBox, confirmSheet, createWindow, createTab, activateTab, closeTab, moveTab, sendTabs, sendAllTabs, homeOf, stepTab, openChatFor, strips } = tabs;
 
-// The tab showing a schematic that no chat owns, if one does: in Home's window, or with SmartDesktop's
+// The tab showing a schematic that no chat owns, if one does: in Home's window, or with openp41ge's
 // windows (Home a guest tab there), any of this app's tabs.
 const tabShowing = (home, id) => (home.host.guest ? [...windows.values()] : home.host.tabs).find((t) => !t.home && !t.chat && t.where?.split('/')[0] === id);
 
@@ -213,14 +213,14 @@ function tabTitle(ctx) {
   return ctx.session ? `${clientLabel(ctx.session.client)} is opening a schematic…` : 'Opening…';
 }
 // The app's status, for the pill at the end of the top bar (see server-status.js for the panel it
-// opens): the server's, and once it's running, whether SmartDesktop, which runs the chat, is there.
+// opens): the server's, and once it's running, whether openp41ge, which runs the chat, is there.
 function appStatus() {
   const server = mcpStatus();
   const state = server.state !== 'running' ? server.state : desktop.status === 'missing' ? 'setup' : 'running';
-  const label = { starting: 'Starting…', running: 'Ready', setup: 'Get SmartDesktop', off: 'Not running' }[state];
+  const label = { starting: 'Starting…', running: 'Ready', setup: 'Get openp41ge', off: 'Not running' }[state];
   const title = server.state === 'off' && server.reason === 'port-in-use'
     ? (server.holder?.kind === 'smartspec' ? 'Another copy of SmartSpec is running the server' : 'SmartSpec’s server port is in use by another app')
-    : { starting: 'SmartSpec is starting', running: 'SmartSpec is ready to work with your AI', setup: 'SmartSpec’s server is running, but SmartDesktop, which runs the AI chat, isn’t installed', off: 'SmartSpec’s server isn’t running' }[state];
+    : { starting: 'SmartSpec is starting', running: 'SmartSpec is ready to work with your AI', setup: 'SmartSpec’s server is running, but openp41ge, which runs the AI chat, isn’t installed', off: 'SmartSpec’s server isn’t running' }[state];
   return { state, label, title };
 }
 
@@ -254,7 +254,7 @@ async function startMcp() {
 }
 
 function updateMenu() {
-  // (Through the family's tabs: with no windows of its own, SmartDesktop's menu bar shows it too.)
+  // (Through the family's tabs: with no windows of its own, openp41ge's menu bar shows it too.)
   tabs.setMenu(buildMenu({
     hasWindow: windows.size > 0,
     inHome: Boolean(lastFocused?.home),
@@ -287,20 +287,20 @@ function updateMenu() {
 
 const sessions = createSessions();
 
-// A chat's AI in SmartDesktop (its session `smartdesktop-<chat id>`, its client `smartdesktop-<AI>`).
-const fromDesktop = (session) => Boolean(session?.client?.startsWith('smartdesktop-'));
+// A chat's AI in openp41ge (its session `openp41ge-<chat id>`, its client `openp41ge-<AI>`).
+const fromDesktop = (session) => Boolean(session?.client?.startsWith('openp41ge-'));
 
 function setSessionWindow(session, ctx) {
   session.ctx = ctx;
   ctx.session = session;
   ctx.untouched = false;
   ctx.ready.then(() => ctx.contents.send('ai-control', clientLabel(session.client)));
-  // A chat's AI taking a tab makes it that chat's (SmartDesktop says so back: `owners`).
+  // A chat's AI taking a tab makes it that chat's (openp41ge says so back: `owners`).
   if (fromDesktop(session) && !ctx.home) desktop.sessionTab(ctx.id, session.id);
   sendTabs(ctx.host);
 }
 
-// SmartDesktop's chat works in the window the user was last in, which it names: the session takes that
+// openp41ge's chat works in the window the user was last in, which it names: the session takes that
 // window over, unless another AI is working in it.
 function bindWindow(session, windowId, { strict = false } = {}) {
   const ctx = [...windows.values()].find((c) => c.id === windowId);
@@ -332,13 +332,13 @@ function releaseWindow(session) {
 // the one showing unless the AI started SmartSpec. It shows nothing until the AI proposes something.
 async function windowForSession(session, startedApp) {
   if (session.ctx) return session.ctx;
-  // Its tab goes in SmartDesktop's window: started if the app runs on with it gone (an agent's MCP
-  // server stays up whether SmartDesktop is running or not).
-  await tabs.ensureSmartDesktop();
+  // Its tab goes in openp41ge's window: started if the app runs on with it gone (an agent's MCP
+  // server stays up whether openp41ge is running or not).
+  await tabs.ensureOpenp41ge();
   // The window SmartSpec opened as it started, if the AI started it: its tab on home, untouched.
   const launched = startedApp && [...hosts].find((h) => h.tabs.length === 1 && h.tabs[0].untouched && !h.tabs[0].session);
-  // (With no windows of its own, the tab is SmartDesktop's to place: no window is made for it here.)
-  const host = tabs.inSmartDesktop() ? null : launched || (lastFocused?.host ?? createWindow({ focus: false }).host);
+  // (With no windows of its own, the tab is openp41ge's to place: no window is made for it here.)
+  const host = tabs.inOpenp41ge() ? null : launched || (lastFocused?.host ?? createWindow({ focus: false }).host);
   const ctx = createTab(host, { focus: Boolean(fromDesktop(session)) });
   // A chat's AI gets a tab of its own, shown: the user is working with it.
   if (launched || fromDesktop(session)) activateTab(ctx);
@@ -480,7 +480,7 @@ const schemasFor = (session, tab) => ({
     if (icon && !itemIcons.get(made.schema)) itemIcons.set(made.schema, icon, 'ai');
     // In the AI's tab (on home, it goes there, as a browser tab goes to a page).
     const request = { schemaId: made.schema, name: proposal.name ?? '' };
-    // In the AI's tab; or, from Home (SmartDesktop's chat, the user being there), in a tab of its own.
+    // In the AI's tab; or, from Home (openp41ge's chat, the user being there), in a tab of its own.
     const ctx = await tab();
     if (ctx.home) await openInTab(ctx, made.schema, 'show-schema', request);
     else ctx.contents.send('show-schema', request);
@@ -497,7 +497,7 @@ const schemasFor = (session, tab) => ({
 });
 
 const aiForServer = {
-  // SmartDesktop's chat says which window its AI works in (the one the user was last in) as each of
+  // openp41ge's chat says which window its AI works in (the one the user was last in) as each of
   // its messages starts, and keeps the session alive while the AI thinks.
   alive: ({ session, client, window, turn }) => {
     const touched = sessions.touch(session, client);
@@ -595,8 +595,8 @@ app.on('before-quit', () => {
   testRuns.stopAll();
 });
 
-// --- The chat, in SmartDesktop (see desktop.js) -----------------------------------------------
-// The AI chat is SmartDesktop's, an app of its own, for SmartDoc and SmartSpec both: one chat
+// --- The chat, in openp41ge (see desktop.js) -----------------------------------------------
+// The AI chat is openp41ge's, an app of its own, for SmartDoc and SmartSpec both: one chat
 // window floating over the apps' windows, and one conversation across them (the user's choice: it
 // was a chat for each window, docked or floating, in each app). SmartSpec tells it about each
 // window (what it shows, when it has the focus, lines of context, the shortcuts to offer), and its
@@ -990,8 +990,8 @@ handle('get-item', (_ctx, id, itemId, options) => store.getItem(id, itemId, opti
 handle('get-connections', (_ctx, id, options) => store.getConnections(id, options));
 handle('list-comments', (_ctx, id, options) => store.listComments(id, options));
 handle('list-earlier-comments', (_ctx, id, options) => store.listEarlierComments(id, options));
-// A new comment is a thread: it goes to its own sub thread in SmartDesktop to be answered (while
-// SmartDesktop's there), the comment its first message. One said again from an earlier draft is the
+// A new comment is a thread: it goes to its own sub thread in openp41ge to be answered (while
+// openp41ge's there), the comment its first message. One said again from an earlier draft is the
 // same conversation (its `thread`).
 handle('add-comment', async (ctx, id, comment) => {
   const added = await store.addComment(id, comment);
@@ -1015,7 +1015,7 @@ function commentAbout(target) {
   return title;
 }
 // The user deleting a thread, or restoring one they deleted (see store.js's requestThreadDeletion):
-// asked first, then the AI undoes (or redoes) what it changed: SmartDesktop's chat for the tab,
+// asked first, then the AI undoes (or redoes) what it changed: openp41ge's chat for the tab,
 // given what it changed and what came after, or an AI connected by hand, which sees it in
 // get_comments and get_schematic.
 handle('delete-thread', (ctx, id, threadId) => deleteThread(ctx, id, threadId, false));
@@ -1092,7 +1092,7 @@ handle('install-update', () => {
   if (updates.status.state === 'ready') mcp?.endWaits(true);
   return updates.install();
 });
-// The chat, in SmartDesktop (see desktop.js): the window's chat button, where the window is (the line
+// The chat, in openp41ge (see desktop.js): the window's chat button, where the window is (the line
 // for the chat when that changes, and what the AI is told), the shortcuts and the hint it offers,
 // lines of context, and requests for the AI.
 handle('chat-toggle', (ctx) => desktop.chat(ctx.id, 'toggle'));
@@ -1119,7 +1119,7 @@ handle('chat-note', (ctx, note) => desktop.note(ctx.id, note));
 handle('chat-ask', (ctx, text) => desktop.ask(ctx.id, text));
 handle('desktop-status', () => desktop.status);
 // The top bar's requests (choosing, closing and dragging tabs, back and forward, the status pill,
-// going home), the family's (@smartdesktop/ui's main/tabs.js).
+// going home), the family's (@openp41ge/ui's main/tabs.js).
 tabs.handlers(handle);
 // The user's choice of a schematic's icon, which the AI never replaces.
 handle('set-icon', (_ctx, schemaId, icon) => itemIcons.set(schemaId, icon, 'user'));
@@ -1142,8 +1142,8 @@ handle('open-schematic-tab', async (ctx, request) => {
   activateTab(tab);
   return null;
 });
-// Opens SmartDesktop's page, to download it.
-handle('get-desktop', () => shell.openExternal('https://smartdesktop.tw050x.net/'));
+// Opens openp41ge's page, to download it.
+handle('get-desktop', () => shell.openExternal('https://openp41ge.dev/'));
 handle('get-appearance', () => nativeTheme.themeSource);
 handle('set-appearance', (_ctx, appearance) => setAppearance(appearance));
 
@@ -1153,26 +1153,26 @@ app.whenReady().then(async () => {
   // A development build's Dock icon: the app's, marked as a development build (make-family-icons.mjs).
   if (!app.isPackaged) app.dock?.setIcon(path.join(dirname, '../../resources/icon-dev.png'));
   // The trackpad's scroll phases, for the pages' rubber banding in the app's own windows, as in
-  // SmartDesktop's (@smartdesktop/ui's scroll-phase.js).
+  // openp41ge's (@openp41ge/ui's scroll-phase.js).
   startScrollPhases(path.join(dirname, '../../build/native/scroll-phase.node'));
   // The app is in beta, and its About panel says so (as Settings does).
   app.setAboutPanelOptions({ credits: 'SmartSpec is in beta, so it may change significantly from one version to the next.' });
-  // Its pages served to other apps' windows (SmartDesktop's), each a guest tab of its own here, its
+  // Its pages served to other apps' windows (openp41ge's), each a guest tab of its own here, its
   // calls run by the same handlers; and other apps' tabs shown in its windows.
   await tabs.serveGuests({ files: path.join(dirname, '../../build/renderer'), run, quit: () => updates.quitToUpdate() }).catch((error) => console.error('Guest tabs can’t be served:', error.message));
-  // Its MCP server first: SmartDesktop is told it as the app says hello (for the chat's AI's tools).
+  // Its MCP server first: openp41ge is told it as the app says hello (for the chat's AI's tools).
   await startMcp();
-  // Its tabs are SmartDesktop's, which it starts if it isn't running; gone from this Mac, it offers to
+  // Its tabs are openp41ge's, which it starts if it isn't running; gone from this Mac, it offers to
   // reinstall it (else a window of its own).
-  if (!(await tabs.ensureSmartDesktop())) await tabs.offerReinstall();
+  if (!(await tabs.ensureOpenp41ge())) await tabs.offerReinstall();
   const first = createWindow();
   updates.start();
   await first.ready;
   offerMoveToApplications(first);
-  // Opened again (from the Finder, say): its tabs are in SmartDesktop (started if need be), the one
-  // last used brought forward, or a new one on home; without SmartDesktop, a window of its own.
+  // Opened again (from the Finder, say): its tabs are in openp41ge (started if need be), the one
+  // last used brought forward, or a new one on home; without openp41ge, a window of its own.
   app.on('activate', async () => {
-    if ((await tabs.ensureSmartDesktop()) || (await tabs.offerReinstall())) {
+    if ((await tabs.ensureOpenp41ge()) || (await tabs.offerReinstall())) {
       if (!tabs.showTabs()) createWindow();
     } else if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

@@ -1,4 +1,4 @@
-// Builds the family's native module, @smartdesktop/ui's native/scroll-phase.mm, into the app run from
+// Builds the family's native module, @openp41ge/ui's native/scroll-phase.mm, into the app run from
 // (its packages/app, the working directory: every app's build, start and dist run it) as
 // build/native/scroll-phase.node: one file for Apple silicon and Intel, with Apple's clang and
 // Node-API (Node's own headers, from the Node running this; stable across Node and Electron versions,

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { combineStatus, compareVersions, namesOf, needingUpdate, putInPlace, quitApps } from '../main/family-update.js';
+import { combineStatus, compareVersions, installedCopies, namesOf, needingUpdate, putInPlace, quitApps } from '../main/family-update.js';
 
 test('versions compare part by part, as numbers', () => {
   assert.ok(compareVersions('0.26.0', '0.27.0') < 0);
@@ -12,39 +12,39 @@ test('versions compare part by part, as numbers', () => {
   assert.equal(compareVersions('0.27.0', '0.27'), 0);
 });
 
-test('only older copies need updating, SmartDesktop’s left to its own updater', () => {
+test('only older copies need updating, openp41ge’s left to its own updater', () => {
   const copies = [
-    { id: 'smartdesktop', version: '0.26.0' },
+    { id: 'openp41ge', version: '0.26.0' },
     { id: 'smartdoc', version: '0.26.0' },
     { id: 'smartplan', version: '0.27.0' },
     { id: 'smartspec', version: null },
     { id: 'smartstudio', version: '0.28.0' },
   ];
-  assert.deepEqual(needingUpdate(copies, '0.27.0', { except: ['smartdesktop'] }).map((one) => one.id), ['smartdoc']);
+  assert.deepEqual(needingUpdate(copies, '0.27.0', { except: ['openp41ge'] }).map((one) => one.id), ['smartdoc']);
 });
 
 test('names read as a list', () => {
   assert.equal(namesOf(['SmartDoc']), 'SmartDoc');
   assert.equal(namesOf(['SmartDoc', 'SmartPlan']), 'SmartDoc and SmartPlan');
-  assert.equal(namesOf(['SmartDesktop', 'SmartDoc', 'SmartPlan']), 'SmartDesktop, SmartDoc and SmartPlan');
+  assert.equal(namesOf(['openp41ge', 'SmartDoc', 'SmartPlan']), 'openp41ge, SmartDoc and SmartPlan');
 });
 
-test('one toast for SmartDesktop and the apps: a download, then one restart for all', () => {
+test('one toast for openp41ge and the apps: a download, then one restart for all', () => {
   const idle = { state: 'idle', staged: [] };
-  // Only SmartDesktop's own.
-  assert.equal(combineStatus({ state: 'ready', next: '0.27.1' }, idle).summary, 'SmartDesktop 0.27.1 is ready to install.');
+  // Only openp41ge's own.
+  assert.equal(combineStatus({ state: 'ready', next: '0.27.1' }, idle).summary, 'openp41ge 0.27.1 is ready to install.');
   // Both downloading: the slower one's percent, everything named.
   const both = combineStatus({ state: 'downloading', next: '0.27.1', percent: 80 }, { state: 'downloading', names: ['SmartDoc', 'SmartPlan'], next: '0.27.1', percent: 30 });
   assert.equal(both.state, 'downloading');
   assert.equal(both.percent, 30);
-  assert.equal(both.summary, 'Downloading SmartDesktop, SmartDoc and SmartPlan 0.27.1');
-  // SmartDesktop's ready while the apps still download: still downloading.
+  assert.equal(both.summary, 'Downloading openp41ge, SmartDoc and SmartPlan 0.27.1');
+  // openp41ge's ready while the apps still download: still downloading.
   assert.equal(combineStatus({ state: 'ready', next: '0.27.1' }, { state: 'downloading', names: ['SmartDoc'], percent: 10 }).state, 'downloading');
   // Both ready.
   const ready = combineStatus({ state: 'ready', next: '0.27.1' }, { state: 'ready', staged: [{ name: 'SmartDoc' }, { name: 'SmartSpec' }], next: '0.27.1' });
   assert.deepEqual([ready.state, ready.self, ready.apps], ['ready', true, ['SmartDoc', 'SmartSpec']]);
-  assert.equal(ready.summary, 'SmartDesktop, SmartDoc and SmartSpec 0.27.1 are ready to install.');
-  // SmartDesktop up to date, an app behind (as after installing one app's older release).
+  assert.equal(ready.summary, 'openp41ge, SmartDoc and SmartSpec 0.27.1 are ready to install.');
+  // openp41ge up to date, an app behind (as after installing one app's older release).
   const apps = combineStatus({ state: 'current' }, { state: 'ready', staged: [{ name: 'SmartDoc' }], next: '0.27.0' });
   assert.deepEqual([apps.state, apps.self, apps.summary], ['ready', false, 'SmartDoc 0.27.0 is ready to install.']);
   // The apps still being looked for keep a check the user asked for going.
@@ -73,6 +73,20 @@ test('new copies go in their old ones’ places, the old ones to the Bin', async
   assert.equal(readFileSync(path.join(dir, 'Applications/SmartDoc.app/Contents/which'), 'utf8'), 'new');
   assert.equal(existsSync(path.join(dir, 'staged/SmartDoc.app')), false);
   assert.deepEqual(done, [path.join(dir, 'Applications/SmartDoc.app')]);
+});
+
+test('a copy under its former name is found, and replaced by one under the new name', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'family-renamed-'));
+  const old = path.join(dir, 'SmartDesktop.app');
+  mkdirSync(path.join(old, 'Contents'), { recursive: true });
+  writeFileSync(path.join(old, 'Contents/Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>0.30.0</string></dict></plist>');
+  const [copy] = await installedCopies({ dirs: [dir] });
+  assert.deepEqual(copy, { id: 'openp41ge', name: 'openp41ge', path: old, version: '0.30.0', into: path.join(dir, 'openp41ge.app') });
+  mkdirSync(path.join(dir, 'staged/openp41ge.app'), { recursive: true });
+  const done = await putInPlace([{ ...copy, staged: path.join(dir, 'staged/openp41ge.app') }]);
+  assert.deepEqual(done, [path.join(dir, 'openp41ge.app')]);
+  assert.equal(existsSync(old), false);
+  assert.equal(existsSync(path.join(dir, 'openp41ge.app')), true);
 });
 
 test('open apps are asked to quit, and one that can’t be asked is sent SIGTERM', async () => {

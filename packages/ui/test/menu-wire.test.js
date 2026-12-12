@@ -8,7 +8,7 @@ const item = (label, more = {}) => ({ label, type: 'normal', enabled: true, visi
 const sub = (label, items, more = {}) => ({ label, type: 'submenu', submenu: menu(items), ...more });
 const sep = { type: 'separator' };
 
-test('an app’s menu as data: its own items, SmartDesktop’s left out, each run by its id', () => {
+test('an app’s menu as data: its own items, openp41ge’s left out, each run by its id', () => {
   const ran = [];
   const { data, clicks } = toData(menu([
     sub('SmartDoc', [{ role: 'about' }, item('Check for Updates…', { click: () => ran.push('updates') }), sep, item('Settings…', { accelerator: 'CmdOrCtrl+,' }), sep, { role: 'quit' }], { role: 'appMenu' }),

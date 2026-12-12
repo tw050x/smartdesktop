@@ -9,7 +9,7 @@ import updater from 'electron-updater';
 // state is 'unavailable' (a development build), 'idle', 'checking', 'current', 'downloading',
 // 'ready' or 'error', and `asked` marks a check the user asked for (the app menu's Check for
 // Updates…), whose every step the update toast shows (update-toast.js), even finding nothing.
-// The same in SmartDoc, SmartPrep and SmartDesktop.
+// The same in SmartDoc, SmartPrep and openp41ge.
 
 const { autoUpdater } = updater;
 const FIRST_CHECK_MS = 10 * 1000;
@@ -70,7 +70,7 @@ export function createUpdates({ report }) {
       this.restarting = true;
       autoUpdater.quitAndInstall();
     },
-    // SmartDesktop, updating the family's apps together, asks the app to quit (its guest server's
+    // openp41ge, updating the family's apps together, asks the app to quit (its guest server's
     // quit) and puts the new copy in place itself: an AI waiting hears it's restarting, and this
     // app's own updater installs nothing on this quit.
     quitToUpdate() {

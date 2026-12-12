@@ -1,5 +1,5 @@
 /* The rules every app's stylesheet had the same (the user's choice, 2026-12-02: one copy in
-   @smartdesktop/ui, not six): the page, the window's top bar and tabs, the toolbar, buttons, cards,
+   @openp41ge/ui, not six): the page, the window's top bar and tabs, the toolbar, buttons, cards,
    menus, the status pill and panel, the bottom bar, scrollbars, Home's columns and the rest every app
    draws alike. Each app's styles.css imports it first, then has its own colours (its :root) and what's
    its own. Change a rule here for every app; a rule one app needs different goes in that app's file. */
@@ -74,9 +74,9 @@ html, body {
   .tab:not(:hover) .tab-close { display: none; }
 }
 
-/* A chat in SmartDesktop owning the tab: a muted speech bubble beside the close button (the sparkle
+/* A chat in openp41ge owning the tab: a muted speech bubble beside the close button (the sparkle
    takes its place while the chat's AI works). */
-/* The chat owning the tab: a button bringing it forward in SmartDesktop (the sparkle while its AI works). */
+/* The chat owning the tab: a button bringing it forward in openp41ge (the sparkle while its AI works). */
 .tab-chat-button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
 .tab-chat-button:hover { background: var(--button-active); color: var(--accent); }
 .tab-chat-button.working { color: var(--accent); }
@@ -377,7 +377,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 /* The update toast (update-toast.js): centred at the bottom of the window, above everything but
    dialogs. A spinner while a check the user asked for looks, the percentage downloaded, or Restart
-   to Update and Later. The same in SmartDoc, SmartSpec and SmartDesktop. */
+   to Update and Later. The same in SmartDoc, SmartSpec and openp41ge. */
 .update-toast[hidden], .update-toast [hidden] { display: none; }
 .update-toast {
   position: fixed; left: 50%; bottom: 20px; z-index: 50; transform: translateX(-50%);

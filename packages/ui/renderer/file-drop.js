@@ -1,4 +1,4 @@
-// SmartDesktop's drop page (the user's choice, 2026-11-28): laid over a whole window while a file is
+// openp41ge's drop page (the user's choice, 2026-11-28): laid over a whole window while a file is
 // dragged over it (tabs.js, `pages.drop`). Each app registers the files it takes (family.js's
 // `accepts`). One app taking it: the whole window is the place to drop it. Several: the window is
 // split into as many even places across it, one an app, left to right, and their columns lie over
@@ -11,7 +11,7 @@
 // is offered too (the user's choice, 2026-11-29): dropped on, it's started, the page saying so until
 // the app has the file (tabs.js hides it then).
 //
-// `bridge`: the page's `smartdesktopDrop` (main/drop-preload.cjs).
+// `bridge`: the page's `openp41geDrop` (main/drop-preload.cjs).
 const STYLE = `
 :root {
   color-scheme: light dark;

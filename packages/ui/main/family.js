@@ -1,17 +1,17 @@
 // Where the family's apps find each other (for guest tabs, see guests.js), with or without
-// SmartDesktop: a folder in the user's Application Support, "SmartDesktop Shared" ("SmartDesktop
-// Shared Dev" for development builds, which find only each other; SMARTDESKTOP_SHARED moves it, for
+// openp41ge: a folder in the user's Application Support, "openp41ge Shared" ("openp41ge
+// Shared Dev" for development builds, which find only each other; OPENP41GE_SHARED moves it, for
 // test copies), holding apps/<id>.json for each app running: { app, name, url, accepts, pid }, `url` its
 // guest server's, `hosting` if it shows others' tabs, `serving` if it serves its own. Written as the app's server starts, removed as it quits; one whose process has
 // gone (a crash) counts for nothing. And known/<id>.json, what each app takes (`accepts`), kept after
-// it quits, so a file dropped on SmartDesktop's window is offered to an app that isn't running too
+// it quits, so a file dropped on openp41ge's window is offered to an app that isn't running too
 // (the user's choice, 2026-11-29), started as it's dropped.
 import fs from 'node:fs';
 import path from 'node:path';
 
 export function familyFolder(app) {
-  if (process.env.SMARTDESKTOP_SHARED) return path.resolve(process.env.SMARTDESKTOP_SHARED);
-  return path.join(app.getPath('appData'), app.isPackaged ? 'SmartDesktop Shared' : 'SmartDesktop Shared Dev');
+  if (process.env.OPENP41GE_SHARED) return path.resolve(process.env.OPENP41GE_SHARED);
+  return path.join(app.getPath('appData'), app.isPackaged ? 'openp41ge Shared' : 'openp41ge Shared Dev');
 }
 
 const alive = (pid) => {
@@ -29,7 +29,7 @@ export function createFamily(folder) {
   const knownDir = path.join(folder, 'known');
   return {
     // This app is running, served at `url`. `accepts`: the files it takes (the user's choice,
-    // 2026-11-28: each app registers them, and SmartDesktop's windows offer a file dropped on them to
+    // 2026-11-28: each app registers them, and openp41ge's windows offer a file dropped on them to
     // the apps that take it): [{ label, mime }], `mime` the types (`audio/*` for any audio).
     announce({ app, name, url, hosting = false, serving = false, accepts = [] }) {
       fs.mkdirSync(apps, { recursive: true, mode: 0o700 });

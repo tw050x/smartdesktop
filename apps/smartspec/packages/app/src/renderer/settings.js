@@ -1,6 +1,6 @@
-// SmartSpec's Settings: the dialog every app has (@smartdesktop/ui's settings.js: appearance and
+// SmartSpec's Settings: the dialog every app has (@openp41ge/ui's settings.js: appearance and
 // version), with SmartSpec's shared secrets in it, shown afresh each time it opens.
-import { createSettings as createDialog } from '@smartdesktop/ui/renderer/settings.js';
+import { createSettings as createDialog } from '@openp41ge/ui/renderer/settings.js';
 
 export function createSettings({ dialog, api }) {
   const shared = sharedSecrets(dialog, api);

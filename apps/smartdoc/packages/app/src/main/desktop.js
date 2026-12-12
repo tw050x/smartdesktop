@@ -1,12 +1,12 @@
-// SmartDoc's side of SmartDesktop, the app that runs the AI chat for SmartDoc and SmartSpec (its
-// own repo, tw050x/smartdesktop). SmartDoc connects to it (its hub.js) when it's running, says
+// SmartDoc's side of openp41ge, the app that runs the AI chat for SmartDoc and SmartSpec (its
+// own repo, openp41ge/apps). SmartDoc connects to it (its hub.js) when it's running, says
 // hello with SmartDoc's MCP server (so the chat's AI can use SmartDoc's tools), and then tells it
 // about its windows (what each shows, which has the focus, lines of context for the chat, the
 // shortcuts to offer) with messages; it hears back over a stream what the chat asks of SmartDoc (an
 // action in a window, the chat opening or closing, which chat owns which tab: `{ type: 'owners', tabs:
-// { <tab id>: { chat, title } } }`). SmartDesktop is started when the chat is asked
-// for and isn't running. A development build connects to SmartDesktop's development build (its own
-// data folder, SmartDesktop Dev), an installed one to the installed one.
+// { <tab id>: { chat, title } } }`). openp41ge is started when the chat is asked
+// for and isn't running. A development build connects to openp41ge's development build (its own
+// data folder, openp41ge Dev), an installed one to the installed one.
 //
 // The same in both apps (SmartSpec's desktop.js; keep the two alike), apart from the app's name.
 const APP = 'smartdoc';
@@ -18,27 +18,27 @@ import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-const LOOK_EVERY_MS = 5000; // while not connected, how often to look for SmartDesktop
-const START_WAIT_MS = 15000; // how long to wait for SmartDesktop to start
+const LOOK_EVERY_MS = 5000; // while not connected, how often to look for openp41ge
+const START_WAIT_MS = 15000; // how long to wait for openp41ge to start
 
-// `appData` is where apps keep their data (SmartDesktop's folder is in it); `packaged` whether this
+// `appData` is where apps keep their data (openp41ge's folder is in it); `packaged` whether this
 // is an installed build; `mcp()` SmartDoc's MCP server ({ url, token }) once it runs; `version`
 // SmartDoc's. `onEvent(event)` hears what the chat asks; `onStatus(status)` where the connection
 // stands: 'connected', 'starting', 'off' (not running) or 'missing' (not installed).
 export function createDesktop({ appData, packaged, version, mcp, onEvent = () => {}, onStatus = () => {} }) {
-  const folder = process.env.SMARTDESKTOP_USER_DATA ?? path.join(appData, packaged ? 'SmartDesktop' : 'SmartDesktop Dev');
+  const folder = process.env.OPENP41GE_USER_DATA ?? path.join(appData, packaged ? 'openp41ge' : 'openp41ge Dev');
   let link = null; // { base, token, client, stream }
-  // An installed SmartDoc looks for SmartDesktop where apps are installed, to say if it's missing
+  // An installed SmartDoc looks for openp41ge where apps are installed, to say if it's missing
   // (it's then looked for again whenever SmartDoc tries to start it).
-  const installed = () => !packaged || ['/Applications', path.join(os.homedir(), 'Applications')].some((dir) => existsSync(path.join(dir, 'SmartDesktop.app')));
+  const installed = () => !packaged || ['/Applications', path.join(os.homedir(), 'Applications')].some((dir) => existsSync(path.join(dir, 'openp41ge.app')));
   let status = installed() ? 'off' : 'missing';
   let connecting = null;
-  // What SmartDesktop is told again whenever SmartDoc connects (it may have started since, or
+  // What openp41ge is told again whenever SmartDoc connects (it may have started since, or
   // restarted): each window's last 'window' message, and the window with the focus.
   const windows = new Map(); // window id → the last 'window' message for it
   let focused = null; // { windowId, bounds }
-  // The tabs a SmartDesktop session (a chat's AI) has taken: tab id → session id. Each makes that
-  // tab its chat's (see SmartDesktop's notes), so SmartDesktop is told again whenever it connects.
+  // The tabs a openp41ge session (a chat's AI) has taken: tab id → session id. Each makes that
+  // tab its chat's (see openp41ge's notes), so openp41ge is told again whenever it connects.
   const held = new Map();
 
   const setStatus = (next) => {
@@ -51,11 +51,11 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
     const { port, token } = JSON.parse(await readFile(path.join(folder, 'connect.json'), 'utf8'));
     const base = `http://127.0.0.1:${port}`;
     const who = await (await fetch(`${base}/whoami`, { signal: AbortSignal.timeout(2000) })).json();
-    if (who.app !== 'SmartDesktop') throw new Error('Not SmartDesktop');
+    if (who.app !== 'openp41ge') throw new Error('Not openp41ge');
     return { base, token };
   }
 
-  // Connects if SmartDesktop is running (and SmartDoc's server is): hello, the stream, and
+  // Connects if openp41ge is running (and SmartDoc's server is): hello, the stream, and
   // everything it should know.
   function connect() {
     if (link) return Promise.resolve(true);
@@ -87,7 +87,7 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
   }
 
   // The stream of what the chat asks: events, each a line of JSON after `data: `. When it ends,
-  // SmartDesktop has gone (quit or restarted).
+  // openp41ge has gone (quit or restarted).
   async function listen(body, mine) {
     const decoder = new TextDecoder();
     let buffer = '';
@@ -117,7 +117,7 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
     try {
       const res = await fetch(`${link.base}/message`, { method: 'POST', headers: link.headers, body: JSON.stringify({ client: link.client, ...message }), signal: AbortSignal.timeout(5000) });
       if (res.status === 404) {
-        // SmartDesktop restarted and doesn't know SmartDoc: connect again (which tells it everything).
+        // openp41ge restarted and doesn't know SmartDoc: connect again (which tells it everything).
         link.controller.abort();
         link = null;
         await connect();
@@ -129,9 +129,9 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
     }
   }
 
-  // Starts SmartDesktop (in the background, so the app keeps the focus) and waits for it to be
-  // ready. An installed SmartDoc opens the installed SmartDesktop by its bundle id; a development
-  // build starts SmartDesktop's development build from SMARTDESKTOP_DEV_DIR (its packages/app
+  // Starts openp41ge (in the background, so the app keeps the focus) and waits for it to be
+  // ready. An installed SmartDoc opens the installed openp41ge by its bundle id; a development
+  // build starts openp41ge's development build from OPENP41GE_DEV_DIR (its packages/app
   // folder) if that's set.
   async function start() {
     if (link) return true;
@@ -144,14 +144,14 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
         return false;
       }
       launched = await new Promise((resolve) => {
-        const child = spawn('/usr/bin/open', ['-g', '-b', 'com.tw050x.smartdesktop'], { stdio: 'ignore' });
+        const child = spawn('/usr/bin/open', ['-g', '-b', 'com.tw050x.openp41ge'], { stdio: 'ignore' });
         child.on('exit', (code) => resolve(code === 0));
         child.on('error', () => resolve(false));
       });
-    } else if (process.env.SMARTDESKTOP_DEV_DIR) {
-      const dir = path.resolve(process.env.SMARTDESKTOP_DEV_DIR);
-      // (SMARTDESKTOP_DEV_ARGS: more for it, a debugging port for checking it, say.)
-      const child = spawn(path.join(dir, '../../node_modules/.bin/electron'), ['.', ...(process.env.SMARTDESKTOP_DEV_ARGS?.split(' ').filter(Boolean) ?? [])], { cwd: dir, detached: true, stdio: 'ignore' });
+    } else if (process.env.OPENP41GE_DEV_DIR) {
+      const dir = path.resolve(process.env.OPENP41GE_DEV_DIR);
+      // (OPENP41GE_DEV_ARGS: more for it, a debugging port for checking it, say.)
+      const child = spawn(path.join(dir, '../../node_modules/.bin/electron'), ['.', ...(process.env.OPENP41GE_DEV_ARGS?.split(' ').filter(Boolean) ?? [])], { cwd: dir, detached: true, stdio: 'ignore' });
       child.unref();
       launched = true;
     } else launched = false;
@@ -167,20 +167,20 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
     return false;
   }
 
-  // While not connected, it keeps looking, so SmartDoc connects as soon as SmartDesktop starts.
+  // While not connected, it keeps looking, so SmartDoc connects as soon as openp41ge starts.
   setInterval(() => !link && status !== 'starting' && connect(), LOOK_EVERY_MS).unref?.();
 
   return {
     get status() {
       return status;
     },
-    // Whether SmartDesktop is on this Mac (an installed build looks where apps are installed, each
+    // Whether openp41ge is on this Mac (an installed build looks where apps are installed, each
     // time it's asked, so one installed since counts).
     installed,
     connect,
     start,
     // What a window shows ({ shows: { key, text, detail }, title, hint, shortcuts, home }), kept to
-    // tell SmartDesktop again whenever it connects. `home: true` marks a Home tab, whose events go to
+    // tell openp41ge again whenever it connects. `home: true` marks a Home tab, whose events go to
     // no chat.
     window(windowId, changes) {
       const message = { ...(windows.get(windowId) ?? { type: 'window', windowId }), ...changes };
@@ -201,16 +201,16 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
       if (focused?.windowId === windowId) focused = null;
       return post({ type: 'closed', windowId });
     },
-    // A SmartDesktop session (`smartdesktop-<chat id>`) took this tab: it becomes that chat's.
+    // A openp41ge session (`openp41ge-<chat id>`) took this tab: it becomes that chat's.
     sessionTab(windowId, session) {
       if (held.get(windowId) === session) return null;
       held.set(windowId, session);
       return post({ type: 'session-tab', windowId, session });
     },
-    // A line of context for the chat (see note in SmartDesktop's agent.js); only while connected.
+    // A line of context for the chat (see note in openp41ge's agent.js); only while connected.
     note: (windowId, note) => post({ type: 'note', windowId, note }),
     // The chat: opened, closed or toggled ('toggle') from a window's chat button, starting
-    // SmartDesktop if need be; and a request for the AI (the chat sends it, or puts it in its box).
+    // openp41ge if need be; and a request for the AI (the chat sends it, or puts it in its box).
     async chat(windowId, open) {
       if (open !== false && !(await start())) return { chatOpen: false };
       return post({ type: 'chat', windowId, open });
@@ -222,7 +222,7 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
       return post({ type: 'ask', windowId, text, ...(chat && { chat }) });
     },
     // What the user wrote in an item in a tab (a comment, a finding) for its own sub thread in
-    // SmartDesktop (`about`: { key, kind, label }; see its main.js's threadSend), starting SmartDesktop
+    // openp41ge (`about`: { key, kind, label }; see its main.js's threadSend), starting openp41ge
     // if need be; and the threads' conversations so far, for the items (by their keys).
     // `prompt`: what the AI is sent, if more than what the user wrote (which the item shows).
     async thread(windowId, about, text, prompt = null) {
@@ -231,7 +231,7 @@ export function createDesktop({ appData, packaged, version, mcp, onEvent = () =>
     },
     threads: (keys) => post({ type: 'thread-get', keys }),
     // The user deleting a thread in a tab, or restoring one (`restore`): the chat owning the tab is
-    // given the job of undoing (or redoing) what it changed (SmartDesktop's threadDelete), `prompt`
+    // given the job of undoing (or redoing) what it changed (openp41ge's threadDelete), `prompt`
     // saying what that was and how to say it's done.
     async deleteThread(windowId, { key, label, prompt, restore = false }) {
       if (!(await start())) return null;

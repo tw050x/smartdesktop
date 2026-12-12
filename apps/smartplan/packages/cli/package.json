@@ -17,10 +17,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tw050x/smartdesktop.git",
+    "url": "git+https://github.com/openp41ge/apps.git",
     "directory": "apps/smartplan/packages/cli"
   },
-  "homepage": "https://github.com/tw050x/smartdesktop/tree/master/apps/smartplan",
+  "homepage": "https://github.com/openp41ge/apps/tree/master/apps/smartplan",
   "keywords": [
     "mcp",
     "kanban",

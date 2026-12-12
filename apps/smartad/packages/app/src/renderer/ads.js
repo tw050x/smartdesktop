@@ -1,13 +1,13 @@
-import { iconSvg } from '@smartdesktop/ui/main/icons.js';
-import { createColumnBrowser } from '@smartdesktop/ui/renderer/column-browser.js';
-import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
-import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
+import { iconSvg } from '@openp41ge/ui/main/icons.js';
+import { createColumnBrowser } from '@openp41ge/ui/renderer/column-browser.js';
+import { homeTypePicker } from '@openp41ge/ui/renderer/home-type.js';
+import { sortPicker } from '@openp41ge/ui/renderer/menu-picker.js';
 import { showAd } from './ad-view.js';
 import { createDraftPicker } from './draft-picker.js';
-import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
-import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
-import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
-import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
+import { rubberBand } from '@openp41ge/ui/renderer/rubber-band.js';
+import { focusedFrom } from '@openp41ge/ui/renderer/shared-styles.js';
+import { watchHomeDrag } from '@openp41ge/ui/renderer/home-drag.js';
+import { rowActions } from '@openp41ge/ui/renderer/row-actions.js';
 
 // The tab's content: home (the user's ads, in folders), or one ad, at a draft or the proposal
 // waiting on it. The main process owns the ads; this asks for what it shows, again whenever they
@@ -48,11 +48,11 @@ const ARROW_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="curren
 // (drawn in the bottom bar: see showBar) and what to ask the AI about it, as the chat's shortcuts;
 // `onNote(note)` gives the chat a line of context for the AI, about what the user did; and
 // `onChooseIcon(request)` opens the icon picker for an ad. `layer`: where its dialogs go, and whose
-// class says an ad is open (the page's body; the home's own element in SmartDesktop's Home,
+// class says an ad is open (the page's body; the home's own element in openp41ge's Home,
 // home-module.js). Gives `{ ready, stop }`: `ready` once first drawn, `stop()` its keys let go.
 export function createAds({ el, adView, bottomBar, draftNav, api, layer = document.body, onShown = () => {}, onCards = () => {}, onNote = () => {}, onChooseIcon = () => {} }) {
   // Home's columns, in the family's column browser, its first column's title the selection box of
-  // what home shows (@smartdesktop/ui's renderer/column-browser.js, home-type.js). A subfolder's
+  // what home shows (@openp41ge/ui's renderer/column-browser.js, home-type.js). A subfolder's
   // column lies over its folder's: one clicked goes back to that folder.
   const homeColumns = createColumnBrowser({
     className: 'browser home-ads',
@@ -87,7 +87,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, layer = docume
   const inTab = api.tabKind === 'document';
   let hadAd = false; // an ad's tab has shown its ad (and closes once it's gone)
 
-  // The drafts' card, made when an ad first shows (home has none: in SmartDesktop's Home it would
+  // The drafts' card, made when an ad first shows (home has none: in openp41ge's Home it would
   // only leave a card and listeners in that page).
   let draftPicker = null;
   const drafts = {
@@ -206,7 +206,7 @@ export function createAds({ el, adView, bottomBar, draftNav, api, layer = docume
   // --- Home ---------------------------------------------------------------------------------
 
   // Home: the user's ads, in folders (the user's choice, 2026-11-28: all folders work the same, as
-  // SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @smartdesktop/ui's
+  // SmartPlan's boards, SmartDoc's documents and SmartSpec's domains: @openp41ge/ui's
   // main/folders.js), a column for each folder open from the top level, each subfolder's stacked
   // over its folder's so their titles read as breadcrumbs (column-browser.js). A column is its
   // folders, by name, then its ads, most recently changed first; under its title, New folder and

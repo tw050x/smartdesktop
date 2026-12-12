@@ -2,7 +2,7 @@
 
 A Mac app for designing adverts for the web with your own AI. It's one of a family with
 [SmartDoc](https://github.com/tw050x/smartdoc), [SmartSpec](https://github.com/tw050x/smartspec)
-and [SmartDesktop](https://github.com/tw050x/smartdesktop), whose chat runs your AI across them all.
+and [openp41ge](https://github.com/openp41ge/apps), whose chat runs your AI across them all.
 
 Nothing is built yet: this is the brief.
 

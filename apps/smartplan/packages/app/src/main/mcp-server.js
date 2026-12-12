@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildServer } from './mcp-tools.js';
-import { callerSession } from '@smartdesktop/ui/main/thread-session.js';
+import { callerSession } from '@openp41ge/ui/main/thread-session.js';
 
 // Fixed, so AI apps always know where to find it. A development copy uses another, so it can run
 // beside the installed app, and tests another again (SMARTPLAN_PORT; ignored in packaged builds).
@@ -38,7 +38,7 @@ export async function startMcpServer(ai, userData) {
     if (req.headers.authorization !== `Bearer ${token}`) return deny(401, 'Missing or wrong token.');
     if (!req.url?.startsWith('/mcp')) return deny(404, 'Not found.');
     if (req.method !== 'POST') return deny(405, 'Only POST is supported.');
-    // SmartDesktop's chat also names the window its AI works in, and says when each of its messages starts.
+    // openp41ge's chat also names the window its AI works in, and says when each of its messages starts.
     const caller = { ...callerSession(req.headers['x-smartplan-session']), client: req.headers['x-smartplan-client'], startedApp: req.headers['x-smartplan-started-app'] === '1', window: req.headers['x-smartplan-window'] || null, turn: req.headers['x-smartplan-turn'] === '1' };
     // From the launcher, about the session itself.
     if (req.url.startsWith('/mcp/alive') || req.url.startsWith('/mcp/end')) {

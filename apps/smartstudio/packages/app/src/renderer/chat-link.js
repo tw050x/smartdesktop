@@ -1,4 +1,4 @@
-// The chat is SmartDesktop's (see main/desktop.js), in windows of its own over the apps', as
+// The chat is openp41ge's (see main/desktop.js), in windows of its own over the apps', as
 // SmartDoc's and SmartSpec's is. This tab tells it where it is (`shown`, from studio.js: the line for
 // the chat when that changes, and what the AI is told), what to offer while it's about this tab
 // (the shortcuts of what to ask the AI, an action one done here when asked, and what to say while
@@ -31,7 +31,7 @@ export function startChat(api) {
       api.chatShows?.(where, line, name, opened);
       send();
     },
-    // A request for the AI: the chat sends it (opening, and starting SmartDesktop, if need be).
+    // A request for the AI: the chat sends it (opening, and starting openp41ge, if need be).
     ask: (text) => api.chatAsk?.(text),
     // A line of context for the chat (what the user looked at or did), for the AI with their next
     // message.

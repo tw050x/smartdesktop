@@ -1,6 +1,6 @@
-// SmartStudio's Settings: the dialog every app has (@smartdesktop/ui's settings.js: appearance and
+// SmartStudio's Settings: the dialog every app has (@openp41ge/ui's settings.js: appearance and
 // version), with the generation server's address in it, checked as it's saved.
-import { createSettings as createDialog } from '@smartdesktop/ui/renderer/settings.js';
+import { createSettings as createDialog } from '@openp41ge/ui/renderer/settings.js';
 
 export function createSettings({ dialog, api }) {
   // The generation server's address, saved and checked at once, and what it says back.

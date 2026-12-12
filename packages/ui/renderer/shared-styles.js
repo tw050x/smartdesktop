@@ -1,6 +1,6 @@
 // Styles the family's components bring with them (the column browser's, the menu picker's…), added
 // to the page as each is first used: to the document's head, and to every shadow root an app's home
-// is drawn in (home-module.js, SmartDesktop's Home: a page's own styles don't reach into one).
+// is drawn in (home-module.js, openp41ge's Home: a page's own styles don't reach into one).
 const added = new Set();
 const roots = new Set();
 

@@ -1,5 +1,5 @@
 // SmartDoc's page API as data: every call a page can make (name → the channel its handler answers)
-// and every event it can hear (name → channel). The family's preload (@smartdesktop/ui's
+// and every event it can hear (name → channel). The family's preload (@openp41ge/ui's
 // main/preload.cjs) builds `window.smartdoc` from it; a guest tab, or later a web client, builds the same
 // from the same list. A page talks to its app only through these (with `platform`, `windowId`,
 // `tabKind` and `pathForFile`, which the preload adds).
@@ -8,7 +8,7 @@ export const API = {
   calls: {
     // A file dropped on the page, opened from its place on this Mac (the preload's `pathForFile`).
     openPath: 'open-path',
-    // Files dropped on a SmartDesktop window and given to SmartDoc there (their places on this Mac).
+    // Files dropped on a openp41ge window and given to SmartDoc there (their places on this Mac).
     receiveFiles: 'receive-files',
     tabsState: 'tabs-state',
     tabActivate: 'tab-activate',
@@ -16,7 +16,7 @@ export const API = {
     // A tab's right-click menu (`box`: its place in the top bar), and a document's icon: the user's
     // choice (`setIcon`), from the card the tab showing draws (`onIconPicker`).
     tabMenu: 'tab-menu',
-    // A tab's chat button: that chat, brought forward in SmartDesktop.
+    // A tab's chat button: that chat, brought forward in openp41ge.
     tabChat: 'tab-chat',
     // Dragging a tab (points on the screen): to another place in the top bar, another window's, or
     // out of them all to a new window. The top bar says where its tabs are (`tabBoxes`), and hears
@@ -44,7 +44,7 @@ export const API = {
     sendToAi: 'send-to-ai',
     aiWaiting: 'ai-waiting',
     // Home's documents, as `onRecentDocuments` sends them, for a home that asks as it starts
-    // (SmartDesktop's Home draws it as a module, after its tab's first send has gone by).
+    // (openp41ge's Home draws it as a module, after its tab's first send has gone by).
     recentDocuments: 'recent-documents-list',
     variationsOf: 'variations-of',
     focusesFor: 'focuses-for',
@@ -61,7 +61,7 @@ export const API = {
     showVariationMenu: 'variation-menu',
     goHome: 'go-home',
     // Home's selection box: what a home can show (the family's apps installed), and showing another
-    // app's home as the window's Home (@smartdesktop/ui's renderer/home-type.js).
+    // app's home as the window's Home (@openp41ge/ui's renderer/home-type.js).
     homeTypes: 'home-types',
     switchHome: 'switch-home',
     showHomeMenu: 'home-menu',
@@ -112,10 +112,10 @@ export const API = {
     // A bundled font's bytes (packages/pdf/fonts), for SmartDoc's own reader.
     readerFont: 'reader-font',
     mcpStatus: 'mcp-status',
-    // The chat, in SmartDesktop (see main/desktop.js): the window's chat button (`chatToggle`, and
+    // The chat, in openp41ge (see main/desktop.js): the window's chat button (`chatToggle`, and
     // `onChatOpen` as it opens and closes), what to offer there (`chatShortcuts`: { hint, shortcuts })
     // and the actions it asks of this window (`onChatAction`), lines of context (`chatNote`), and
-    // requests for the AI (`chatAsk`); and where SmartDesktop stands ('connected', 'starting', 'off' or 'missing').
+    // requests for the AI (`chatAsk`); and where openp41ge stands ('connected', 'starting', 'off' or 'missing').
     chatToggle: 'chat-toggle',
     chatShortcuts: 'chat-shortcuts',
     chatNote: 'chat-note',
@@ -127,7 +127,7 @@ export const API = {
     aiAtWork: 'ai-at-work',
     openChat: 'open-chat',
     desktopInstalled: 'desktop-installed',
-    // A comment's or a finding's own conversation (a sub thread, in SmartDesktop): a message to it
+    // A comment's or a finding's own conversation (a sub thread, in openp41ge): a message to it
     // ({ key, kind, label }, text), and the conversations so far by item key (`onThread` as they go).
     threadSend: 'thread-send',
     threadsGet: 'threads-get',

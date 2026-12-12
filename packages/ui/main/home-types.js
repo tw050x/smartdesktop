@@ -28,7 +28,7 @@ const installedAt = (name, dirs) => dirs.some((dir) => fs.existsSync(path.join(d
 export const isHidden = (id) => Boolean(HOME_TYPES.find((one) => one.app === id)?.hidden);
 export const devAppDir = (id) => fileURLToPath(new URL(`../../../apps/${id}/packages/app/`, import.meta.url));
 const inRepo = (id) => fs.existsSync(path.join(devAppDir(id), 'package.json'));
-const APP_DIRS = () => [process.env.SMARTDESKTOP_INSTALL_DIR, '/Applications', path.join(os.homedir(), 'Applications')].filter(Boolean);
+const APP_DIRS = () => [process.env.OPENP41GE_INSTALL_DIR, '/Applications', path.join(os.homedir(), 'Applications')].filter(Boolean);
 
 // The types to offer: `running`, the family's entries serving their pages; `current`, the app whose
 // home is showing (always offered). In the family's order, each { app, name, type, current }.
@@ -40,7 +40,7 @@ export function homeTypes({ packaged, running = [], current, dirs = APP_DIRS() }
 }
 
 // Starts an app of the family in the background (it opens no window of its own: its tabs go to
-// SmartDesktop): installed, by its bundle id; for a development build (`packaged` false), the
+// openp41ge): installed, by its bundle id; for a development build (`packaged` false), the
 // repository's development app, as npm start starts it by hand.
 export function launch(id, { packaged = true } = {}) {
   if (!packaged) {
