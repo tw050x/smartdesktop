@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const apps = fileURLToPath(new URL('../apps/', import.meta.url));
 const CREAM = '#fffaf0';
 
-const icon = (name, top, bottom, art, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+const icon = (name, top, bottom, art, extra = '', flat = false) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!-- ${name}'s icon, written by scripts/make-family-icons.mjs: change it there. -->
   <defs>
     <filter id="lift" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.25"/></filter>
@@ -26,9 +26,9 @@ const icon = (name, top, bottom, art, extra = '') => `<svg xmlns="http://www.w3.
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)" filter="url(#lift)"/>
-  <g filter="url(#obj)">
+${flat ? art(bottom) : `  <g filter="url(#obj)">
 ${art(bottom)}
-  </g>${extra}
+  </g>`}${extra}
 </svg>
 `;
 
@@ -53,13 +53,13 @@ const line = (d, x, y, w) => `<rect x="${x}" y="${y}" width="${w}" height="40" r
 // Each app's tile (top and bottom of its gradient, the bottom also its symbol's colour) and symbol,
 // drawn on the card as it faces us (x 292–732, y 252–772).
 const symbols = {
-  // A window holding tabs.
-  openp41ge: ['#4a4e69', '#2b2d42', (d) => `
-    <rect x="352" y="362" width="320" height="300" rx="28" fill="none" stroke="${d}" stroke-width="24"/>
-    <path d="M352 436 H672" stroke="${d}" stroke-width="24"/>
-    <circle cx="392" cy="400" r="12" fill="${d}"/><circle cx="428" cy="400" r="12" fill="${d}"/>
-    <rect x="470" y="386" width="100" height="28" rx="14" fill="${d}"/>
-    ${line(d, 392, 488, 200)}${line(d, 392, 560, 140)}`],
+  // 41, the number in its name, as the wordmark sets it: cream on the charcoal tile, facing
+  // forward, with no card (the user's choices, 2026-12-12: it was a window holding tabs on the card,
+  // then 41 on the card, turned; they wanted it flat and smaller, with room round it). Space
+  // Grotesk Bold as outlines, so drawing it needs no font (488 px, tracked -0.03 em, centred: 57% of
+  // the tile's width, as the 41 fills the wordmark's block; the user's choice, after 40%).
+  openp41ge: ['#4a4e69', '#2b2d42', () => `
+    <path fill="${CREAM}" d="M444.2 682.8V613.5H276.3V541.3L394.4 341.2H506.6V557.9H563.2V613.5H506.6V682.8ZM335.8 557.9H444.2V381.2H435.4L335.8 550.1Z M685.2 682.8V387.1H676.5L630.6 495.4H565.2L635 341.2H747.7V682.8Z"/>`, { flat: true, devMarks: 'middle' }],
   // Lines of text.
   smartdoc: ['#4f8cf7', '#2a62d6', (d) => `${line(d, 362, 382, 300)}${line(d, 362, 462, 230)}${line(d, 362, 542, 300)}${line(d, 362, 622, 170)}`],
   // Three linked parts.
@@ -121,6 +121,13 @@ const cone = `
     <path d="M252 548 Q240 548 232 556 L158 852 H196 L254 556 Z" fill="#fff" opacity="0.18"/>
   </g>`;
 
+// openp41ge's are centred (the user's choice, 2026-12-12): the tape across the middle at the same
+// angle, and the cone standing in the middle in front of it.
+const tapeMiddle = tape
+  .replace('rotate(-32 700 760)', 'rotate(-32 512 512)')
+  .replaceAll('x="160" y="712"', 'x="-38" y="464"');
+const coneMiddle = `<g transform="translate(260 -205)">${cone}</g>`;
+
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 function drawPng(svg, png) {
   const work = mkdtempSync(path.join(os.tmpdir(), 'family-icons-'));
@@ -133,13 +140,14 @@ function drawPng(svg, png) {
   }
 }
 
-for (const [name, [top, bottom, art]] of Object.entries(symbols)) {
+for (const [name, [top, bottom, art, { flat = false, devMarks = 'corner' } = {}]] of Object.entries(symbols)) {
   const dir = path.join(apps, name, 'packages/app/resources');
-  const drawn = (d) => `
+  // A flat symbol (openp41ge's) is drawn straight on the tile: no card, no turn, no shadow.
+  const drawn = flat ? art : (d) => `
     ${thickness(turned(card), d)}
     ${turn(`${card(CREAM)}${art(d)}`)}`;
-  writeFileSync(path.join(dir, 'icon.svg'), icon(name, top, bottom, drawn));
-  writeFileSync(path.join(dir, 'icon-dev.svg'), icon(`${name} (development)`, top, bottom, drawn, `${tape}${cone}`));
+  writeFileSync(path.join(dir, 'icon.svg'), icon(name, top, bottom, drawn, '', flat));
+  writeFileSync(path.join(dir, 'icon-dev.svg'), icon(`${name} (development)`, top, bottom, drawn, devMarks === 'middle' ? `${tapeMiddle}${coneMiddle}` : `${tape}${cone}`, flat));
   drawPng(path.join(dir, 'icon-dev.svg'), path.join(dir, 'icon-dev.png'));
   console.log(`Wrote ${path.relative(process.cwd(), dir)}/icon.svg, icon-dev.svg and icon-dev.png`);
 }
