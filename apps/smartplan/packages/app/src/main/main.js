@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
+import { askToRename } from '@smartdesktop/ui/main/rename-question.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import * as folders from '@smartdesktop/ui/main/folders.js';
 import { createItemIcons } from './item-icons.js';
@@ -698,8 +699,22 @@ async function deleteBoard(ctx, boardId) {
 handle('list-boards', async () => withIcons(await store.list()));
 handle('get-board', (_ctx, id) => store.get(id));
 handle('mark-read', (_ctx, id, cardId) => store.markRead(id, cardId));
+handle('mark-list-read', (_ctx, id, listId) => store.markListRead(id, listId));
 handle('move-card', (_ctx, id, cardId, listId, position) => store.moveCards(id, [cardId], listId, { position, by: 'user' }));
-handle('rename-board', (_ctx, id, name) => store.rename(id, { name }));
+handle('add-list', (_ctx, id, name) => store.addLists(id, [{ name }]));
+handle('create-board', async (_ctx, { name, description = '', folderId = null } = {}) => {
+  if (folderId && !folderState.folders.some((f) => f.id === folderId)) throw new Error('That folder has gone.');
+  const made = await store.create({ name, description });
+  if (folderId) placeBoard(made.board, folderId);
+  return { board: made.board };
+});
+handle('move-list', (_ctx, id, listId, position) => store.updateList(id, listId, { position }));
+// A rename asks before it's saved (askToRename): false if the user keeps the old name.
+handle('rename-board', async (ctx, id, name) => {
+  const board = (await store.list()).find((one) => one.id === id);
+  if (!(await askToRename(messageBox, ctx, { what: 'board', from: board?.name, to: name }))) return false;
+  return store.rename(id, { name });
+});
 handle('delete-board', (ctx, id) => deleteBoard(ctx, id));
 // Home's folders: what's in them, and the user making, renaming, moving and deleting them (what was
 // in a folder deleted goes up a level: no board goes with it), and moving boards between them.

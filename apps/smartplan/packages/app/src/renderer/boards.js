@@ -4,6 +4,7 @@ import { homeTypePicker } from '@smartdesktop/ui/renderer/home-type.js';
 import { sortPicker } from '@smartdesktop/ui/renderer/menu-picker.js';
 import { focusedFrom } from '@smartdesktop/ui/renderer/shared-styles.js';
 import { watchHomeDrag } from '@smartdesktop/ui/renderer/home-drag.js';
+import { rowActions } from '@smartdesktop/ui/renderer/row-actions.js';
 import { renderMarkdown } from './markdown.js';
 import { rubberBand } from '@smartdesktop/ui/renderer/rubber-band.js';
 
@@ -37,6 +38,7 @@ const unreadPill = (unread) => (unread ? pill(UNREAD[unread] ?? 'New', `item-cha
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+const ICON_TICK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 // Home's folders (as SmartDoc's and SmartSpec's), and its columns' buttons, each an icon with a
@@ -96,6 +98,8 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   let naming = null; // the board being renamed on home
   let homeShowing = false; // home's column rises in only as it arrives, not each time it's drawn again
   let dragging = null; // { cardId, title, fromList } while the user drags a card
+  let draggingList = null; // { listId, name } while the user drags a list by its title
+  let addingList = false; // a list just added: the board drawn again offers to name the next
 
   // Which tab this is (see main.js): Home, the only one showing home, which opens a board in a tab
   // of its own; or a board's, which never shows home (going home shows the Home tab).
@@ -293,7 +297,17 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
       else if (chosen === 'delete' && await api.deleteBoard(board.id)) render();
     });
     makeDraggable(button, 'board', board.id);
-    return button;
+    // Rename and Delete in a row of their own at its foot, at its right (row-actions.js).
+    const box = h('div', {}, button);
+    rowActions(box, button, {
+      name: board.name,
+      rename: () => {
+        naming = board.id;
+        render();
+      },
+      remove: async () => { if (await api.deleteBoard(board.id)) render(); },
+    });
+    return box;
   }
 
   // `open`: whether it's open, its column after this one.
@@ -454,8 +468,8 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
         return render();
       }
       try {
-        await api.renameBoard(board.id, named);
-        onNote({ text: `Renamed “${board.name}” to “${named}”`, detail: `Renamed the board “${board.name}” (board_id ${board.id}) to “${named}”` });
+        // (Asked first: false if the user kept the old name.)
+        if (await api.renameBoard(board.id, named) !== false) onNote({ text: `Renamed “${board.name}” to “${named}”`, detail: `Renamed the board “${board.name}” (board_id ${board.id}) to “${named}”` });
         naming = null;
         render();
       } catch (error) {
@@ -517,35 +531,73 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
       list);
   }
 
-  // A new board: what it's for, and a prompt asking the AI to start it, from the File menu, or New
-  // board in a folder's column (`place`), which the prompt asks the AI to put it in.
-  function newBoard(place = null) {
+  // A new board, from the File menu, or New board in a folder's column (`place`, where it goes).
+  // The user names it and makes it themselves (Create Board: To do, Doing and Done, opened in a tab),
+  // or sends the chat's AI what it's for, to set up its lists and first cards (the user's choice,
+  // 2026-12-12: no prompt to copy). The AI's button shows only while SmartDesktop is installed.
+  async function newBoard(place = null) {
     const folder = typeof place === 'string' ? folderById(place) : null;
     if (layer.querySelector('.prompt-dialog')) return;
-    const field = h('textarea', { className: 'prompt-input', rows: 3, 'aria-label': 'What it’s for', placeholder: 'What are you planning? For example: relaunching our website by March, or moving house' });
-    const copy = h('button', { className: 'primary-button', type: 'button' }, 'Copy the prompt');
-    let reset;
-    copy.addEventListener('click', async () => {
-      await api.copyText([
-        field.value.trim() ? `Start a new board in SmartPlan: ${field.value.trim()}. Ask me what you need to know first.` : 'Ask me what I’m planning, then start a new board in SmartPlan.',
-        folder && `Put it in my folder “${folder.name}” (create_board's folder_id ${folder.id}).`,
-        api.windowId && `Take over SmartPlan window ${api.windowId} with use_window first.`,
-      ].filter(Boolean).join(' '));
-      copy.textContent = 'Copied';
-      clearTimeout(reset);
-      reset = setTimeout(() => { copy.textContent = 'Copy the prompt'; }, 1500);
+    const name = h('input', { className: 'prompt-input prompt-name', type: 'text', maxlength: '200', 'aria-label': 'Board name', placeholder: 'Name, such as Website relaunch' });
+    const about = h('textarea', { className: 'prompt-input', rows: 3, 'aria-label': 'What it’s for', placeholder: 'What are you planning? Optional, for your AI: relaunching our website by March, or moving house' });
+    const said = h('p', { className: 'name-error', role: 'alert' });
+    const create = h('button', { className: 'primary-button', type: 'button', disabled: true }, 'Create Board');
+    const ask = h('button', { className: 'secondary-button prompt-ask', type: 'button' }, 'Ask My AI to Set It Up');
+    const where = folder ? ` in “${folder.name}”` : '';
+    const fail = (error) => {
+      said.textContent = String(error.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    };
+    name.addEventListener('input', () => { create.disabled = !name.value.trim(); });
+    name.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && name.value.trim()) create.click();
+    });
+    create.addEventListener('click', async () => {
+      const named = name.value.trim();
+      if (!named) return;
+      create.disabled = true;
+      try {
+        const { board } = await api.createBoard({ name: named, description: about.value.trim(), folderId: folder?.id ?? null });
+        onNote({ text: `Made the board “${named}”`, detail: `Made the board “${named}” (board_id ${board})${where}, with To do, Doing and Done` });
+        dialog.close();
+        open({ boardId: board, name: named });
+      } catch (error) {
+        create.disabled = false;
+        fail(error);
+      }
+    });
+    ask.addEventListener('click', async () => {
+      const named = name.value.trim();
+      const purpose = about.value.trim();
+      try {
+        await api.chatAsk([
+          named || purpose
+            ? `Start a new board in SmartPlan${named ? ` called “${named}”` : ''}${purpose ? `, for ${purpose}` : ''}. Ask me anything you need to know first.`
+            : 'Ask me what I’m planning, then start a new board in SmartPlan for it.',
+          folder && `Put it in my folder “${folder.name}” (create_board's folder_id ${folder.id}).`,
+        ].filter(Boolean).join(' '));
+        dialog.close();
+      } catch (error) {
+        fail(error);
+      }
     });
     const dialog = h('dialog', { className: 'prompt-dialog', 'aria-labelledby': 'prompt-title' },
-      h('h2', { id: 'prompt-title' }, 'New board'),
-      h('p', {}, `Your AI asks what it’s for, then sets up its lists and first cards for you${folder ? `, in “${folder.name}”` : ''}.`),
-      field,
+      h('h2', { id: 'prompt-title' }, `New board${where}`),
+      h('p', {}, 'Name it to start with To do, Doing and Done, or tell your AI what it’s for and it sets up the lists and first cards.'),
+      name,
+      about,
+      said,
       h('div', { className: 'prompt-buttons' },
-        h('button', { className: 'secondary-button', type: 'button', onclick: () => dialog.close() }, 'Close'),
-        copy));
+        ask,
+        h('span', { className: 'prompt-gap' }),
+        h('button', { className: 'secondary-button', type: 'button', onclick: () => dialog.close() }, 'Cancel'),
+        create));
     dialog.addEventListener('close', () => dialog.remove());
     layer.append(dialog);
     dialog.showModal();
-    field.focus();
+    name.focus();
+    // No SmartDesktop on this Mac: no chat to send it to.
+    const status = await api.desktopStatus?.().catch(() => null);
+    if (status === 'missing') ask.remove();
   }
 
   // --- One board ----------------------------------------------------------------------------
@@ -562,14 +614,16 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
     at.name = board.name;
     const cards = board.lists.flatMap((list) => list.cards);
     if (at.card && !cards.some((card) => card.id === at.card)) at.card = null;
-    const view = h('div', { className: 'kanban' }, ...board.lists.map((list) => listView(at, list)));
-    if (!board.lists.length) view.append(h('p', { className: 'kanban-empty' }, 'No lists yet. Ask your AI in the chat to set the board up.'));
+    const view = h('div', { className: 'kanban' }, ...board.lists.map((list) => listView(at, list)), addListView(at));
+    watchListDrop(at, view);
     view.board = board;
     const unread = cards.filter((card) => card.unread).length;
     const news = unread ? ` ${unread === 1 ? 'One card is' : `${unread} cards are`} new or updated.` : '';
     view.said = cards.length
-      ? `${many(cards.length, 'card')} across ${many(board.lists.length, 'list')}. Drag a card to move it; ask your AI in the chat to add or change cards.${news}`
-      : `${board.name} has no cards yet. Ask your AI in the chat to add the first ones.`;
+      ? `${many(cards.length, 'card')} across ${many(board.lists.length, 'list')}. Drag a card or a list by its title to move it; ask your AI in the chat to add or change cards.${news}`
+      : board.lists.length
+        ? `${board.name} has no cards yet. Ask your AI in the chat to add the first ones.`
+        : `${board.name} has no lists yet. Add one, or ask your AI in the chat to set the board up.`;
     const opened = `Opened “${board.name}”`;
     onShown({ chatId: at.boardId, name: board.name, opened: at.card, line: { text: opened, detail: `${opened} (board_id ${at.boardId})` } });
     return view;
@@ -578,9 +632,116 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
   function listView(at, list) {
     const cards = h('div', { className: 'kanban-cards', 'data-list': list.id }, ...list.cards.map((card) => cardView(at, list, card)));
     watchDrop(at, list, cards);
-    return h('section', { className: 'kanban-list', 'aria-label': list.name },
-      h('header', { className: 'kanban-list-head' }, h('h2', {}, list.name), h('span', { className: 'kanban-count' }, String(list.cards.length))),
-      cards);
+    // Dragged by its title to another place among the lists (the user's choice, 2026-12-12).
+    // While any of its cards is unread, a button marks them all read (the user's choice, 2026-12-12).
+    const unread = list.cards.filter((card) => card.unread).length;
+    const allRead = unread > 0 && h('button', { className: 'kanban-read-all', type: 'button', draggable: 'false', title: `Mark ${unread === 1 ? 'the unread card' : `all ${unread} unread cards`} in “${list.name}” as read` }, svg(ICON_TICK), 'Mark all read');
+    if (allRead) {
+      allRead.addEventListener('click', () => {
+        allRead.disabled = true;
+        api.markListRead(at.boardId, list.id).catch(() => render());
+      });
+    }
+    const head = h('header', { className: 'kanban-list-head', draggable: 'true', title: 'Drag to move this list' }, h('h2', {}, list.name), allRead, h('span', { className: 'kanban-count' }, String(list.cards.length)));
+    const section = h('section', { className: 'kanban-list', 'aria-label': list.name, 'data-list-id': list.id }, head, cards);
+    head.addEventListener('dragstart', (event) => {
+      draggingList = { listId: list.id, name: list.name };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', list.name);
+      event.dataTransfer.setDragImage(section, event.offsetX, event.offsetY);
+      requestAnimationFrame(() => section.classList.add('dragged'));
+    });
+    head.addEventListener('dragend', () => {
+      section.classList.remove('dragged');
+      draggingList = null;
+      for (const marker of el.querySelectorAll('.kanban-list-drop')) marker.remove();
+    });
+    return section;
+  }
+
+  // Where a list dragged over the board would go: before the first list whose middle is right of
+  // the pointer, counted among the lists that stay, with a line between them showing it.
+  function listDropIndex(view, x) {
+    const others = [...view.querySelectorAll('.kanban-list')].filter((one) => one.dataset.listId !== draggingList?.listId);
+    const index = others.findIndex((one) => {
+      const box = one.getBoundingClientRect();
+      return x < box.left + box.width / 2;
+    });
+    return { index: index < 0 ? others.length : index, before: index < 0 ? view.querySelector('.kanban-add-list') : others[index] };
+  }
+  function watchListDrop(at, view) {
+    view.addEventListener('dragover', (event) => {
+      if (!draggingList) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const { before } = listDropIndex(view, event.clientX);
+      let marker = view.querySelector('.kanban-list-drop');
+      if (!marker) marker = h('div', { className: 'kanban-list-drop', 'aria-hidden': 'true' });
+      if (marker.nextElementSibling !== before) view.insertBefore(marker, before);
+    });
+    view.addEventListener('dragleave', (event) => {
+      if (!view.contains(event.relatedTarget)) view.querySelector('.kanban-list-drop')?.remove();
+    });
+    view.addEventListener('drop', async (event) => {
+      if (!draggingList) return;
+      event.preventDefault();
+      const moved = draggingList;
+      const lists = view.board?.lists ?? [];
+      const from = lists.findIndex((one) => one.id === moved.listId);
+      const { index } = listDropIndex(view, event.clientX);
+      draggingList = null;
+      view.querySelector('.kanban-list-drop')?.remove();
+      if (index === from) return;
+      await api.moveList(at.boardId, moved.listId, index).catch(() => {});
+      onNote({ text: `Moved the list “${moved.name}”`, detail: `Moved the list “${moved.name}” (${moved.listId}) to position ${index + 1} of ${lists.length} on the board “${at.name}” (board_id ${at.boardId})` });
+    });
+  }
+
+  // The user's own new list, at the board's end (the user's choice, 2026-12-12): Add a list, then
+  // its name; Enter adds it, Escape or leaving it empty doesn't, and a name refused says why.
+  function addListView(at) {
+    const box = h('section', { className: 'kanban-add-list' });
+    const start = h('button', { className: 'kanban-add-button', type: 'button', onclick: () => naming() }, '+ Add a list');
+    box.append(start);
+    function naming() {
+      const field = h('input', { className: 'name-input', type: 'text', placeholder: 'List name', 'aria-label': 'New list name', maxlength: '200' });
+      const said = h('span', { className: 'name-error', role: 'alert' });
+      let done = false;
+      const stop = () => {
+        done = true;
+        box.replaceChildren(start);
+      };
+      const add = async () => {
+        if (done) return;
+        const name = field.value.trim();
+        if (!name) return stop();
+        done = true;
+        // (The board is drawn again as it changes; another list can be named straight away.)
+        addingList = true;
+        try {
+          await api.addList(at.boardId, name);
+          onNote({ text: `Added the list “${name}”`, detail: `Added the list “${name}” at the end of the board “${at.name}” (board_id ${at.boardId})` });
+        } catch (error) {
+          addingList = false;
+          done = false;
+          said.textContent = String(error.message ?? error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+          field.focus();
+        }
+      };
+      field.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') add();
+        else if (event.key === 'Escape') stop();
+      });
+      field.addEventListener('blur', () => setTimeout(() => focusedFrom(field) !== field && !done && (field.value.trim() ? add() : stop())));
+      box.replaceChildren(field, said);
+      setTimeout(() => field.focus());
+    }
+    if (addingList) {
+      addingList = false;
+      naming();
+    }
+    return box;
   }
 
   function cardView(at, list, card) {
@@ -594,7 +755,8 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
     const button = h('button', { className: 'kanban-card', type: 'button', draggable: 'true', 'data-card': card.id, ...(card.unread && { 'data-unread': card.unread }), onclick: () => openCard(card.id) },
       card.labels?.length > 0 && h('span', { className: 'kanban-labels' }, ...card.labels.map((label) => h('span', { className: `kanban-label ${label.color}`, title: label.name }, label.name))),
       h('span', { className: 'kanban-title' }, card.title),
-      (badges.length > 0 || card.unread) && h('span', { className: 'kanban-badges' }, unreadPill(card.unread), ...badges));
+      (badges.length > 0 || card.unread) && h('span', { className: 'kanban-badges' }, unreadPill(card.unread), ...badges),
+      card.unread && markReadButton(at, card));
     button.addEventListener('dragstart', (event) => {
       dragging = { cardId: card.id, title: card.title, fromList: list.id };
       event.dataTransfer.effectAllowed = 'move';
@@ -607,6 +769,23 @@ export function createBoards({ el, bottomBar, goal: goalEl, api, layer = documen
       for (const marker of el.querySelectorAll('.kanban-drop')) marker.remove();
     });
     return button;
+  }
+
+  // An unread card's Mark as read, along its foot (the user's choice, 2026-12-12), gone once it's
+  // read. The card is a button, so this is a span acting as one, its click kept from opening the card.
+  function markReadButton(at, card) {
+    const mark = h('span', { className: 'kanban-read', role: 'button', tabindex: '0', title: 'Mark this card as read' }, svg(ICON_TICK), 'Mark as read');
+    const act = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      mark.remove();
+      api.markRead(at.boardId, card.id).catch(() => render());
+    };
+    mark.addEventListener('click', act);
+    mark.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') act(event);
+    });
+    return mark;
   }
 
   // Where a card dragged over a list would go: before the first card whose middle is below the

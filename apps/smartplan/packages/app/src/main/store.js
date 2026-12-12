@@ -328,5 +328,15 @@ export function createStore(root, { events = new EventEmitter() } = {}) {
         return { card: card.id };
       });
     },
+
+    // Every card in a list marked read, from the list's head (the user's).
+    markListRead(id, listId) {
+      return changing(id, (board) => {
+        const list = findList(board, listId);
+        const cards = list.cards.filter((card) => card.unread).map((card) => card.id);
+        for (const card of list.cards) card.unread = null;
+        return { list: list.id, cards };
+      });
+    },
   };
 }

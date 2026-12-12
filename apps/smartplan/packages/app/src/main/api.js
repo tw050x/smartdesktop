@@ -51,7 +51,17 @@ export const API = {
     listBoards: 'list-boards',
     getBoard: 'get-board',
     markRead: 'mark-read',
+    // Every card in a list marked read, from its head's button.
+    markListRead: 'mark-list-read',
     moveCard: 'move-card',
+    // The user's own lists (the user's choice, 2026-12-12: without asking the AI): adding one at
+    // the board's end (`addList`: its name), and dragging one to another place (`moveList`:
+    // `position` among the lists).
+    addList: 'add-list',
+    // A board the user names and makes themselves, from New board ({ name, description, folderId }:
+    // To do, Doing and Done; gives { board }, its id).
+    createBoard: 'create-board',
+    moveList: 'move-list',
     // Home's right-click menu on a board: renaming it, and deleting it (asked first, in the main process).
     renameBoard: 'rename-board',
     deleteBoard: 'delete-board',

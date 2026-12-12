@@ -83,3 +83,14 @@ test('lists are added, renamed, moved and removed with their cards', async () =>
   await store.delete(board);
   assert.deepEqual(await store.list(), []);
 }));
+
+test('a list\'s cards are all marked read at once, the other lists\' left unread', async () => withStore(async (store) => {
+  const { board, lists: [todo, done] } = await store.create({ name: 'Offsite', lists: [{ name: 'To do', cards: [{ title: 'Book flights' }, { title: 'Find a venue' }] }, { name: 'Done', cards: [{ title: 'Pick dates' }] }] });
+  const marked = await store.markListRead(board, todo.id);
+  assert.equal(marked.cards.length, 2);
+  const got = await store.get(board);
+  assert.deepEqual(got.lists[0].cards.map((card) => card.unread), [null, null]);
+  assert.equal(got.lists[1].cards[0].unread, 'new');
+  assert.equal(done.id, got.lists[1].id);
+  await assert.rejects(store.markListRead(board, 'nope'), /No list nope/);
+}));
