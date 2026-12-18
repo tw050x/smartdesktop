@@ -7,7 +7,7 @@ import { createHistoryPanel } from './history-panel.js';
 
 // A chat window (see main.js; there can be several, each with chats of its own, the user's choice):
 // under its top bar (the traffic lights), chats in tabs, in a row of columns side by side, each with
-// its own row of tabs and the chat it shows below (the user's choice, after openp41ge code's tab
+// its own row of tabs and the chat it shows below (the user's choice, after another editor's tab
 // grid). The layout lives in the main process (chat-layout.js, chat-windows.js), which sends it
 // with the chats in it (`onChatState`); this draws it, and asks it to change:
 //   - a tab clicked shows its chat; `+` starts a new chat in its column; its × (or ⌘W) closes it,

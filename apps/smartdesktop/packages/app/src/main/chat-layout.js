@@ -1,4 +1,4 @@
-// The chat window's layout (the user's choice, after openp41ge code's tab grid): a row of columns
+// The chat window's layout (the user's choice, after another editor's tab grid): a row of columns
 // side by side, each with its own row of chat tabs and one of them showing (`active`), and how wide
 // each column is, as shares of the window (`widths`, adding up to 1). A chat is in one column at
 // most; a column with no chats goes; closing a chat's tab keeps the chat (agent.js), it just isn't
