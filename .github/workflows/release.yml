@@ -22,6 +22,9 @@ name: Release
 # publishing, set per package on npmjs.com: scripts/trust-release-workflow.sh); a package's first
 # version is published by hand, as it has to exist first.
 #
+# (This repository was made again on 2026-12-18, from v0.30.0: releases up to that one were made by
+# an earlier repository of the same name, so only their tags are here.)
+#
 # Secrets, one set for every app (scripts/set-release-secrets.sh sets them): CSC_LINK (the Developer
 # ID Application certificate as a base64 .p12) and CSC_KEY_PASSWORD; APPLE_ID,
 # APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID for notarising.
