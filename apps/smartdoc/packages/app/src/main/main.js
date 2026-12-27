@@ -16,6 +16,7 @@ import { createItemIcons } from './item-icons.js';
 import { createThreadReads } from './thread-reads.js';
 import { firstTodo, todoOf } from './home-review-state.js';
 import { readPdfText } from './pdf-text.js';
+import { chatIdOf, freeFor, holderId, sameChat, tabToReturnTo } from '@smartdesktop/ui/main/session-tabs.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
 import { API } from './api.js';
@@ -235,10 +236,10 @@ const tabs = createTabs({
   docOf: (ctx) => ctx.workspace?.document?.id ?? null,
   release: (ctx) => {
     // An AI's tab comes back as it was, the next time the AI needs it.
-    if (ctx.session) {
-      const doc = ctx.workspace.document;
-      ctx.session.restore = doc && { docId: doc.id, variationId: doc.variationId, draftId: doc.workingDraftId ?? doc.currentDraftId, tool: ctx.workspace.tool };
-      ctx.session.ctx = null;
+    // (A chat's sub threads can share it: each does.)
+    for (const session of sessions.all().filter((s) => s.ctx === ctx)) {
+      session.restore = placeOf(ctx);
+      session.ctx = null;
     }
     ctx.workspace.dispose();
     ctx.workspace.events.removeAllListeners(); // nothing left to tell
@@ -891,7 +892,17 @@ const sessions = createSessions();
 
 // A chat's AI in SmartDesktop (its session `smartdesktop-<chat id>`, its client `smartdesktop-<AI>`).
 const fromDesktop = (session) => Boolean(session?.client?.startsWith('smartdesktop-'));
-const chatOf = (session) => (fromDesktop(session) ? /^smartdesktop-(.+)$/.exec(session.id)?.[1] ?? null : null);
+const chatOf = (session) => (fromDesktop(session) ? chatIdOf(session) : null);
+// Each caller's session. A chat's sub thread has one of its own, sharing the chat's tab when both
+// are on it: most calls act on whatever document the session has open, so with one session between
+// them, a thread asked something in one document's tab would move the chat's AI off another it was
+// working on, and its changes would go to the wrong document.
+const sessionId = ({ session, thread }) => (thread ? `${session}~${thread}` : session);
+// Where a workspace is, to open it there again.
+function placeOf(ctx) {
+  const doc = ctx.workspace.document;
+  return doc && { docId: doc.id, variationId: doc.variationId, draftId: doc.workingDraftId ?? doc.currentDraftId, tool: ctx.workspace.tool };
+}
 
 // Who's working on what a tab shows, now (the user's choice: a tab on a document an AI is working
 // on, with or without a tab of its own, follows its progress in the bar): each AI with that
@@ -913,6 +924,8 @@ function aiAtWork(ctx) {
   const t = Date.now();
   return sessionsOn(ctx)
     .filter((s) => t - (s.busyAt ?? 0) < AT_WORK_MS)
+    // A chat and its sub threads are one AI to the user: the busiest of them speaks for it.
+    .filter((s, i, all) => all.findIndex((other) => sameChat(other, s)) === i)
     // `until`: when it stops counting as at work, unless it calls again: the next check (the tab
     // counts down to it; the user's choice, 2026-12-09).
     .map((s) => ({ who: clientLabel(s.client), step: s.step && t - s.step.at < AT_WORK_MS ? describeStep(s.step.name, s.step.args) : null, chat: chatOf(s), here: s.ctx === ctx, until: (s.busyAt ?? 0) + AT_WORK_MS }));
@@ -949,9 +962,11 @@ function setSessionWindow(session, ctx) {
   ctx.untouched = false;
   session.docId = ctx.workspace.document?.id ?? null;
   if (ctx.headless) return;
+  ctx.heldBy = holderId(session);
+  session.leftTab = false;
   ctx.ready.then(() => ctx.contents.send('ai-control', clientLabel(session.client)));
   // A chat's AI taking a tab makes it that chat's (SmartDesktop says so back: `owners`).
-  if (fromDesktop(session) && !ctx.home) desktop.sessionTab(ctx.id, session.id);
+  if (fromDesktop(session) && !ctx.home) desktop.sessionTab(ctx.id, holderId(session));
   sendTabs(ctx.host);
 }
 
@@ -965,16 +980,18 @@ function releaseWindow(session) {
   if (ctx?.headless) {
     // Work with no tab: nothing to give back, only the document it had open to let go. A session
     // that went quiet (a chat's AI between the user's messages) takes it up again when it's back.
-    const doc = ctx.workspace.document;
-    if (doc) taken.set(session.id, { docId: doc.id, variationId: doc.variationId, draftId: doc.workingDraftId ?? doc.currentDraftId, tool: ctx.workspace.tool });
+    const at = placeOf(ctx);
+    if (at) taken.set(session.id, at);
     headless.delete(ctx);
     ctx.session = null;
     ctx.workspace.dispose();
     ctx.workspace.close();
     return;
   }
-  if (ctx) {
-    ctx.session = null;
+  // (A tab shared by a chat and its sub threads stays with those still in it.)
+  if (ctx && ctx.session === session) {
+    ctx.session = sessions.all().find((s) => s !== session && s.ctx === ctx && sessions.alive(s)) ?? null;
+    if (ctx.session) return sendTabs(ctx.host);
     ctx.contents.send('ai-control', null);
     sendTabs(ctx.host);
     // An AI's tab it left with nothing in it isn't worth keeping.
@@ -1017,12 +1034,16 @@ const showsUser = (name, args = {}) => SHOWS_USER.has(name) || (name === 'open_d
 // A session's work comes into a tab of its own, in the window last used (or a new one, or the one
 // SmartDoc opened as the AI started it), shown for a chat's AI, which the user is working with,
 // and behind the tab showing otherwise.
-async function showSession(session) {
+// `front`: the user asked to see it, so it comes to the front whatever is there.
+async function showSession(session, { front = false } = {}) {
   const from = session.ctx;
   if (from && !from.headless) return from;
+  // Left a tab for this (see leaveTab), it opens behind: the user may be reviewing what's there.
+  const show = front || (fromDesktop(session) && !session.leftTab);
+  session.leftTab = false;
   // A tab of the user's already showing that draft (they opened it to follow the work) takes it.
   const doc = from?.workspace.document;
-  const theirs = doc && [...windows.values()].find((t) => !t.home && !t.session && (!t.chat || t.chat.id === chatOf(session)) && t.workspace.document?.id === doc.id && t.workspace.document.variationId === doc.variationId && t.workspace.document.currentDraftId === doc.currentDraftId);
+  const theirs = doc && [...windows.values()].find((t) => !t.home && (!t.session || sameChat(t.session, session)) && (!t.chat || t.chat.id === chatOf(session)) && t.workspace.document?.id === doc.id && t.workspace.document.variationId === doc.variationId && t.workspace.document.currentDraftId === doc.currentDraftId);
   if (theirs) {
     headless.delete(from);
     from.session = null;
@@ -1032,6 +1053,7 @@ async function showSession(session) {
       if (theirs.workspace.tool !== from.workspace.tool) await theirs.workspace.setTool(from.workspace.tool);
       if (from.workspace.previewing) await theirs.workspace.openPreview();
     }).catch(() => {});
+    if (front) activateTab(theirs);
     return theirs;
   }
   // The window SmartDoc opened as it started, if the AI started it: Home, untouched, and the AI's tab
@@ -1039,18 +1061,50 @@ async function showSession(session) {
   const launched = session.startedApp && [...hosts].find((h) => h.tabs.length === 1 && h.tabs[0].untouched && !h.tabs[0].session);
   // (With no windows of its own, the tab is SmartDesktop's to place: no window is made for it here.)
   const host = tabs.inSmartDesktop() ? null : launched || (lastFocused?.host ?? createWindow({ focus: false }).host);
-  const ctx = createTab(host, { workspace: from?.workspace ?? null, focus: Boolean(launched || fromDesktop(session)) });
+  const ctx = createTab(host, { workspace: from?.workspace ?? null, focus: Boolean(launched || show) });
   if (from) {
     headless.delete(from);
     ctx.aiOpen = from.aiOpen;
     from.session = null;
   }
-  if (launched || fromDesktop(session)) activateTab(ctx);
+  if (launched || show) activateTab(ctx);
   await ctx.ready;
   setSessionWindow(session, ctx);
   if (ctx.win && !ctx.win.isVisible()) ctx.win.showInactive();
   sendTabs(ctx.host);
   return ctx;
+}
+
+// A tab keeps to the document, and the variation, it was opened with (the user's choice,
+// 2026-12-27: with an AI working on two documents, the one they were reviewing was replaced by the
+// other). Whether a call would show another in the session's tab:
+function leavesTab(ctx, name, args = {}) {
+  const doc = ctx.workspace.document;
+  if (ctx.headless || ctx.home || !doc) return false;
+  if (name === 'open_document') return args.document_id ? args.document_id !== doc.id && ctx.workspace.isRecent(args.document_id) : true;
+  if (name === 'switch_variation') return args.variation_id !== doc.variationId && doc.variations.some((v) => v.id === args.variation_id);
+  return name === 'create_variation' || name === 'create_document_from_draft';
+}
+// The session lets go of its tab, which stays as it is, and goes on without one, until there's
+// something to show (see showSession). `keep`: on the same document meanwhile, as the call is about it.
+async function leaveTab(session, { keep = false } = {}) {
+  const at = placeOf(session.ctx);
+  releaseWindow(session);
+  taken.delete(session.id);
+  session.restore = keep ? at : null;
+  session.leftTab = true;
+  return windowForSession(session);
+}
+// Going back to a document it left a tab open on, the session takes that tab again.
+function returnToTab(session, docId) {
+  if (session.ctx?.home || session.ctx?.workspace.document?.id === docId) return null;
+  const tab = tabToReturnTo(windows.values(), session, (t) => t.workspace?.document?.id === docId, sessions.alive);
+  if (!tab) return null;
+  if (session.ctx) releaseWindow(session);
+  taken.delete(session.id);
+  session.leftTab = false;
+  setSessionWindow(session, tab);
+  return tab;
 }
 
 // SmartDesktop's chat works in the window the user was last in, which it names: the session takes that
@@ -1059,7 +1113,7 @@ async function showSession(session) {
 function bindWindow(session, windowId, { turn = false, strict = false } = {}) {
   const ctx = [...windows.values()].find((c) => c.id === windowId);
   if (!ctx) return;
-  if (ctx.session && ctx.session !== session && sessions.alive(ctx.session)) {
+  if (!freeFor(ctx, session, sessions.alive)) {
     if (strict) throw new Error(`${clientLabel(ctx.session.client)} is working in this SmartDoc window. Tell the user: they can release it from the status pill's panel.`);
     return;
   }
@@ -1079,8 +1133,8 @@ const namesItsTarget = (name, args) => ['delete_document', 'create_folder', 'mov
 const aiForServer = {
   // SmartDesktop's chat says which window its AI works in (the one the user was last in) as each of
   // its messages starts (`turn`), and keeps the session alive while the AI thinks.
-  alive: ({ session, client, window, turn }) => {
-    const touched = sessions.touch(session, client);
+  alive: ({ client, window, turn, ...caller }) => {
+    const touched = sessions.touch(sessionId(caller), client);
     if (fromDesktop(touched)) {
       touched.busyAt = Date.now();
       setTimeout(sendAtWork);
@@ -1094,14 +1148,14 @@ const aiForServer = {
     if (what === 'open' || what === 'delete') return waitForRequest(what, request);
     return waits.forReview(what, review);
   },
-  ended({ session }) {
-    const ended = session && sessions.get(session);
+  ended(caller) {
+    const ended = caller.session && sessions.get(sessionId(caller));
     if (!ended) return;
     releaseWindow(ended);
-    sessions.end(session);
+    sessions.end(ended.id);
   },
-  async call({ session: id, client, startedApp, window }, name, args, run) {
-    const session = sessions.touch(id, client);
+  async call({ client, startedApp, window, ...caller }, name, args, run) {
+    const session = sessions.touch(sessionId(caller), client);
     session.step = { name, args, at: Date.now() };
     session.busyAt = Date.now();
     setTimeout(sendAtWork);
@@ -1119,8 +1173,14 @@ const aiForServer = {
       if (home) return context.run(home, () => run(home.workspace, documentsForAi));
     }
     let ctx = await windowForSession(session, startedApp);
+    // Another document or variation than its tab's goes in a tab of its own (see leavesTab).
+    const front = name === 'open_document' && (Boolean(args?.show) || !args?.document_id);
+    const back = name === 'open_document' && args?.document_id ? returnToTab(session, args.document_id) : null;
+    const leaves = !back && leavesTab(ctx, name, args);
+    if (back) ctx = back;
+    else if (leaves) ctx = await leaveTab(session, { keep: name !== 'open_document' });
     // Picking or confirming a file happens in a window, so the tab comes first.
-    if (ctx.headless && name === 'open_document' && !args?.document_id) ctx = await showSession(session);
+    if (ctx.headless && name === 'open_document' && !args?.document_id) ctx = await showSession(session, { front });
     return context.run(ctx, async () => {
       if (!READ_ONLY.has(name)) {
         // The user can take the window anywhere, but the AI's changes stay with its document.
@@ -1131,12 +1191,22 @@ const aiForServer = {
         ctx.workspace.refuseOnOlderDraft(name, args);
         const key = ctx.workspace.claimKey(name, args);
         const holder = key && sessions.claim(session, key);
-        if (holder) throw new Error(`${clientLabel(holder.client)} is already working on this in another SmartDoc window, so this change wasn't made. You can still read the document. Tell the user: they can release that window from its top bar.`);
+        if (holder && !sameChat(holder, session)) throw new Error(`${clientLabel(holder.client)} is already working on this in another SmartDoc window, so this change wasn't made. You can still read the document. Tell the user: they can release that window from its top bar.`);
       }
       const before = ctx.workspace.document?.id;
-      const result = await run(ctx.workspace, documentsForAi);
-      // Something for the user: the work comes into a tab.
-      if (ctx.headless && showsUser(name, args) && ctx.workspace.document) await showSession(session);
+      let result;
+      try {
+        result = await run(ctx.workspace, documentsForAi);
+      } catch (error) {
+        // A tab opened for a file that couldn't be has nothing to show.
+        if (name === 'open_document' && !ctx.headless && !ctx.home && !ctx.workspace.document && ctx.aiOpen?.state !== 'waiting') closeTab(ctx);
+        throw error;
+      }
+      // Something for the user: the work comes into a tab (as a variation or a fork does, that would
+      // have shown in the tab the session was in).
+      const forUser = showsUser(name, args) || (leaves && name !== 'open_document');
+      if (ctx.headless && forUser && ctx.workspace.document) await showSession(session, { front });
+      else if (front && !ctx.headless && !ctx.home && ctx.workspace.document) activateTab(ctx);
       // A document opened in Home goes to a tab of its own, and the AI with it (see moveToTab).
       if (ctx.home && ctx.workspace.document) {
         await moveToTab(ctx);
@@ -1357,8 +1427,9 @@ const handle = (channel, fn) => {
 
 // The user can always take a window back from an AI, in the MCP panel.
 handle('ai-control-release', () => {
-  const { session } = current();
-  if (session) releaseWindow(session);
+  // (All of a chat's there: its own and its sub threads'.)
+  const here = current();
+  for (const session of sessions.all().filter((s) => s.ctx === here)) releaseWindow(session);
 });
 
 handle('open-path', (filePath) => importFile(String(filePath)));

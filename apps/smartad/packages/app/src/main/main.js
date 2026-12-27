@@ -7,6 +7,7 @@ import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
+import { holderId, tabToReturnTo } from '@smartdesktop/ui/main/session-tabs.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { API } from './api.js';
 import { createConnect } from './connect.js';
@@ -196,6 +197,7 @@ async function openInTab(home, { newTab = false, ...request }) {
   const reuse = !newTab && !fromDesktop(home.session) && tabShowing(home, request.adId);
   const tab = reuse || createTab(home.host.guest ? null : home.host);
   await tab.ready;
+  tab.opening = request.adId;
   tab.contents.send('open-ad', request);
   const { session } = home;
   if (session && session.ctx === home) {
@@ -310,6 +312,8 @@ function setSessionWindow(session, ctx) {
   session.ctx = ctx;
   ctx.session = session;
   ctx.untouched = false;
+  ctx.heldBy = holderId(session);
+  session.leftTab = false;
   ctx.ready.then(() => ctx.contents.send('ai-control', clientLabel(session.client)));
   // A chat's AI taking a tab makes it that chat's (SmartDesktop says so back: `owners`).
   if (fromDesktop(session) && !ctx.home) desktop.sessionTab(ctx.id, session.id);
@@ -331,8 +335,8 @@ function bindWindow(session, windowId, { strict = false } = {}) {
 }
 
 // Gives a window back to the user, whichever way the session stopped.
-function releaseWindow(session) {
-  sessions.releaseClaims(session);
+function releaseWindow(session, { keepClaims = false } = {}) {
+  if (!keepClaims) sessions.releaseClaims(session);
   const { ctx } = session;
   session.ctx = null;
   if (ctx) {
@@ -340,7 +344,7 @@ function releaseWindow(session) {
     ctx.contents.send('ai-control', null);
     sendTabs(ctx.host);
     // An AI's tab it left with nothing in it isn't worth keeping.
-    if (!ctx.home && !ctx.hadAd) closeTab(ctx);
+    if (!ctx.home && !ctx.hadAd && !ctx.opening) closeTab(ctx);
   }
 }
 
@@ -356,12 +360,30 @@ async function windowForSession(session, startedApp) {
   const launched = startedApp && [...hosts].find((h) => h.tabs.length === 1 && h.tabs[0].untouched && !h.tabs[0].session);
   // (With no windows of its own, the tab is SmartDesktop's to place: no window is made for it here.)
   const host = tabs.inSmartDesktop() ? null : launched || (lastFocused?.host ?? createWindow({ focus: false }).host);
-  const ctx = createTab(host, { focus: Boolean(fromDesktop(session)) });
-  if (launched || fromDesktop(session)) activateTab(ctx);
+  // (Having left a tab for this, see settleTab, it opens behind: the user may be reviewing what's there.)
+  const show = fromDesktop(session) && !session.leftTab;
+  const ctx = createTab(host, { focus: Boolean(show) });
+  if (launched || show) activateTab(ctx);
   await ctx.ready;
   setSessionWindow(session, ctx);
   if (ctx.win && !ctx.win.isVisible()) ctx.win.showInactive();
   return ctx;
+}
+
+// A tab keeps to the ad it was opened with (the user's choice, 2026-12-27: with an AI working on
+// two at once, the one they were reviewing was replaced by the other). Before an ad is shown, a
+// session whose tab shows another lets go of it, as it is, and goes back to the tab it left open on
+// this one, if there is one; else a tab of its own opens for it (windowForSession). What it claimed
+// stays claimed: it's still waiting on the user there.
+const shownIn = (ctx) => adOf(ctx) ?? ctx.opening ?? null; // `opening`: sent to it, not yet said to show
+function settleTab(session, id) {
+  const { ctx } = session;
+  if (ctx && (ctx.home || shownIn(ctx) === id)) return;
+  const back = tabToReturnTo(windows.values(), session, (t) => shownIn(t) === id, sessions.alive);
+  if (!back && !(ctx && shownIn(ctx))) return;
+  if (ctx) releaseWindow(session, { keepClaims: true });
+  session.leftTab = Boolean(ctx);
+  if (back) setSessionWindow(session, back);
 }
 
 // A prompt copied from a window names it, so the AI that gets it takes that window over.
@@ -536,10 +558,14 @@ const adsFor = (session, tab) => ({
     if (icon && !itemIcons.get(made.ad)) itemIcons.set(made.ad, icon, 'ai');
     // In the AI's tab (on home, it goes there, as a browser tab goes to a page).
     const request = { adId: made.ad, proposal: true, name: (await store.list()).find((one) => one.id === made.ad)?.name ?? '' };
+    settleTab(session, made.ad);
     const ctx = await tab();
     // From Home, in a tab of its own.
     if (ctx.home) await openInTab(ctx, request);
-    else ctx.contents.send('open-ad', request);
+    else {
+      ctx.opening = made.ad;
+      ctx.contents.send('open-ad', request);
+    }
     // (A guest tab's window is another app's.)
     if (ctx.win && !ctx.win.isVisible()) ctx.win.showInactive();
     const { warnings = [] } = aboutAd(checkAd(rest.content));

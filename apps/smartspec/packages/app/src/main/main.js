@@ -6,6 +6,7 @@ import { createDesktop } from './desktop.js';
 import { guessIcon, isIcon } from '@smartdesktop/ui/main/icons.js';
 import { startScrollPhases } from '@smartdesktop/ui/main/scroll-phase.js';
 import { createItemIcons } from './item-icons.js';
+import { holderId, tabToReturnTo } from '@smartdesktop/ui/main/session-tabs.js';
 import { createTabs } from '@smartdesktop/ui/main/tabs.js';
 import { acceptQuestion, notYetQuestion } from '@smartdesktop/ui/main/confirm/accept.js';
 import { API } from './api.js';
@@ -178,6 +179,7 @@ async function openInTab(home, schemaId, channel, request) {
   const reuse = !fromDesktop(home.session) && tabShowing(home, schemaId);
   const tab = reuse || createTab(home.host.guest ? null : home.host);
   await tab.ready;
+  tab.opening = schemaId;
   tab.contents.send(channel, request);
   const { session } = home;
   if (session && session.ctx === home) {
@@ -293,6 +295,8 @@ function setSessionWindow(session, ctx) {
   session.ctx = ctx;
   ctx.session = session;
   ctx.untouched = false;
+  ctx.heldBy = holderId(session);
+  session.leftTab = false;
   ctx.ready.then(() => ctx.contents.send('ai-control', clientLabel(session.client)));
   // A chat's AI taking a tab makes it that chat's (SmartDesktop says so back: `owners`).
   if (fromDesktop(session) && !ctx.home) desktop.sessionTab(ctx.id, session.id);
@@ -314,8 +318,8 @@ function bindWindow(session, windowId, { strict = false } = {}) {
 }
 
 // Gives a window back to the user, whichever way the session stopped.
-function releaseWindow(session) {
-  sessions.releaseClaims(session);
+function releaseWindow(session, { keepClaims = false } = {}) {
+  if (!keepClaims) sessions.releaseClaims(session);
   const { ctx } = session;
   session.ctx = null;
   if (ctx) {
@@ -323,7 +327,7 @@ function releaseWindow(session) {
     ctx.contents.send('ai-control', null);
     sendTabs(ctx.host);
     // An AI's tab it left with nothing in it isn't worth keeping.
-    if (!ctx.home && !ctx.hadSchema) closeTab(ctx);
+    if (!ctx.home && !ctx.hadSchema && !ctx.opening) closeTab(ctx);
   }
 }
 
@@ -338,13 +342,31 @@ async function windowForSession(session, startedApp) {
   const launched = startedApp && [...hosts].find((h) => h.tabs.length === 1 && h.tabs[0].untouched && !h.tabs[0].session);
   // (With no windows of its own, the tab is SmartDesktop's to place: no window is made for it here.)
   const host = tabs.inSmartDesktop() ? null : launched || (lastFocused?.host ?? createWindow({ focus: false }).host);
-  const ctx = createTab(host, { focus: Boolean(fromDesktop(session)) });
+  // (Having left a tab for this, see settleTab, it opens behind: the user may be reviewing what's there.)
+  const show = fromDesktop(session) && !session.leftTab;
+  const ctx = createTab(host, { focus: Boolean(show) });
   // A chat's AI gets a tab of its own, shown: the user is working with it.
-  if (launched || fromDesktop(session)) activateTab(ctx);
+  if (launched || show) activateTab(ctx);
   await ctx.ready;
   setSessionWindow(session, ctx);
   if (ctx.win && !ctx.win.isVisible()) ctx.win.showInactive();
   return ctx;
+}
+
+// A tab keeps to the schematic it was opened with (the user's choice, 2026-12-27: with an AI working on
+// two at once, the one they were reviewing was replaced by the other). Before a schematic is shown, a
+// session whose tab shows another lets go of it, as it is, and goes back to the tab it left open on
+// this one, if there is one; else a tab of its own opens for it (windowForSession). What it claimed
+// stays claimed: it's still waiting on the user there.
+const shownIn = (ctx) => schemaOf(ctx) ?? ctx.opening ?? null; // `opening`: sent to it, not yet said to show
+function settleTab(session, id) {
+  const { ctx } = session;
+  if (ctx && (ctx.home || shownIn(ctx) === id)) return;
+  const back = tabToReturnTo(windows.values(), session, (t) => shownIn(t) === id, sessions.alive);
+  if (!back && !(ctx && shownIn(ctx))) return;
+  if (ctx) releaseWindow(session, { keepClaims: true });
+  session.leftTab = Boolean(ctx);
+  if (back) setSessionWindow(session, back);
 }
 
 // A prompt copied from a window names it, so the AI that gets it takes that window over.
@@ -480,9 +502,13 @@ const schemasFor = (session, tab) => ({
     // In the AI's tab (on home, it goes there, as a browser tab goes to a page).
     const request = { schemaId: made.schema, name: proposal.name ?? '' };
     // In the AI's tab; or, from Home (SmartDesktop's chat, the user being there), in a tab of its own.
+    settleTab(session, made.schema);
     const ctx = await tab();
     if (ctx.home) await openInTab(ctx, made.schema, 'show-schema', request);
-    else ctx.contents.send('show-schema', request);
+    else {
+      ctx.opening = made.schema;
+      ctx.contents.send('show-schema', request);
+    }
     // (A guest tab's window is another app's.)
     if (ctx.win && !ctx.win.isVisible()) ctx.win.showInactive();
     return {
